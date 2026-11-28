@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandlerFactory;
@@ -192,7 +193,7 @@ public class Extension implements Comparable<Object>, NavigatorExtensionContext 
   private NavigatorExtension platformExtension;
 
   public void initClassLoader(final ClassLoader parentClassLoader) throws java.net.MalformedURLException, ClassNotFoundException,
-  IllegalAccessException, InstantiationException {
+  IllegalAccessException, InstantiationException, NoSuchMethodException, InvocationTargetException {
     ClassLoader classLoader;
     if (extRoot != null) {
       final URL url = this.extRoot.toURI().toURL();
@@ -204,7 +205,7 @@ public class Extension implements Comparable<Object>, NavigatorExtensionContext 
     NavigatorExtension pe = null;
     if (extClassName != null) {
       final Class<?> extClass = classLoader.loadClass(extClassName);
-      pe = (NavigatorExtension) extClass.newInstance();
+      pe = (NavigatorExtension) extClass.getDeclaredConstructor().newInstance();
     }
     synchronized (this) {
       this.classLoader = classLoader;

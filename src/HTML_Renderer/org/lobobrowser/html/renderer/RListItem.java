@@ -57,7 +57,7 @@ class RListItem extends BaseRListElement {
     this.value = null;
   }
 
-  private static final Integer UNSET = new Integer(Integer.MIN_VALUE);
+  private static final Integer UNSET = Integer.valueOf(Integer.MIN_VALUE);
   private Integer value = null;
 
   private Integer getValue() {

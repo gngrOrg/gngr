@@ -49,7 +49,7 @@ public class HtmlValues {
   // TODO: Make the minimum font size configurable
   public static final int MINIMUM_FONT_SIZE_PIXELS = 14;
 
-  public static final Float DEFAULT_FONT_SIZE_BOX = new Float(DEFAULT_FONT_SIZE);
+  public static final Float DEFAULT_FONT_SIZE_BOX = DEFAULT_FONT_SIZE;
   public static final int DEFAULT_BORDER_WIDTH = 2;
 
   public static final int BORDER_STYLE_NONE = 0;

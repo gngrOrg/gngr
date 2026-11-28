@@ -62,7 +62,7 @@ import org.w3c.dom.Node;
 import org.w3c.dom.css.CSS2Properties;
 
 abstract class BaseElementRenderable extends BaseRCollection implements RElement, RenderableContainer, java.awt.image.ImageObserver {
-  protected static final Integer INVALID_SIZE = new Integer(Integer.MIN_VALUE);
+  protected static final Integer INVALID_SIZE = Integer.valueOf(Integer.MIN_VALUE);
 
   /**
    * A collection of all GUI components added by descendents.
@@ -154,7 +154,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     if ((dw == INVALID_SIZE) || (actualAvailWidth != this.lastAvailWidthForDeclared)) {
       this.lastAvailWidthForDeclared = actualAvailWidth;
       final int dwInt = this.getDeclaredWidthImpl(renderState, actualAvailWidth);
-      dw = dwInt == -1 ? null : new Integer(dwInt);
+      dw = dwInt == -1 ? null : Integer.valueOf(dwInt);
       this.declaredWidth = dw;
     }
     return dw;
@@ -170,7 +170,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       if ((valueText == null) || "".equals(valueText) || "none".equals(valueText) || (ignorePercentage && valueText.endsWith("%"))) {
         return null;
       }
-      return new Integer(HtmlValues.getPixelSize(valueText, renderState, -1, baseValue));
+      return HtmlValues.getPixelSize(valueText, renderState, -1, baseValue);
     } else {
       return null;
     }
@@ -248,7 +248,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     if ((dh == INVALID_SIZE) || (actualAvailHeight != this.lastAvailHeightForDeclared)) {
       this.lastAvailHeightForDeclared = actualAvailHeight;
       final int dhInt = this.getDeclaredHeightImpl(renderState, actualAvailHeight);
-      dh = dhInt == -1 ? null : new Integer(dhInt);
+      dh = dhInt == -1 ? null : Integer.valueOf(dhInt);
       this.declaredHeight = dh;
     }
     return dh;

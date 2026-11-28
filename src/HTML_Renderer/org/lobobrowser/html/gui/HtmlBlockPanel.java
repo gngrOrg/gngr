@@ -139,7 +139,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
     if (!GraphicsEnvironment.isHeadless()) {
       this.registerKeyboardAction(actionListener, "copy", KeyStroke.getKeyStroke(KeyEvent.VK_COPY, 0), JComponent.WHEN_FOCUSED);
       this.registerKeyboardAction(actionListener, "copy",
-          KeyStroke.getKeyStroke(KeyEvent.VK_C, Toolkit.getDefaultToolkit().getMenuShortcutKeyMask()), JComponent.WHEN_FOCUSED);
+          KeyStroke.getKeyStroke(KeyEvent.VK_C, Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()), JComponent.WHEN_FOCUSED);
     }
     this.addMouseListener(new MouseListener() {
       public void mouseClicked(final MouseEvent e) {
@@ -388,11 +388,6 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
       }
     }
     return new Dimension(600, 400);
-  }
-
-  @Override
-  public void finalize() throws Throwable {
-    super.finalize();
   }
 
   public boolean copy() {

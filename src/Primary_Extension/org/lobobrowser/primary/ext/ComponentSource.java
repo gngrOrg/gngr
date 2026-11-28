@@ -88,8 +88,8 @@ public class ComponentSource implements NavigatorWindowListener {
   private final DirectorySource directorySource;  
   
   // Mask for Key Stroke 
-  public static final int CMD_CTRL_KEY_MASK = PlatformInit.OS_NAME == OS.MAC ? Toolkit.getDefaultToolkit().getMenuShortcutKeyMask()
-      : InputEvent.CTRL_MASK;
+  public static final int CMD_CTRL_KEY_MASK = PlatformInit.OS_NAME == OS.MAC ? Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()
+      : InputEvent.CTRL_DOWN_MASK;
 
   public ComponentSource(final NavigatorWindow window) {
     super();

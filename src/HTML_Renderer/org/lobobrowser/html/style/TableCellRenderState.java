@@ -273,7 +273,7 @@ public class TableCellRenderState extends StyleSheetRenderState {
         }
       }
     }
-    this.iWhiteSpace = new Integer(wsValue);
+    this.iWhiteSpace = wsValue;
     return wsValue;
   }
 

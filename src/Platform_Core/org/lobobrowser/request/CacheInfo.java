@@ -129,7 +129,7 @@ public class CacheInfo {
         if (logger.isLoggable(Level.INFO)) {
           logger.info("getExpires(): Cached content does not have " + HEADER_REQUEST_TIME + " header: " + this.url + ".");
         }
-        return new Long(0);
+        return 0L;
       }
       final long requestTime = Long.parseLong(requestTimeText);
       return Urls.getExpiration(connection, requestTime);

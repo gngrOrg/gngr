@@ -51,7 +51,7 @@ public class VolatileContentImpl implements ContentBuffer {
     this.contentType = contentType;
     this.bytes = bytes;
     synchronized (volatileMap) {
-      volatileMap.put(new Long(this.id), this);
+      volatileMap.put(this.id, this);
     }
   }
 
@@ -70,7 +70,7 @@ public class VolatileContentImpl implements ContentBuffer {
 
   public static VolatileContentImpl getVolatileContent(final long id) {
     synchronized (volatileMap) {
-      return (VolatileContentImpl) volatileMap.get(new Long(id));
+      return (VolatileContentImpl) volatileMap.get(id);
     }
   }
 

@@ -198,13 +198,13 @@ class InputSelectControl extends BaseInputControl {
             if (selectedIndexes == null) {
               selectedIndexes = new LinkedList<>();
             }
-            selectedIndexes.add(new Integer(index));
+            selectedIndexes.add(index);
           }
           if (option.getDefaultSelected()) {
             if (defaultSelectedIndexes == null) {
               defaultSelectedIndexes = new LinkedList<>();
             }
-            defaultSelectedIndexes.add(new Integer(index));
+            defaultSelectedIndexes.add(index);
           }
         }
         if ((selectedIndexes != null) && (selectedIndexes.size() != 0)) {

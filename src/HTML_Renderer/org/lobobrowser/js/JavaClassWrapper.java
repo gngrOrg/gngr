@@ -21,6 +21,7 @@
 package org.lobobrowser.js;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.security.AccessControlException;
@@ -48,8 +49,9 @@ public class JavaClassWrapper {
     this.scanMethods();
   }
 
-  public Object newInstance() throws InstantiationException, IllegalAccessException {
-    return this.javaClass.newInstance();
+  public Object newInstance()
+      throws InstantiationException, IllegalAccessException, NoSuchMethodException, InvocationTargetException {
+    return this.javaClass.getConstructor().newInstance();
   }
 
   public String getClassName() {

@@ -20,6 +20,8 @@
  */
 package org.lobobrowser.js;
 
+import java.lang.reflect.InvocationTargetException;
+
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.EcmaError;
 import org.mozilla.javascript.Function;
@@ -90,7 +92,8 @@ public class JavaConstructorObject extends ScriptableObject implements Function 
       this.classWrapper = classWrapper;
     }
 
-    public Object newInstance(final Object[] args) throws InstantiationException, IllegalAccessException {
+    public Object newInstance(final Object[] args)
+        throws InstantiationException, IllegalAccessException, NoSuchMethodException, InvocationTargetException {
       return this.classWrapper.newInstance();
     }
   }

@@ -93,11 +93,6 @@ class RAnonTableCell extends RAbstractCell {
     return null;
   }
 
-  @Override
-  public void finalize() throws Throwable {
-    super.finalize();
-  }
-
   public int getColSpan() {
     return 1;
   }

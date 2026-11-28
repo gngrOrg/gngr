@@ -83,11 +83,6 @@ final class TableMatrix {
     this.container = tableAsContainer;
   }
 
-  @Override
-  public void finalize() throws Throwable {
-    super.finalize();
-  }
-
   public int getNumRows() {
     return this.ROWS.size();
   }

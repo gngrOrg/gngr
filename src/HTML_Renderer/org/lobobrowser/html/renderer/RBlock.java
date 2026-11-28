@@ -110,11 +110,6 @@ public class RBlock extends BaseBlockyRenderable {
     return SCROLL_BAR_THICKNESS;
   }
 
-  @Override
-  public void finalize() throws Throwable {
-    super.finalize();
-  }
-
   public void ensureVisible(final Point point) {
     final RBlockViewport bodyLayout = this.bodyLayout;
     final boolean hscroll = this.hasHScrollBar;

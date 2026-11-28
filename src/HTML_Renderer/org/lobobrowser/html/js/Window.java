@@ -25,6 +25,7 @@ package org.lobobrowser.html.js;
 
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.lang.ref.Cleaner;
 import java.lang.ref.WeakReference;
 import java.net.MalformedURLException;
 import java.net.URL;
@@ -92,6 +93,7 @@ import org.w3c.dom.views.AbstractView;
 import org.w3c.dom.views.DocumentView;
 
 public class Window extends AbstractScriptableDelegate implements AbstractView, EventTarget {
+  private static final Cleaner CLEANER = Cleaner.create();
   private static final Storage STORAGE = new Storage();
 
   private static final Logger logger = Logger.getLogger(Window.class.getName());
@@ -124,7 +126,10 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
   private Navigator navigator;
   private Screen screen;
   private Location location;
-  private Map<Integer, TaskWrapper> taskMap;
+  private Map<Integer, Object> retainedTasks;
+  private final WindowCleanupState cleanupState = new WindowCleanupState();
+  @SuppressWarnings("unused")
+  private final Cleaner.Cleanable cleanable;
   private volatile Document document;
   // private volatile HTMLDocumentImpl document;
 
@@ -134,6 +139,8 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     // different documents is not correct.
     this.rcontext = rcontext;
     this.uaContext = uaContext;
+    this.cleanupState.setScheduler(this.jsScheduler);
+    this.cleanable = CLEANER.register(this, this.cleanupState);
   }
 
   private static int generateTimerID() {
@@ -158,6 +165,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
       }
       jsScheduler.stopAndWindUp(true);
       jsScheduler = new JSScheduler(this);
+      cleanupState.setScheduler(jsScheduler);
       eventTargetManager.reset();
       this.onWindowLoadHandler = null;
 
@@ -526,51 +534,41 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
   }
 
   private void putAndStartTask(final Integer timeoutID, final Timer timer, final Object retained) {
-    TaskWrapper oldTaskWrapper = null;
     synchronized (this) {
-      Map<Integer, TaskWrapper> taskMap = this.taskMap;
-      if (taskMap == null) {
-        taskMap = new HashMap<>(4);
-        this.taskMap = taskMap;
-      } else {
-        oldTaskWrapper = taskMap.get(timeoutID);
+      if (retained != null) {
+        if (this.retainedTasks == null) {
+          this.retainedTasks = new HashMap<>(4);
+        }
+        this.retainedTasks.put(timeoutID, retained);
+      } else if (this.retainedTasks != null) {
+        this.retainedTasks.remove(timeoutID);
       }
-      taskMap.put(timeoutID, new TaskWrapper(timer, retained));
     }
+    final Timer oldTimer = this.cleanupState.putTimer(timeoutID, timer);
     // Do this outside synchronized block, just in case.
-    if (oldTaskWrapper != null) {
-      oldTaskWrapper.timer.stop();
+    if (oldTimer != null) {
+      oldTimer.stop();
     }
     timer.start();
   }
 
   private void forgetTask(final Integer timeoutID, final boolean cancel) {
-    TaskWrapper oldTimer = null;
     synchronized (this) {
-      final Map<Integer, TaskWrapper> taskMap = this.taskMap;
-      if (taskMap != null) {
-        oldTimer = taskMap.remove(timeoutID);
+      if (this.retainedTasks != null) {
+        this.retainedTasks.remove(timeoutID);
       }
     }
+    final Timer oldTimer = this.cleanupState.removeTimer(timeoutID);
     if ((oldTimer != null) && cancel) {
-      oldTimer.timer.stop();
+      oldTimer.stop();
     }
   }
 
   private void forgetAllTasks() {
-    TaskWrapper[] oldTaskWrappers = null;
     synchronized (this) {
-      final Map<Integer, TaskWrapper> taskMap = this.taskMap;
-      if (taskMap != null) {
-        oldTaskWrappers = taskMap.values().toArray(new TaskWrapper[0]);
-        this.taskMap = null;
-      }
+      this.retainedTasks = null;
     }
-    if (oldTaskWrappers != null) {
-      for (final TaskWrapper taskWrapper : oldTaskWrappers) {
-        taskWrapper.timer.stop();
-      }
-    }
+    this.cleanupState.stopAllTimers();
   }
 
   // private Timer getTask(Long timeoutID) {
@@ -602,7 +600,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     }
     final int timeID = generateTimerID();
     System.out.println("Created interval timer: " + timeID);
-    final Integer timeIDInt = new Integer(timeID);
+    final Integer timeIDInt = timeID;
     final ActionListener task = new FunctionTimerTask(this, timeIDInt, aFunction, false);
     int t = (int) aTimeInMs;
     if (t < 1) {
@@ -631,7 +629,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
       throw new IllegalArgumentException("Timeout value " + aTimeInMs + " is not supported.");
     }
     final int timeID = generateTimerID();
-    final Integer timeIDInt = new Integer(timeID);
+    final Integer timeIDInt = timeID;
     final ActionListener task = new ExpressionTimerTask(this, timeIDInt, aExpression, false);
     int t = (int) aTimeInMs;
     if (t < 1) {
@@ -651,7 +649,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
    *      interface Definition</a>
    */
   public void clearInterval(final int aTimerID) {
-    final Integer key = new Integer(aTimerID);
+    final Integer key = aTimerID;
     this.forgetTask(key, true);
   }
 
@@ -700,7 +698,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
 
   private void clearTimeout(final int timeoutID) {
     System.out.println("Clearing timeout: " + timeoutID);
-    final Integer key = new Integer(timeoutID);
+    final Integer key = timeoutID;
     this.forgetTask(key, true);
   }
 
@@ -1117,7 +1115,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
       throw new IllegalArgumentException("Timeout value " + millis + " is not supported.");
     }
     final int timeID = generateTimerID();
-    final Integer timeIDInt = new Integer(timeID);
+    final Integer timeIDInt = timeID;
     final ActionListener task = new ExpressionTimerTask(this, timeIDInt, expr, true);
     int t = (int) millis;
     if (t < 1) {
@@ -1136,7 +1134,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     }
     final int timeID = generateTimerID();
     System.out.println("Creating timer with id: " + timeID + " in " + document.getBaseURI());
-    final Integer timeIDInt = new Integer(timeID);
+    final Integer timeIDInt = timeID;
     final ActionListener task = new FunctionTimerTask(this, timeIDInt, function, true);
     int t = (int) millis;
     if (t < 1) {
@@ -1489,17 +1487,57 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     }
   }
 
-  private static class TaskWrapper {
-    public final Timer timer;
-    // TODO: The retained object seems to be required to keep timer callback functions from being garbage collected.
-    //       The FunctionTimerTask only keeps a weak reference. Need to review this design.
-    @SuppressWarnings("unused")
-    private final Object retained;
+  // TODO: More thorough research and design needs to be done here. GH-127
+  private static final class WindowCleanupState implements Runnable {
+    private final Object lock = new Object();
+    private Map<Integer, Timer> timers;
+    private volatile JSScheduler jsScheduler;
 
-    public TaskWrapper(final Timer timer, final Object retained) {
-      super();
-      this.timer = timer;
-      this.retained = retained;
+    void setScheduler(final JSScheduler scheduler) {
+      this.jsScheduler = scheduler;
+    }
+
+    Timer putTimer(final Integer timeoutID, final Timer timer) {
+      synchronized (lock) {
+        if (timers == null) {
+          timers = new HashMap<>(4);
+        }
+        return timers.put(timeoutID, timer);
+      }
+    }
+
+    Timer removeTimer(final Integer timeoutID) {
+      synchronized (lock) {
+        return timers == null ? null : timers.remove(timeoutID);
+      }
+    }
+
+    void stopAllTimers() {
+      Timer[] oldTimers = null;
+      synchronized (lock) {
+        if (timers != null) {
+          oldTimers = timers.values().toArray(new Timer[0]);
+          timers = null;
+        }
+      }
+      if (oldTimers != null) {
+        for (final Timer timer : oldTimers) {
+          timer.stop();
+        }
+      }
+    }
+
+    @Override
+    public void run() {
+      stopAllTimers();
+      final JSScheduler scheduler = this.jsScheduler;
+      if (scheduler != null) {
+        this.jsScheduler = null;
+        AccessController.doPrivileged((PrivilegedAction<Object>) () -> {
+          scheduler.stopAndWindUp(false);
+          return null;
+        });
+      }
     }
   }
 
@@ -1605,28 +1643,6 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
   public boolean dispatchEvent(final org.w3c.dom.events.Event evt) throws EventException {
     // TODO Auto-generated method stub
     throw new UnsupportedOperationException();
-  }
-
-  private void shutdown() {
-    // TODO: Add the sync below, when/if the scheduleLock is added
-    // synchronized (scheduleLock) {
-      forgetAllTasks();
-
-      if (jsScheduler != null) {
-        AccessController.doPrivileged((PrivilegedAction<Object>) () -> {
-          jsScheduler.stopAndWindUp(false);
-          jsScheduler = null;
-          return null;
-        });
-      }
-    // }
-  }
-
-  // TODO: More thorough research and design needs to be done here. GH-127
-  @Override
-  protected void finalize() throws Throwable {
-    shutdown();
-    super.finalize();
   }
 
   @HideFromJS

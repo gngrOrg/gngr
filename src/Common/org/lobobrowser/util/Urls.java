@@ -101,7 +101,7 @@ public class Urls {
       while (tok.hasMoreTokens()) {
         final String token = tok.nextToken().trim().toLowerCase();
         if ("must-revalidate".equals(token)) {
-          return new Long(0);
+          return 0L;
         } else if (token.startsWith("max-age")) {
           final int eqIdx = token.indexOf('=');
           if (eqIdx != -1) {
@@ -109,7 +109,7 @@ public class Urls {
 
             try {
               final long seconds = Long.parseLong(value);
-              return new Long(baseTime + (seconds * 1000L));
+              return baseTime + (seconds * 1000L);
             } catch (final NumberFormatException nfe) {
               logger.warning("getExpiration(): Bad Cache-Control max-age value: " + value);
               // ignore
@@ -123,13 +123,13 @@ public class Urls {
       try {
         synchronized (PATTERN_RFC1123) {
           final Date expDate = PATTERN_RFC1123.parse(expires);
-          return new Long(expDate.getTime());
+          return expDate.getTime();
         }
       } catch (final java.text.ParseException pe) {
         int seconds;
         try {
           seconds = Integer.parseInt(expires);
-          return new Long(baseTime + (seconds * 1000));
+          return baseTime + (seconds * 1000);
         } catch (final NumberFormatException nfe) {
           logger.warning("getExpiration(): Bad Expires header value: " + expires);
         }

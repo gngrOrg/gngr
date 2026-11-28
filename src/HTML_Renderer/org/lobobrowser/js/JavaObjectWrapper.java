@@ -57,7 +57,8 @@ public class JavaObjectWrapper extends ScriptableObject {
     }
   }
 
-  public JavaObjectWrapper(final JavaClassWrapper classWrapper) throws InstantiationException, IllegalAccessException {
+  public JavaObjectWrapper(final JavaClassWrapper classWrapper)
+      throws InstantiationException, IllegalAccessException, NoSuchMethodException, InvocationTargetException {
     this.classWrapper = classWrapper;
     // Retaining a strong reference, but note
     // that the object wrapper map uses weak keys
@@ -178,7 +179,7 @@ public class JavaObjectWrapper extends ScriptableObject {
         if (javaObject == null) {
           throw new IllegalStateException("Java object (class=" + this.classWrapper + ") is null.");
         }
-        final Object raw = getter.invoke(javaObject, new Object[] { new Integer(index) });
+        final Object raw = getter.invoke(javaObject, new Object[] { index });
         if (raw == null) {
           // Return this instead of null.
           return Scriptable.NOT_FOUND;
@@ -266,7 +267,7 @@ public class JavaObjectWrapper extends ScriptableObject {
         }
         Object actualValue;
         actualValue = JavaScript.getInstance().getJavaObject(value, pinfo.getPropertyType());
-        setter.invoke(this.getJavaObject(), new Object[] { new Integer(index), actualValue });
+        setter.invoke(this.getJavaObject(), new Object[] { index, actualValue });
       } catch (final Exception err) {
         throw new WrappedException(err);
       }

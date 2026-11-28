@@ -92,11 +92,6 @@ class RTableCell extends RAbstractCell {
     return null;
   }
 
-  @Override
-  public void finalize() throws Throwable {
-    super.finalize();
-  }
-
   private int colSpan = -1;
   private int rowSpan = -1;
 
