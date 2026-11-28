@@ -42,6 +42,7 @@ import org.lobobrowser.util.io.IORoutines;
 public class FileWithHeadersURLConnection extends HttpURLConnection {
   private final byte[] content;
   private InputStream inputStream;
+  private int contentLength = -1;
   private final Map<String, List<String>> headersMap = new HashMap<>();
   private final List<NameValuePair> headersList = new ArrayList<>();
 
@@ -79,6 +80,7 @@ public class FileWithHeadersURLConnection extends HttpURLConnection {
       try {
         this.inputStream = in;
         readHeaders(in);
+        this.contentLength = in.available();
       } finally {
         // Do not close inputStream. Needed later.
         this.connected = true;
@@ -187,6 +189,16 @@ public class FileWithHeadersURLConnection extends HttpURLConnection {
       return null;
     }
     return this.headersMap;
+  }
+
+  @Override
+  public int getContentLength() {
+    try {
+      this.connect();
+    } catch (final IOException ioe) {
+      return -1;
+    }
+    return this.contentLength;
   }
 
   @Override

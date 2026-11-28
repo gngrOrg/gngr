@@ -120,30 +120,34 @@ public class IORoutines {
     return java.nio.file.Files.readAllLines(file.toPath(), Charset.defaultCharset());
   }
 
-  public static InputStream getDecodedStream(final URLConnection connection) throws IOException {
-    final InputStream cis = connection.getInputStream();
-    if ("gzip".equals(connection.getContentEncoding())) {
+  public static boolean isDecodedContentEncoding(final String contentEncoding) {
+    if (contentEncoding == null) {
+      return false;
+    }
+    final String enc = contentEncoding.trim();
+    return "gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc) || "deflate".equalsIgnoreCase(enc);
+  }
+
+  public static InputStream getDecodedStream(final InputStream cis, final String contentEncoding) throws IOException {
+    if ((cis == null) || (contentEncoding == null)) {
+      return cis;
+    }
+    final String enc = contentEncoding.trim();
+    if ("gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc)) {
       return new GZIPInputStream(cis);
-    } else if ("deflate".equals(connection.getContentEncoding())) {
+    } else if ("deflate".equalsIgnoreCase(enc)) {
       return new InflaterInputStream(cis);
     } else {
       return cis;
     }
   }
 
+  public static InputStream getDecodedStream(final URLConnection connection) throws IOException {
+    return getDecodedStream(connection.getInputStream(), connection.getContentEncoding());
+  }
+
   public static InputStream getDecodedErrorStream(final HttpURLConnection connection) throws IOException {
-    final InputStream cis = connection.getErrorStream();
-    if (cis != null) {
-      if ("gzip".equals(connection.getContentEncoding())) {
-        return new GZIPInputStream(cis);
-      } else if ("deflate".equals(connection.getContentEncoding())) {
-        return new InflaterInputStream(cis);
-      } else {
-        return cis;
-      }
-    } else {
-      return null;
-    }
+    return getDecodedStream(connection.getErrorStream(), connection.getContentEncoding());
   }
 
 }

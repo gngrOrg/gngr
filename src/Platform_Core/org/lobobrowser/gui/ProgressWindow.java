@@ -85,21 +85,20 @@ public class ProgressWindow extends JFrame {
 
   public void updateProgress(final NavigatorProgressEvent event) {
     statusLabel.setText(ClientletRequestHandler.getProgressMessage(event.getProgressType(), event.getUrl()));
-    final int value = event.getCurrentValue();
+    final int value = Math.max(0, event.getCurrentValue());
     final int max = event.getMaxValue();
-    if (max == -1) {
+    if (max < 0 || value > max) {
       statusProgressBar.setIndeterminate(true);
-      statusProgressBar.setValue(value);
       statusProgressBar.setString(getSizeText(value));
       statusProgressBar.repaint();
     } else {
       statusProgressBar.setIndeterminate(false);
-      statusProgressBar.setValue(value);
       statusProgressBar.setMaximum(max);
+      statusProgressBar.setValue(value);
       if ((value == 0) || (max == 0)) {
         statusProgressBar.setString("");
       } else {
-        final int percent = (value * 100) / max;
+        final int percent = (int) (((long) value * 100L) / max);
         statusProgressBar.setString(String.valueOf(percent) + "%");
       }
       statusProgressBar.repaint();

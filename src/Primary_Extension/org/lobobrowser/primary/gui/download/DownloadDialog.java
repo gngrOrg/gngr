@@ -360,21 +360,22 @@ public class DownloadDialog extends JFrame {
     this.lastTransferRate = newTransferRate;
 
     final JProgressBar pb = this.progressBar;
+    final int safeValue = Math.max(0, value);
     if (progressType == ProgressType.CONNECTING) {
       pb.setIndeterminate(true);
       pb.setStringPainted(true);
       pb.setString("Connecting...");
       this.setTitle(this.destinationField.getValue() + ": Connecting...");
-    } else if (max <= 0) {
+    } else if (max <= 0 || safeValue > max) {
       pb.setIndeterminate(true);
       pb.setStringPainted(false);
       this.setTitle(sizeText + " " + this.destinationField.getValue());
     } else {
-      final int percent = (value * 100) / max;
+      final int percent = (int) (((long) safeValue * 100L) / max);
       pb.setIndeterminate(false);
       pb.setStringPainted(true);
       pb.setMaximum(max);
-      pb.setValue(value);
+      pb.setValue(safeValue);
       final String percentText = percent + "%";
       pb.setString(percentText);
       this.setTitle(percentText + " " + this.destinationField.getValue());

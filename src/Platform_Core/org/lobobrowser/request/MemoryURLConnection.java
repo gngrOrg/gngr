@@ -148,4 +148,9 @@ public class MemoryURLConnection extends URLConnection {
     this.connect();
     return this.inputStream;
   }
+
+  @Override
+  public int getContentLength() {
+    return this.memoryEntry.content.length;
+  }
 }

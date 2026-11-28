@@ -424,22 +424,26 @@ public final class RequestEngine {
       }
     }
     final List<NameValuePair> headers = Urls.getHeaders(connection);
-    final MemoryCacheEntry memEntry = new MemoryCacheEntry(content, headers, expiration, altObject, actualApproxObjectSize);
+    final List<NameValuePair> cachedHeaders = new ArrayList<>(headers.size() + 1);
+    for (final NameValuePair pair : headers) {
+      if ("content-encoding".equalsIgnoreCase(pair.name) || "content-length".equalsIgnoreCase(pair.name)) {
+        continue;
+      }
+      cachedHeaders.add(pair);
+    }
+    cachedHeaders.add(new NameValuePair("Content-Length", String.valueOf(content.length)));
+    final MemoryCacheEntry memEntry = new MemoryCacheEntry(content, cachedHeaders, expiration, altObject, actualApproxObjectSize);
     final int approxMemEntrySize = content.length + (altObject == null ? 0 : approxAltObjectSize);
     final CacheManager cm = CacheManager.getInstance();
     cm.putTransient(url, memEntry, approxMemEntrySize);
     try (
       final ByteArrayOutputStream out = new ByteArrayOutputStream()) {
       boolean hadDate = false;
-      boolean hadContentLength = false;
       for (int counter = 0; true; counter++) {
         final String headerKey = connection.getHeaderFieldKey(counter);
         if (headerKey != null) {
           if (!hadDate && "date".equalsIgnoreCase(headerKey)) {
             hadDate = true;
-          }
-          if (!hadContentLength && "content-length".equalsIgnoreCase(headerKey)) {
-            hadContentLength = true;
           }
         }
         final String headerValue = connection.getHeaderField(counter);
@@ -452,7 +456,7 @@ public final class RequestEngine {
 
         // Fix #142: When stored in cache, decoding of input stream has been already done.  Hence, don't store the content-encoding header
         // TODO: Evaluate the trade-offs of storing the original response with compression. Will save disk-space but increase read-back time.
-        if ("content-encoding".equalsIgnoreCase(headerKey)) {
+        if ("content-encoding".equalsIgnoreCase(headerKey) || "content-length".equalsIgnoreCase(headerKey)) {
           continue;
         }
 
@@ -465,10 +469,8 @@ public final class RequestEngine {
         final byte[] headerBytes = ("Date: " + currentDate + "\r\n").getBytes("ISO-8859-1");
         out.write(headerBytes);
       }
-      if (!hadContentLength) {
-        final byte[] headerBytes = ("Content-Length: " + content.length + "\r\n").getBytes("ISO-8859-1");
-        out.write(headerBytes);
-      }
+      final byte[] contentLengthHeaderBytes = ("Content-Length: " + content.length + "\r\n").getBytes("ISO-8859-1");
+      out.write(contentLengthHeaderBytes);
       final byte[] rtHeaderBytes = (CacheInfo.HEADER_REQUEST_TIME + ": " + currentTime + "\r\n").getBytes("ISO-8859-1");
       out.write(rtHeaderBytes);
       out.write(IORoutines.LINE_BREAK_BYTES);

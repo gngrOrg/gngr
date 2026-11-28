@@ -191,23 +191,24 @@ public class ClientletResponseImpl implements ClientletResponse {
   public InputStream getInputStream() throws IOException {
     if (this.inputStream == null) {
       final URLConnection connection = this.connection;
-      InputStream in;
-      if (connection instanceof HttpURLConnection) {
-        in = IORoutines.getDecodedErrorStream(((HttpURLConnection) connection));
-        if (in == null) {
-          in = IORoutines.getDecodedStream(connection);
+      final boolean isHttp = connection instanceof HttpURLConnection;
+      InputStream rawIn;
+      if (isHttp) {
+        rawIn = ((HttpURLConnection) connection).getErrorStream();
+        if (rawIn == null) {
+          rawIn = connection.getInputStream();
         }
       } else {
-        in = connection.getInputStream();
+        rawIn = connection.getInputStream();
       }
       final int contentLength = connection.getContentLength();
       final int bufferSize = contentLength <= 0 ? 4096 : Math.min(contentLength, 8192);
       final URL responseURL = this.getResponseURL();
       // if(logger.isLoggable(Level.INFO))logger.info("getInputStream(): Connection stream is "
-      // + in);
-      InputStream bis;
+      // + rawIn);
+      InputStream monitoredIn;
       if (this.requestHandler != null) {
-        final MonitoredInputStream mis = new MonitoredInputStream(in);
+        final MonitoredInputStream mis = new MonitoredInputStream(rawIn);
         mis.evtProgress.addListener(new GenericEventListener() {
           public void processEvent(final EventObject event) {
             final InputProgressEvent pe = (InputProgressEvent) event;
@@ -215,11 +216,15 @@ public class ClientletResponseImpl implements ClientletResponse {
                 pe.getProgress(), contentLength);
           }
         });
-        // TODO Buffer size too big if contentLength small
-        bis = new BufferedInputStream(mis, bufferSize);
+        monitoredIn = mis;
       } else {
-        bis = new BufferedInputStream(in, bufferSize);
+        monitoredIn = rawIn;
       }
+      final InputStream decodedIn = isHttp
+          ? IORoutines.getDecodedStream(monitoredIn, connection.getContentEncoding())
+          : monitoredIn;
+      // TODO Buffer size too big if contentLength small
+      final InputStream bis = new BufferedInputStream(decodedIn, bufferSize);
       if (this.isCacheable) {
         this.inputStream = new RecordedInputStream(bis, MAX_CACHE_BUFFER_SIZE);
       } else {
@@ -253,6 +258,9 @@ public class ClientletResponseImpl implements ClientletResponse {
   }
 
   public int getContentLength() {
+    if ((this.connection instanceof HttpURLConnection) && IORoutines.isDecodedContentEncoding(this.connection.getContentEncoding())) {
+      return -1;
+    }
     return this.connection.getContentLength();
   }
 

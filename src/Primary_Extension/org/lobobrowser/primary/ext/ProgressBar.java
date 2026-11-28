@@ -47,17 +47,19 @@ public class ProgressBar extends JProgressBar {
       this.setMaximum(0);
       break;
     default:
-      if (max == -1) {
+      final int safeValue = Math.max(0, value);
+      if (max < 0 || safeValue > max) {
         this.setIndeterminate(true);
-        this.setString(getSizeText(value));
+        this.setString(getSizeText(safeValue));
       } else {
         this.setIndeterminate(false);
-        this.setValue(value);
         this.setMaximum(max);
+        this.setValue(safeValue);
         if (max == 0) {
           this.setString("");
         } else {
-          this.setString(((value * 100) / max) + "%");
+          final int percent = (int) (((long) safeValue * 100L) / max);
+          this.setString(percent + "%");
         }
       }
       break;
