@@ -42,7 +42,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        java-version: ['11', '25']
+        include:
+          - java-version: '11'
+            test-mode: browser
+          - java-version: '25'
+            test-mode: harness
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -67,15 +71,15 @@ jobs:
       - name: Install test dependencies
         run: sudo apt-get update && sudo apt-get install --yes ant xvfb xauth
 
-      - name: Run tests
+      - name: Run tests (${{ matrix.test-mode }})
         env:
           GRINDER_JAVA: ${{ steps.java-grinder.outputs.path }}/bin/java
-        run: bash misc/runTest.sh
+        run: bash misc/runTest.sh ${{ matrix.test-mode }}
 
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: grinder-report-jdk${{ matrix.java-version }}
+          name: grinder-report-jdk${{ matrix.java-version }}-${{ matrix.test-mode }}
           path: ~/grinderTest/grinder-report/
           retention-days: 30
