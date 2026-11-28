@@ -54,7 +54,18 @@ fi
 
 ln -s -f grinderBaselines/nightly-unstable ./
 
+cleanup() {
+  if [ -n "${HTTP_SERVER_PID:-}" ] && kill -0 "$HTTP_SERVER_PID" 2>/dev/null; then
+    kill "$HTTP_SERVER_PID" 2>/dev/null || true
+    wait "$HTTP_SERVER_PID" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 python3 -m http.server 8000 &> /dev/null &
+HTTP_SERVER_PID=$!
 
 "$GRINDER_JAVA" -jar ${GRINDER_JAR} prepare
 "$GRINDER_JAVA" -jar ${GRINDER_JAR} compare gngr $GRINDER_KEY --baseLine=$TEST_DIR/grinderBaselines/gngr --profileDir="$PROFILE_DIR" --uploadImg=y
