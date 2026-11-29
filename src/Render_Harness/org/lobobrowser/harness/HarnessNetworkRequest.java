@@ -43,6 +43,7 @@ import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.NetworkRequestEvent;
 import org.lobobrowser.ua.NetworkRequestListener;
 import org.lobobrowser.ua.UserAgentContext.Request;
+import org.lobobrowser.util.Urls;
 import org.w3c.dom.Document;
 
 /**
@@ -69,6 +70,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
   private volatile int status = 0;
   private volatile String statusText = "";
   private volatile byte[] responseBytes = null;
+  private volatile String responseCharset = "ISO-8859-1";
   private volatile ImageResponse imageResponse = null;
   private volatile URL requestURL = null;
   private volatile String method = "GET";
@@ -92,21 +94,11 @@ public class HarnessNetworkRequest implements NetworkRequest {
     if (bytes == null) {
       return null;
     }
-    String charset = "UTF-8";
-    final String contentType = getResponseHeader("Content-Type");
-    if (contentType != null) {
-      for (String param : contentType.split(";")) {
-        param = param.trim();
-        if (param.toLowerCase().startsWith("charset=")) {
-          charset = param.substring(8).trim().replace("\"", "");
-          break;
-        }
-      }
-    }
+    final String charset = this.responseCharset;
     try {
-      return new String(bytes, charset);
+      return new String(bytes, charset != null ? charset : "ISO-8859-1");
     } catch (Exception e) {
-      return new String(bytes, StandardCharsets.UTF_8);
+      return new String(bytes, StandardCharsets.ISO_8859_1);
     }
   }
 
@@ -262,6 +254,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
         this.statusText = "OK";
         this.responseHeaders = conn.getHeaderFields();
       }
+      this.responseCharset = Urls.getCharset(conn);
 
       changeReadyState(STATE_LOADED);
 
