@@ -31,6 +31,7 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.awt.image.ImageObserver;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.SwingUtilities;
 
@@ -48,6 +49,7 @@ import cz.vutbr.web.css.CSSProperty.VerticalAlign;
 class ImgControl extends BaseControl implements ImageListener {
   private static final long serialVersionUID = -1510794248068777990L;
   private volatile ImageResponse imageResponse = new ImageResponse();
+  private final AtomicInteger pendingImageUpdates = new AtomicInteger(0);
   // private final UserAgentContext browserContext;
   private String lastSrc;
 
@@ -180,11 +182,18 @@ class ImgControl extends BaseControl implements ImageListener {
   @Override
   public boolean imageUpdate(final Image img, final int infoflags, final int x, final int y, final int w, final int h) {
     if (((infoflags & ImageObserver.ALLBITS) != 0) || ((infoflags & ImageObserver.FRAMEBITS) != 0)) {
+      pendingImageUpdates.incrementAndGet();
       SwingUtilities.invokeLater(() -> {
-        if (!checkPreferredSizeChange()) {
-          repaint();
-        } else {
-          ruicontrol.preferredSizeInvalidated();
+        try {
+          if (this.ruicontrol != null) {
+            if (!checkPreferredSizeChange()) {
+              repaint();
+            } else {
+              ruicontrol.preferredSizeInvalidated();
+            }
+          }
+        } finally {
+          pendingImageUpdates.decrementAndGet();
         }
       });
     }
@@ -198,11 +207,18 @@ class ImgControl extends BaseControl implements ImageListener {
    * int)
    */
   public void imageUpdate(final Image img, final int w, final int h) {
+    pendingImageUpdates.incrementAndGet();
     SwingUtilities.invokeLater(() -> {
-      if (!checkPreferredSizeChange()) {
-        repaint();
-      } else {
-        ruicontrol.preferredSizeInvalidated();
+      try {
+        if (this.ruicontrol != null) {
+          if (!checkPreferredSizeChange()) {
+            repaint();
+          } else {
+            ruicontrol.preferredSizeInvalidated();
+          }
+        }
+      } finally {
+        pendingImageUpdates.decrementAndGet();
       }
     });
   }
@@ -211,21 +227,42 @@ class ImgControl extends BaseControl implements ImageListener {
     return inSelection;
   }
 
+  private void applyImageResponseOnEdt(final ImageResponse imageResponseLocal) {
+    this.imageResponse = imageResponseLocal;
+    if (imageResponseLocal.isDecoded()) {
+      assert (imageResponseLocal.img != null);
+      final Image image = imageResponseLocal.img;
+      image.getWidth(this);
+      image.getHeight(this);
+    }
+    if (this.ruicontrol != null) {
+      if (!checkPreferredSizeChange()) {
+        repaint();
+      } else {
+        ruicontrol.preferredSizeInvalidated();
+      }
+    }
+  }
+
   public void imageLoaded(final ImageEvent event) {
     // Implementation of ImageListener. Invoked in a request thread most likely.
     final ImageResponse imageResponseLocal = event.imageResponse;
-    this.imageResponse = imageResponseLocal;
-    if (imageResponseLocal.isDecoded()) {
-      assert(imageResponseLocal.img != null);
-      final Image image = imageResponseLocal.img;
-      final int width = image.getWidth(this);
-      final int height = image.getHeight(this);
-      this.imageUpdate(image, width, height);
+    if (SwingUtilities.isEventDispatchThread()) {
+      applyImageResponseOnEdt(imageResponseLocal);
+    } else {
+      pendingImageUpdates.incrementAndGet();
+      SwingUtilities.invokeLater(() -> {
+        try {
+          applyImageResponseOnEdt(imageResponseLocal);
+        } finally {
+          pendingImageUpdates.decrementAndGet();
+        }
+      });
     }
   }
 
   public void imageAborted() {
-    // do nothing
+    imageLoaded(new ImageEvent(this, new ImageResponse(ImageResponse.State.error, null)));
   }
 
   @Override
@@ -280,6 +317,6 @@ class ImgControl extends BaseControl implements ImageListener {
 
   @Override
   public boolean isReadyToPaint() {
-    return imageResponse.isReadyToPaint();
+    return pendingImageUpdates.get() == 0 && imageResponse.isReadyToPaint();
   }
 }

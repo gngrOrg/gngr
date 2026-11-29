@@ -262,4 +262,30 @@ public class FrameSetPanel extends JComponent implements NodeRenderer {
       return sp;
     }
   }
+
+  public boolean isReadyToPaint() {
+    if (this.domInvalid) {
+      return false;
+    }
+    final Component[] fc = this.frameComponents;
+    if (fc != null) {
+      for (final Component comp : fc) {
+        if (comp instanceof FrameSetPanel && !((FrameSetPanel) comp).isReadyToPaint()) {
+          return false;
+        }
+      }
+    }
+    final HTMLElementImpl rn = this.rootNode;
+    if (rn != null) {
+      for (final HTMLElementImpl frameElement : getSubFrames(rn)) {
+        if (frameElement instanceof FrameNode) {
+          final BrowserFrame bf = ((FrameNode) frameElement).getBrowserFrame();
+          if (bf == null || !bf.isReadyToPaint()) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
 }

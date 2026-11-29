@@ -145,4 +145,9 @@ class BrowserFrameUIControl implements UIControl {
   public void setRUIControl(final RUIControl ruicontrol) {
     this.ruiControl = ruicontrol;
   }
+
+  @Override
+  public boolean isReadyToPaint() {
+    return this.browserFrame.isReadyToPaint();
+  }
 }

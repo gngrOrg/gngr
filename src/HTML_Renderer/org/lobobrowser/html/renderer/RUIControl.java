@@ -397,6 +397,11 @@ class RUIControl extends BaseElementRenderable {
   }
 
   @Override
+  public boolean isReadyToPaint() {
+    return super.isReadyToPaint() && widget.isReadyToPaint();
+  }
+
+  @Override
   public void setInnerWidth(Integer newWidth) {
     super.setInnerWidth(newWidth);
     widthConstrained = true;

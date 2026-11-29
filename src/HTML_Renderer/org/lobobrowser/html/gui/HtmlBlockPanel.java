@@ -1111,8 +1111,14 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
   public boolean isReadyToPaint() {
     final RBlock block = this.rblock;
     if (block != null) {
-      final HTMLDocumentImpl doc = (HTMLDocumentImpl) block.getModelNode();
-      return (!doc.getWindow().hasPendingTasks()) && block.isReadyToPaint();
+      final Object modelNode = block.getModelNode();
+      if (modelNode instanceof HTMLDocumentImpl) {
+        final HTMLDocumentImpl doc = (HTMLDocumentImpl) modelNode;
+        if (doc.layoutBlocked.get() || !layoutCompleted.isDone() || doc.hasPendingJobs() || doc.getWindow().hasPendingTasks()) {
+          return false;
+        }
+      }
+      return block.isReadyToPaint();
     }
     return false;
   }

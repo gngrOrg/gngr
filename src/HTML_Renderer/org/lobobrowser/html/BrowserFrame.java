@@ -84,4 +84,8 @@ public interface BrowserFrame {
    *          See constants in {@link org.lobobrowser.html.style.RenderState}.
    */
   public void setDefaultOverflowY(int overflowY);
+
+  default public boolean isReadyToPaint() {
+    return true;
+  }
 }

@@ -26,6 +26,7 @@ import java.awt.Graphics;
 import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
 import java.awt.image.ImageObserver;
 
 import javax.swing.JComponent;
@@ -41,10 +42,16 @@ public class ImageScrollable extends JComponent implements Scrollable {
   public ImageScrollable(final Image img) {
     super();
     this.image = img;
+    Toolkit.getDefaultToolkit().prepareImage(img, -1, -1, this);
     final int w = img.getWidth(this);
     final int h = img.getHeight(this);
     this.imageWidth = w;
     this.imageHeight = h;
+  }
+
+  public boolean isReadyToPaint() {
+    final int flags = Toolkit.getDefaultToolkit().checkImage(this.image, -1, -1, null);
+    return (flags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS | ImageObserver.ERROR | ImageObserver.ABORT)) != 0;
   }
 
   @Override

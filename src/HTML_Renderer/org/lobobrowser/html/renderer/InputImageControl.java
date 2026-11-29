@@ -28,6 +28,7 @@ import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.ImageObserver;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.swing.SwingUtilities;
 
@@ -82,7 +83,8 @@ class InputImageControl extends BaseInputControl implements ImageListener {
   private Dimension preferredSize;
   private int declaredWidth;
   private int declaredHeight;
-  private ImageResponse imageResponse;
+  private volatile ImageResponse imageResponse = new ImageResponse();
+  private final AtomicInteger pendingImageUpdates = new AtomicInteger(0);
 
   @Override
   public void reset(final int availWidth, final int availHeight) {
@@ -109,7 +111,7 @@ class InputImageControl extends BaseInputControl implements ImageListener {
     synchronized (this) {
     }
     final ImageResponse imageResponse = this.imageResponse;
-    if (imageResponse.state == State.loaded) {
+    if (imageResponse != null && imageResponse.state == State.loaded) {
       g.drawImage(imageResponse.img, insets.left, insets.top, size.width - insets.left - insets.right, size.height - insets.top - insets.bottom, this);
     } else {
       // TODO: alt
@@ -134,7 +136,7 @@ class InputImageControl extends BaseInputControl implements ImageListener {
 
   public Dimension createPreferredSize(int dw, int dh) {
     final ImageResponse imgResponse = this.imageResponse;
-    if (!imgResponse.isDecoded()) {
+    if (imgResponse == null || !imgResponse.isDecoded()) {
       return new Dimension(dw == -1 ? 0 : dw, dh == -1 ? 0 : dh);
     }
 
@@ -173,11 +175,18 @@ class InputImageControl extends BaseInputControl implements ImageListener {
   @Override
   public boolean imageUpdate(final Image img, final int infoflags, final int x, final int y, final int w, final int h) {
     if (((infoflags & ImageObserver.ALLBITS) != 0) || ((infoflags & ImageObserver.FRAMEBITS) != 0)) {
+      pendingImageUpdates.incrementAndGet();
       SwingUtilities.invokeLater(() -> {
-        if (!checkPreferredSizeChange()) {
-          repaint();
-        } else {
-          ruicontrol.preferredSizeInvalidated();
+        try {
+          if (this.ruicontrol != null) {
+            if (!checkPreferredSizeChange()) {
+              repaint();
+            } else {
+              ruicontrol.preferredSizeInvalidated();
+            }
+          }
+        } finally {
+          pendingImageUpdates.decrementAndGet();
         }
       });
     }
@@ -191,11 +200,18 @@ class InputImageControl extends BaseInputControl implements ImageListener {
    * int)
    */
   public void imageUpdate(final Image img, final int w, final int h) {
+    pendingImageUpdates.incrementAndGet();
     SwingUtilities.invokeLater(() -> {
-      if (!checkPreferredSizeChange()) {
-        repaint();
-      } else {
-        ruicontrol.preferredSizeInvalidated();
+      try {
+        if (this.ruicontrol != null) {
+          if (!checkPreferredSizeChange()) {
+            repaint();
+          } else {
+            ruicontrol.preferredSizeInvalidated();
+          }
+        }
+      } finally {
+        pendingImageUpdates.decrementAndGet();
       }
     });
   }
@@ -205,23 +221,42 @@ class InputImageControl extends BaseInputControl implements ImageListener {
     return inSelection;
   }
 
+  private void applyImageResponseOnEdt(final ImageResponse imageResponseLocal) {
+    this.imageResponse = imageResponseLocal;
+    if (imageResponseLocal != null && imageResponseLocal.isDecoded()) {
+      assert (imageResponseLocal.img != null);
+      @Nullable final Image image = imageResponseLocal.img;
+      image.getWidth(this);
+      image.getHeight(this);
+    }
+    if (this.ruicontrol != null) {
+      if (!checkPreferredSizeChange()) {
+        repaint();
+      } else {
+        ruicontrol.preferredSizeInvalidated();
+      }
+    }
+  }
+
   public void imageLoaded(final ImageEvent event) {
     // Implementation of ImageListener. Invoked in a request thread most likely.
     final ImageResponse imageResponseLocal = event.imageResponse;
-    // ImageIcon imageIcon = new ImageIcon(image);
-    // this.button.setIcon(imageIcon);
-    this.imageResponse = imageResponseLocal;
-    if (imageResponseLocal.isDecoded()) {
-      assert (imageResponseLocal.img != null);
-      @Nullable Image image = imageResponseLocal.img;
-      final int width = image.getWidth(this);
-      final int height = image.getHeight(this);
-      this.imageUpdate(image, width, height);
+    if (SwingUtilities.isEventDispatchThread()) {
+      applyImageResponseOnEdt(imageResponseLocal);
+    } else {
+      pendingImageUpdates.incrementAndGet();
+      SwingUtilities.invokeLater(() -> {
+        try {
+          applyImageResponseOnEdt(imageResponseLocal);
+        } finally {
+          pendingImageUpdates.decrementAndGet();
+        }
+      });
     }
   }
 
   public void imageAborted() {
-    // do nothing
+    imageLoaded(new ImageEvent(this, new ImageResponse(ImageResponse.State.error, null)));
   }
 
   public void resetInput() {
@@ -230,7 +265,8 @@ class InputImageControl extends BaseInputControl implements ImageListener {
 
   @Override
   public boolean isReadyToPaint() {
-    return imageResponse.isReadyToPaint();
+    final ImageResponse ir = this.imageResponse;
+    return pendingImageUpdates.get() == 0 && ir != null && ir.isReadyToPaint();
   }
 
   // private static class LocalButton extends JButton {

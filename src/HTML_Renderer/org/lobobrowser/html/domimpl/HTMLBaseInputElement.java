@@ -326,7 +326,7 @@ public abstract class HTMLBaseInputElement extends HTMLAbstractUIElement {
     this.onload = onload;
   }
 
-  private ImageResponse imageResponse = null;
+  private @NonNull ImageResponse imageResponse = new ImageResponse(State.error, null);
   private String imageSrc;
 
   private void loadImage(final String src) {
@@ -334,10 +334,12 @@ public abstract class HTMLBaseInputElement extends HTMLAbstractUIElement {
     if (document != null) {
       synchronized (this.imageListeners) {
         this.imageSrc = src;
-        this.imageResponse = null;
+        this.imageResponse = src != null ? new ImageResponse() : new ImageResponse(State.error, null);
       }
       if (src != null) {
         document.loadImage(src, new LocalImageListener(src));
+      } else {
+        dispatchAborted(null);
       }
     }
   }
@@ -384,7 +386,7 @@ public abstract class HTMLBaseInputElement extends HTMLAbstractUIElement {
     final ArrayList<ImageListener> l = this.imageListeners;
     ImageListener[] listenerArray;
     synchronized (l) {
-      if (!expectedImgSrc.equals(this.imageSrc)) {
+      if (!java.util.Objects.equals(expectedImgSrc, this.imageSrc)) {
         return;
       }
       this.imageResponse = event.imageResponse;
@@ -408,6 +410,21 @@ public abstract class HTMLBaseInputElement extends HTMLAbstractUIElement {
     }*/
   }
 
+  private void dispatchAborted(final String expectedImgSrc) {
+    final ArrayList<ImageListener> l = this.imageListeners;
+    final ImageListener[] listenerArray;
+    synchronized (l) {
+      if (!java.util.Objects.equals(expectedImgSrc, this.imageSrc)) {
+        return;
+      }
+      this.imageResponse = new ImageResponse(State.error, null);
+      listenerArray = l.toArray(ImageListener.EMPTY_ARRAY);
+    }
+    for (final ImageListener listener : listenerArray) {
+      listener.imageAborted();
+    }
+  }
+
   private class LocalImageListener implements ImageListener {
     private final String expectedImgSrc;
 
@@ -420,7 +437,7 @@ public abstract class HTMLBaseInputElement extends HTMLAbstractUIElement {
     }
 
     public void imageAborted() {
-      // Do nothing
+      dispatchAborted(this.expectedImgSrc);
     }
   }
 

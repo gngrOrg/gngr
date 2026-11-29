@@ -92,7 +92,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   protected Insets marginInsets;
   protected Insets paddingInsets;
   protected BorderInfo borderInfo;
-  protected java.net.URL lastBackgroundImageUri;
+  protected volatile java.net.URL lastBackgroundImageUri;
   protected int overflowX;
   protected int overflowY;
 
@@ -450,6 +450,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       this.backgroundImageError = false;
       this.lastBackgroundImageUri = null;
     } else if (!backgroundImageUri.equals(this.lastBackgroundImageUri)) {
+      this.backgroundImage = null;
+      this.backgroundImageError = false;
       this.lastBackgroundImageUri = backgroundImageUri;
       this.loadBackgroundImage(backgroundImageUri);
     }
@@ -623,6 +625,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         }
         return null;
       });
+    } else {
+      this.backgroundImageError = true;
     }
   }
 
@@ -1269,6 +1273,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       return false;
     }
 
+    if (this.lastBackgroundImageUri != null) {
+      return this.backgroundImage != null || backgroundImageError;
+    }
     final ModelNode node = this.modelNode;
     final RenderState rs = node.getRenderState();
     final BackgroundInfo binfo = rs == null ? null : rs.getBackgroundInfo();

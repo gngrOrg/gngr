@@ -21,6 +21,9 @@
 package org.lobobrowser.ua;
 
 import java.awt.Image;
+import java.awt.Toolkit;
+import java.awt.image.BufferedImage;
+import java.awt.image.ImageObserver;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
@@ -41,11 +44,22 @@ public final class ImageResponse {
     this.img = img;
   }
 
+  private static boolean isImageBitsReady(final @NonNull Image img) {
+    if (img.getWidth(null) < 0 || img.getHeight(null) < 0) {
+      return false;
+    }
+    if (img instanceof BufferedImage) {
+      return true;
+    }
+    final int flags = Toolkit.getDefaultToolkit().checkImage(img, -1, -1, null);
+    return (flags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS)) != 0;
+  }
+
   public boolean isDecoded() {
     if (state == State.loaded) {
       assert(img != null);
-      @NonNull Image imgLocal = img;
-      return imgLocal.getWidth(null) >= 0 && imgLocal.getHeight(null) >= 0;
+      @NonNull final Image imgLocal = img;
+      return isImageBitsReady(imgLocal);
     } else {
       return false;
     }
@@ -54,8 +68,8 @@ public final class ImageResponse {
   public boolean isReadyToPaint() {
     if (state == State.loaded) {
       assert(img != null);
-      @NonNull Image imgLocal = img;
-      return imgLocal.getWidth(null) >= 0 && imgLocal.getHeight(null) >= 0;
+      @NonNull final Image imgLocal = img;
+      return isImageBitsReady(imgLocal);
     } else {
       return state != State.loading;
     }

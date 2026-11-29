@@ -1149,7 +1149,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     return new Dimension(Short.MAX_VALUE, Short.MAX_VALUE);
   }
 
-  private ComponentContent content;
+  private volatile ComponentContent content;
 
   /**
    * Gets the component content currently set in the frame.
@@ -1185,7 +1185,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     return this.progressEvent;
   }
 
-  private NavigatorProgressEvent progressEvent;
+  private volatile NavigatorProgressEvent progressEvent;
 
   public void setProgressEvent(final NavigatorProgressEvent event) {
     this.progressEvent = event;

@@ -487,8 +487,10 @@ public final class RequestManager {
 
   public void allowAllFirstPartyRequests() {
     permissionSystemOpt.ifPresent(p -> {
-      final PermissionRow row = p.getLastBoard().getRow(getFrameHost().get());
-      row.getHostCell().setPermission(Permission.Allow);
+      getFrameHost().ifPresent(host -> {
+        final PermissionRow row = p.getLastBoard().getRow(host);
+        row.getHostCell().setPermission(Permission.Allow);
+      });
     });
   }
 

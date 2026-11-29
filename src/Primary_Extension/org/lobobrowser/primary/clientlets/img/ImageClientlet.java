@@ -79,12 +79,14 @@ public final class ImageClientlet implements Clientlet {
   private static final class ImageContent implements ComponentContent {
     private final Image image;
     private final String mimeType;
+    private final ImageScrollable imageScrollable;
     private final JScrollPane scrollPane;
     private HtmlRendererContext context;
 
     public ImageContent(final Image image, final String mimeType, final HtmlRendererContext context) {
       final ImageScrollable is = new ImageScrollable(image);
       final JScrollPane sp = new JScrollPane(is);
+      this.imageScrollable = is;
       this.scrollPane = sp;
       this.image = image;
       this.mimeType = mimeType;
@@ -138,6 +140,11 @@ public final class ImageClientlet implements Clientlet {
 
     public void setProperty(final String name, final Object value) {
       // NOP
+    }
+
+    @Override
+    public boolean isReadyToPaint() {
+      return this.imageScrollable.isReadyToPaint();
     }
   }
 }

@@ -30,9 +30,12 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.clientlet.ComponentContent;
 import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.ua.NavigatorFrame;
+import org.lobobrowser.ua.NavigatorProgressEvent;
+import org.lobobrowser.ua.ProgressType;
 import org.lobobrowser.ua.RequestType;
 import org.lobobrowser.ua.TargetType;
 
@@ -40,6 +43,7 @@ public class BrowserFrameImpl implements BrowserFrame {
   private static final Logger logger = Logger.getLogger(BrowserFrameImpl.class.getName());
   private final NavigatorFrame frame;
   private final HtmlRendererContextImpl rcontext;
+  private volatile boolean loadInitiated = false;
 
   public BrowserFrameImpl(final NavigatorFrame frame, final HtmlRendererContext parentrcontext) {
     if (logger.isLoggable(Level.INFO)) {
@@ -69,7 +73,22 @@ public class BrowserFrameImpl implements BrowserFrame {
     if (logger.isLoggable(Level.INFO)) {
       logger.info("loadURL(): frame=" + frame + ",url=" + url);
     }
+    this.loadInitiated = true;
     this.frame.navigate(url, "GET", null, TargetType.SELF, RequestType.FRAME);
+  }
+
+  @Override
+  public boolean isReadyToPaint() {
+    if (this.loadInitiated) {
+      final NavigatorProgressEvent progressEvent = this.frame.getProgressEvent();
+      if (progressEvent == null || progressEvent.getProgressType() != ProgressType.DONE) {
+        return false;
+      }
+      final ComponentContent content = this.frame.getComponentContent();
+      return content != null && content.isReadyToPaint();
+    }
+    final ComponentContent content = this.frame.getComponentContent();
+    return content == null || content.isReadyToPaint();
   }
 
   public void setDefaultMarginInsets(final Insets insets) {

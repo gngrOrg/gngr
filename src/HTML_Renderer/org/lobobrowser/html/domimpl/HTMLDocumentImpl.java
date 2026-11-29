@@ -1160,7 +1160,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   }
 
   private final Map<String, ImageInfo> imageInfos = new HashMap<>(4);
-  private final ImageEvent BLANK_IMAGE_EVENT = new ImageEvent(this, new ImageResponse());
+  private final ImageEvent BLANK_IMAGE_EVENT = new ImageEvent(this, new ImageResponse(ImageResponse.State.error, null));
 
   /**
    * Loads images asynchronously such that they are shared if loaded
@@ -1246,6 +1246,19 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
               httpRequest.send(null, new Request(url, RequestKind.Image));
             } catch (final java.io.IOException thrown) {
               logger.log(Level.WARNING, "loadImage()", thrown);
+              ImageListener[] listeners = null;
+              synchronized (map) {
+                if (map.get(urlText) == newInfo) {
+                  newInfo.loaded = true;
+                  listeners = newInfo.getListeners();
+                  map.remove(urlText);
+                }
+              }
+              if (listeners != null) {
+                for (final ImageListener listener : listeners) {
+                  listener.imageAborted();
+                }
+              }
             }
             return null;
           });
@@ -1368,6 +1381,11 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   private final Semaphore doneAllJobs = new Semaphore(0);
   private final AtomicBoolean stopRequested = new AtomicBoolean(false);
   private int oldPendingTaskId = -1;
+
+  @HideFromJS
+  public boolean hasPendingJobs() {
+    return registeredJobs.get() > 0;
+  }
 
   @HideFromJS
   public void stopEverything() {

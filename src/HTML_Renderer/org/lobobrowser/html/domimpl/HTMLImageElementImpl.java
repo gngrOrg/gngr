@@ -216,6 +216,7 @@ public class HTMLImageElementImpl extends HTMLAbstractUIElement implements HTMLI
       if (src != null) {
         document.loadImage(src, new LocalImageListener(src));
       } else {
+        dispatchAborted(null);
         document.markJobsFinished(1, false);
       }
     }
@@ -265,7 +266,7 @@ public class HTMLImageElementImpl extends HTMLAbstractUIElement implements HTMLI
     final ArrayList<ImageListener> l = this.listeners;
     ImageListener[] listenerArray;
     synchronized (l) {
-      if (!expectedImgSrc.equals(this.imageSrc)) {
+      if (!java.util.Objects.equals(expectedImgSrc, this.imageSrc)) {
         return;
       }
       this.imageResponse = event.imageResponse;
@@ -282,6 +283,21 @@ public class HTMLImageElementImpl extends HTMLAbstractUIElement implements HTMLI
       // TODO: onload event object?
       final Window window = ((HTMLDocumentImpl) document).getWindow();
       Executor.executeFunction(HTMLImageElementImpl.this, onload, null, window.getContextFactory());
+    }
+  }
+
+  private void dispatchAborted(final String expectedImgSrc) {
+    final ArrayList<ImageListener> l = this.listeners;
+    final ImageListener[] listenerArray;
+    synchronized (l) {
+      if (!java.util.Objects.equals(expectedImgSrc, this.imageSrc)) {
+        return;
+      }
+      this.imageResponse = new ImageResponse(State.error, null);
+      listenerArray = l.toArray(ImageListener.EMPTY_ARRAY);
+    }
+    for (final ImageListener listener : listenerArray) {
+      listener.imageAborted();
     }
   }
 
@@ -306,6 +322,7 @@ public class HTMLImageElementImpl extends HTMLAbstractUIElement implements HTMLI
     }
 
     public void imageAborted() {
+      dispatchAborted(this.expectedImgSrc);
       if (document instanceof HTMLDocumentImpl) {
         final HTMLDocumentImpl htmlDocumentImpl = (HTMLDocumentImpl) document;
         htmlDocumentImpl.markJobsFinished(1, false);

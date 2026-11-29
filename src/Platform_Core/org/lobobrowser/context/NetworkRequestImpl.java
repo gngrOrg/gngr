@@ -38,6 +38,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -63,7 +66,6 @@ import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.ua.UserAgentContext.Request;
 import org.lobobrowser.util.EventDispatch;
 import org.lobobrowser.util.GenericEventListener;
-import org.lobobrowser.util.Threads;
 import org.lobobrowser.util.Urls;
 import org.w3c.dom.Document;
 
@@ -100,6 +102,9 @@ public class NetworkRequestImpl implements NetworkRequest {
   public @NonNull ImageResponse getResponseImage() {
     final LocalResponse lr = this.localResponse;
     if (lr == null) {
+      if (this.readyState == NetworkRequest.STATE_COMPLETE || this.readyState == NetworkRequest.STATE_ABORTED) {
+        return new ImageResponse(State.error, null);
+      }
       return new ImageResponse();
     } else {
       return lr.getResponseImage();
@@ -215,6 +220,7 @@ public class NetworkRequestImpl implements NetworkRequest {
         }
       } catch (final Exception err) {
         logger.log(Level.SEVERE, "open()", err);
+        abort();
       }
     } else {
       abort();
@@ -429,19 +435,47 @@ public class NetworkRequestImpl implements NetworkRequest {
       if (this.complete) {
         if (img == null) {
           final byte[] bytes = this.getResponseBytes();
-            img = Toolkit.getDefaultToolkit().createImage(bytes);
-            Toolkit.getDefaultToolkit().prepareImage(img, -1, -1, null);
-            int checkedFlags = Toolkit.getDefaultToolkit().checkImage(img, -1, -1, null);
-            while (!isImgDone(checkedFlags)) {
-              checkedFlags = Toolkit.getDefaultToolkit().checkImage(img, -1, -1, null);
-              Threads.sleep(33);
+          if (bytes == null || bytes.length == 0) {
+            return new ImageResponse(State.error, null);
+          }
+          final Toolkit toolkit = Toolkit.getDefaultToolkit();
+          img = toolkit.createImage(bytes);
+          final CountDownLatch latch = new CountDownLatch(1);
+          final AtomicInteger finalFlags = new AtomicInteger(0);
+          final ImageObserver observer = (observedImg, infoflags, x, y, w, h) -> {
+            if (isImgDone(infoflags)) {
+              finalFlags.set(infoflags);
+              latch.countDown();
+              return false;
             }
-            if ((checkedFlags & ImageObserver.ERROR) != 0) {
-              return new ImageResponse(State.error, null);
-            } else {
-              this.imageRef = new WeakReference<>(img);
-              return new ImageResponse(State.loaded, img);
+            return true;
+          };
+          int checkedFlags;
+          if (toolkit.prepareImage(img, -1, -1, observer)) {
+            checkedFlags = toolkit.checkImage(img, -1, -1, null);
+          } else {
+            checkedFlags = toolkit.checkImage(img, -1, -1, null);
+            if (!isImgDone(checkedFlags)) {
+              try {
+                latch.await(15, TimeUnit.SECONDS);
+              } catch (final InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                return new ImageResponse(State.error, null);
+              }
+              checkedFlags = finalFlags.get();
+              if (checkedFlags == 0) {
+                checkedFlags = toolkit.checkImage(img, -1, -1, null);
+              }
             }
+          }
+          if ((checkedFlags & (ImageObserver.ERROR | ImageObserver.ABORT)) != 0
+              || (checkedFlags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS)) == 0
+              || img.getWidth(null) < 0 || img.getHeight(null) < 0) {
+            return new ImageResponse(State.error, null);
+          } else {
+            this.imageRef = new WeakReference<>(img);
+            return new ImageResponse(State.loaded, img);
+          }
         } else {
           return new ImageResponse(State.loaded, img);
         }
@@ -451,7 +485,7 @@ public class NetworkRequestImpl implements NetworkRequest {
     }
 
     private static boolean isImgDone(final int checkedFlags) {
-      return ((checkedFlags & ImageObserver.ERROR) != 0) || ((checkedFlags & (ImageObserver.WIDTH | ImageObserver.HEIGHT)) != 0);
+      return (checkedFlags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS | ImageObserver.ERROR | ImageObserver.ABORT)) != 0;
     }
 
     public String getResponseText(final String charset) {

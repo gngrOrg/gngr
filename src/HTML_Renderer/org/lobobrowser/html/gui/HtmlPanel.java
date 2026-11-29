@@ -792,18 +792,34 @@ public class HtmlPanel extends JComponent implements FrameContext, DefferedLayou
 
   @Override
   public Future<Boolean> layoutCompletion() {
-    return htmlBlockPanel.layoutCompletion();
+    final HtmlBlockPanel htmlBlock = this.htmlBlockPanel;
+    if (htmlBlock != null) {
+      return htmlBlock.layoutCompletion();
+    }
+    return java.util.concurrent.CompletableFuture.completedFuture(Boolean.TRUE);
   }
 
   public boolean isReadyToPaint() {
+    synchronized (this.notifications) {
+      if (!this.notifications.isEmpty()) {
+        return false;
+      }
+    }
     final HtmlBlockPanel htmlBlock = this.htmlBlockPanel;
     if (htmlBlock != null) {
-      return  (notifications.size() == 0) && htmlBlock.isReadyToPaint();
+      return htmlBlock.isReadyToPaint();
+    }
+    final FrameSetPanel frameSet = this.frameSetPanel;
+    if (frameSet != null) {
+      return frameSet.isReadyToPaint();
     }
     return false;
   }
 
   public void disableRenderHints() {
-    this.htmlBlockPanel.disableRenderHints();
+    final HtmlBlockPanel htmlBlock = this.htmlBlockPanel;
+    if (htmlBlock != null) {
+      htmlBlock.disableRenderHints();
+    }
   }
 }
