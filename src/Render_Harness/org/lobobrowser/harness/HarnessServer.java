@@ -17,6 +17,7 @@ package org.lobobrowser.harness;
 
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
@@ -75,6 +76,8 @@ import org.w3c.dom.html.HTMLCollection;
 public class HarnessServer implements Runnable {
   private static final Logger logger = Logger.getLogger(HarnessServer.class.getName());
 
+  static final int DEFAULT_WIDTH = 900;
+  static final int DEFAULT_HEIGHT = 900;
   static final long DEFAULT_LAYOUT_BLOCK_TIMEOUT_MS = 10_000L;
   static final long DEFAULT_LAYOUT_COMPLETION_TIMEOUT_MS = 10_000L;
   static final long DEFAULT_READY_TO_PAINT_TIMEOUT_MS = 5_000L;
@@ -91,12 +94,22 @@ public class HarnessServer implements Runnable {
   private final long layoutCompletionTimeoutMs;
   private final long readyToPaintTimeoutMs;
 
-  private volatile int currentWidth = 900;
-  private volatile int currentHeight = 900;
+  private volatile int currentWidth;
+  private volatile int currentHeight;
   private volatile boolean done = false;
 
   public HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext) throws IOException {
-    this(panel, ucontext, rcontext,
+    this(panel, ucontext, rcontext, resolveInitialSize(panel));
+  }
+
+  private HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
+      final Dimension initialSize) throws IOException {
+    this(panel, ucontext, rcontext, initialSize.width, initialSize.height);
+  }
+
+  public HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
+      final int initialWidth, final int initialHeight) throws IOException {
+    this(panel, ucontext, rcontext, initialWidth, initialHeight,
         DEFAULT_LAYOUT_BLOCK_TIMEOUT_MS,
         DEFAULT_LAYOUT_COMPLETION_TIMEOUT_MS,
         DEFAULT_READY_TO_PAINT_TIMEOUT_MS);
@@ -104,9 +117,28 @@ public class HarnessServer implements Runnable {
 
   HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
       final long layoutBlockTimeoutMs, final long layoutCompletionTimeoutMs, final long readyToPaintTimeoutMs) throws IOException {
+    this(panel, ucontext, rcontext, resolveInitialSize(panel),
+        layoutBlockTimeoutMs, layoutCompletionTimeoutMs, readyToPaintTimeoutMs);
+  }
+
+  private HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
+      final Dimension initialSize,
+      final long layoutBlockTimeoutMs, final long layoutCompletionTimeoutMs, final long readyToPaintTimeoutMs) throws IOException {
+    this(panel, ucontext, rcontext, initialSize.width, initialSize.height,
+        layoutBlockTimeoutMs, layoutCompletionTimeoutMs, readyToPaintTimeoutMs);
+  }
+
+  HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
+      final int initialWidth, final int initialHeight,
+      final long layoutBlockTimeoutMs, final long layoutCompletionTimeoutMs, final long readyToPaintTimeoutMs) throws IOException {
+    if (initialWidth <= 0 || initialHeight <= 0) {
+      throw new IllegalArgumentException("Initial dimensions must be positive: " + initialWidth + "x" + initialHeight);
+    }
     this.panel = panel;
     this.ucontext = ucontext;
     this.rcontext = rcontext;
+    this.currentWidth = initialWidth;
+    this.currentHeight = initialHeight;
     this.layoutBlockTimeoutMs = Math.max(0L, layoutBlockTimeoutMs);
     this.layoutCompletionTimeoutMs = Math.max(0L, layoutCompletionTimeoutMs);
     this.readyToPaintTimeoutMs = Math.max(0L, readyToPaintTimeoutMs);
@@ -117,6 +149,31 @@ public class HarnessServer implements Runnable {
     final Thread t = new Thread(this, "HarnessGrinderServer");
     t.setDaemon(true);
     t.start();
+  }
+
+  private static Dimension resolveInitialSize(final HtmlPanel panel) {
+    final int[] size = { 0, 0 };
+    if (panel != null) {
+      final Runnable reader = () -> {
+        size[0] = panel.getWidth();
+        size[1] = panel.getHeight();
+      };
+      if (SwingUtilities.isEventDispatchThread()) {
+        reader.run();
+      } else {
+        try {
+          SwingUtilities.invokeAndWait(reader);
+        } catch (final InterruptedException ie) {
+          Thread.currentThread().interrupt();
+          logger.log(Level.WARNING, "Interrupted reading initial panel size", ie);
+        } catch (final InvocationTargetException ite) {
+          logger.log(Level.WARNING, "Error reading initial panel size", ite);
+        }
+      }
+    }
+    return new Dimension(
+        size[0] > 0 ? size[0] : DEFAULT_WIDTH,
+        size[1] > 0 ? size[1] : DEFAULT_HEIGHT);
   }
 
   public int getPort() {
@@ -214,8 +271,21 @@ public class HarnessServer implements Runnable {
       markDoneAndWaitForAck(s, br, 1);
       return;
     }
-    final int w = Integer.parseInt(parts[0]);
-    final int h = Integer.parseInt(parts[1]);
+    final int w;
+    final int h;
+    try {
+      w = Integer.parseInt(parts[0]);
+      h = Integer.parseInt(parts[1]);
+    } catch (final NumberFormatException nfe) {
+      logger.warning("Invalid SET_SIZE dimensions: " + params);
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
+    if (w <= 0 || h <= 0) {
+      logger.warning("Non-positive SET_SIZE dimensions: " + w + "x" + h);
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
     this.currentWidth = w;
     this.currentHeight = h;
 
@@ -225,7 +295,10 @@ public class HarnessServer implements Runnable {
         panel.setBounds(0, 0, w, h);
         layoutComponentTree(panel);
       });
-    } catch (InvocationTargetException | InterruptedException e) {
+    } catch (InterruptedException ie) {
+      Thread.currentThread().interrupt();
+      logger.log(Level.WARNING, "Interrupted resizing viewport", ie);
+    } catch (InvocationTargetException e) {
       logger.log(Level.WARNING, "Error resizing viewport", e);
     }
 

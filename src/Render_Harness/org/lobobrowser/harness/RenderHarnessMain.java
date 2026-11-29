@@ -78,19 +78,25 @@ public final class RenderHarnessMain {
     registerProtocolHandlers();
     String grinderKey = System.getProperty("gngr.grinder.key");
     String profilePath = System.getProperty("gngr.profile");
-    int width = 900;
-    int height = 900;
+    int width = HarnessServer.DEFAULT_WIDTH;
+    int height = HarnessServer.DEFAULT_HEIGHT;
 
-    for (final String arg : args) {
-      if (arg.startsWith("-grinder-key=")) {
-        grinderKey = arg.substring("-grinder-key=".length()).trim();
-      } else if (arg.startsWith("-profile=")) {
-        profilePath = arg.substring("-profile=".length()).trim();
-      } else if (arg.startsWith("-width=")) {
-        width = Integer.parseInt(arg.substring("-width=".length()).trim());
-      } else if (arg.startsWith("-height=")) {
-        height = Integer.parseInt(arg.substring("-height=".length()).trim());
+    try {
+      for (final String arg : args) {
+        if (arg.startsWith("-grinder-key=")) {
+          grinderKey = arg.substring("-grinder-key=".length()).trim();
+        } else if (arg.startsWith("-profile=")) {
+          profilePath = arg.substring("-profile=".length()).trim();
+        } else if (arg.startsWith("-width=")) {
+          width = parsePositiveDimension("-width", arg.substring("-width=".length()).trim());
+        } else if (arg.startsWith("-height=")) {
+          height = parsePositiveDimension("-height", arg.substring("-height=".length()).trim());
+        }
       }
+    } catch (final IllegalArgumentException e) {
+      logger.log(Level.SEVERE, e.getMessage(), e);
+      System.exit(1);
+      return;
     }
 
     if (grinderKey == null || grinderKey.isEmpty()) {
@@ -188,7 +194,7 @@ public final class RenderHarnessMain {
               final String suppliedPasskey = line.substring(blankIdx + 1).trim();
               if (verifyAuth(reusePort, suppliedPasskey, finalGrinderKey)) {
                 logger.info("Grinder authentication succeeded.");
-                final HarnessServer harnessServer = new HarnessServer(panel, ucontext, rcontext);
+                final HarnessServer harnessServer = new HarnessServer(panel, ucontext, rcontext, initW, initH);
                 final int gsPort = harnessServer.getPort();
                 dos.writeInt(gsPort);
                 dos.flush();
@@ -216,6 +222,19 @@ public final class RenderHarnessMain {
         }
       }
     }
+  }
+
+  static int parsePositiveDimension(final String flag, final String rawValue) {
+    final int value;
+    try {
+      value = Integer.parseInt(rawValue);
+    } catch (final NumberFormatException e) {
+      throw new IllegalArgumentException("Invalid integer for " + flag + ": '" + rawValue + "'", e);
+    }
+    if (value <= 0) {
+      throw new IllegalArgumentException(flag + " must be positive: " + value);
+    }
+    return value;
   }
 
   private static boolean verifyAuth(final int port, final String suppliedKey, final String grinderKey) {

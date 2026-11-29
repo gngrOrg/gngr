@@ -31,7 +31,7 @@ RenderHarnessMain.main(args)
        receives "GRINDER <passkey>"
        verifies Base64(SHA-256(grinderKey + reusePort)) == passkey
          ├─ Fail ─► writes int -1
-         └─ Pass ─► spawns HarnessServer(panel, ucontext, rcontext) on 127.0.0.1 ephemeral port
+         └─ Pass ─► spawns HarnessServer(panel, ucontext, rcontext, width, height) on 127.0.0.1 ephemeral port
                     writes 4-byte int gsPort ─► reads client ACK line
 
 HarnessServer (daemon thread "HarnessGrinderServer", 120s socket timeout, 1 command per TCP connection):
@@ -86,11 +86,10 @@ HarnessServer (daemon thread "HarnessGrinderServer", 120s socket timeout, 1 comm
 - **Threads:** main runs the reuse accept loop; each accepted GRINDER session spawns daemon thread HarnessGrinderServer; HTMLDocumentImpl.finishModifications() spawns its job thread; all Swing sizing/layout/painting/isReadyToPaint() calls are marshaled synchronously to EDT via SwingUtilities.invokeAndWait().
 - **Known Quirks & Bugs:**
   1. **Single shared HtmlPanel:** RenderHarnessMain creates one HtmlPanel and passes it to every HarnessServer instance; concurrent Grinder sessions will contend on the panel and static HarnessNetworkRequest.ACTIVE_REQUESTS.
-  2. **-width/-height CLI flags are immediately overwritten:** RenderHarnessMain sizes the initial panel from -width=/-height=, but HarnessServer initializes currentWidth = 900; currentHeight = 900; (HarnessServer.java:64-65) and resets the panel in loadBlankDocument() until SET_SIZE is received.
-  3. **No about: URL handler:** Because PlatformInit and Primary_Extension are not loaded, about: URLs are unsupported (data: URLs are supported via Common's org.lobobrowser.protocol.data.Handler).
-  4. **CLOSE / QUIT protocol asymmetry:** Unlike TO/SET_SIZE, handleClose() and handleQuit() do not write a status int or read an ACK line before closing the socket.
-  5. **HarnessNetworkRequest limitations:** Ignores asyncFlag, POST content body, userName/password, SRI integrity, and Request kind; getResponseXML() always returns null; executeRequest() attempts ImageIO.read() on every response (including CSS), swallowing decode errors.
-  6. **JS flag mismatch:** HarnessUserAgentContext.isScriptingEnabled() is false, while isRequestPermitted() returns true for all RequestKinds (including JavaScript).
+  2. **No about: URL handler:** Because PlatformInit and Primary_Extension are not loaded, about: URLs are unsupported (data: URLs are supported via Common's org.lobobrowser.protocol.data.Handler).
+  3. **CLOSE / QUIT protocol asymmetry:** Unlike TO/SET_SIZE, handleClose() and handleQuit() do not write a status int or read an ACK line before closing the socket.
+  4. **HarnessNetworkRequest limitations:** Ignores asyncFlag, POST content body, userName/password, SRI integrity, and Request kind; getResponseXML() always returns null; executeRequest() attempts ImageIO.read() on every response (including CSS), swallowing decode errors.
+  5. **JS flag mismatch:** HarnessUserAgentContext.isScriptingEnabled() is false, while isRequestPermitted() returns true for all RequestKinds (including JavaScript).
 
 ## 5. Task-to-File Quick Index
 
