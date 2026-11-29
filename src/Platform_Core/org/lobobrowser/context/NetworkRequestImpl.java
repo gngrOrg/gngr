@@ -30,6 +30,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UnsupportedEncodingException;
+import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.util.EventObject;
@@ -451,22 +452,28 @@ public class NetworkRequestImpl implements NetworkRequest {
             return true;
           };
           int checkedFlags;
-          if (toolkit.prepareImage(img, -1, -1, observer)) {
-            checkedFlags = toolkit.checkImage(img, -1, -1, null);
-          } else {
-            checkedFlags = toolkit.checkImage(img, -1, -1, null);
-            if (!isImgDone(checkedFlags)) {
-              try {
-                latch.await(15, TimeUnit.SECONDS);
-              } catch (final InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                return new ImageResponse(State.error, null);
-              }
-              checkedFlags = finalFlags.get();
-              if (checkedFlags == 0) {
-                checkedFlags = toolkit.checkImage(img, -1, -1, null);
+          try {
+            if (toolkit.prepareImage(img, -1, -1, observer)) {
+              checkedFlags = toolkit.checkImage(img, -1, -1, null);
+            } else {
+              checkedFlags = toolkit.checkImage(img, -1, -1, null);
+              if (!isImgDone(checkedFlags)) {
+                try {
+                  latch.await(15, TimeUnit.SECONDS);
+                } catch (final InterruptedException ie) {
+                  Thread.currentThread().interrupt();
+                  return new ImageResponse(State.error, null);
+                }
+                checkedFlags = finalFlags.get();
+                if (checkedFlags == 0) {
+                  checkedFlags = toolkit.checkImage(img, -1, -1, null);
+                }
               }
             }
+          } finally {
+            // Toolkit.prepareImage() holds the ImageObserver weakly (AWT ImageWatched);
+            // keep it strongly reachable until decoding finishes so GC doesn't abort production.
+            Reference.reachabilityFence(observer);
           }
           if ((checkedFlags & (ImageObserver.ERROR | ImageObserver.ABORT)) != 0
               || (checkedFlags & (ImageObserver.ALLBITS | ImageObserver.FRAMEBITS)) == 0
