@@ -84,6 +84,9 @@ public class RInlineBlock extends BaseElementRenderable {
 
   @Override
   protected void doLayout(final int availWidth, final int availHeight, final boolean sizeOnly) {
+    this.clearDelayedPairs();
+    this.relativeOffsetX = 0;
+    this.relativeOffsetY = 0;
     this.child.layout(availWidth, availHeight, false, false, null, sizeOnly);
     // this.child.doLayout(availWidth, availHeight, sizeOnly);
     sendDelayedPairsToParent();

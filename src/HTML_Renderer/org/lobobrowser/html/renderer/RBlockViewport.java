@@ -688,6 +688,7 @@ public class RBlockViewport extends BaseRCollection {
       }
       */
 
+      bubbleUpIfRelative(markupElement, renderable);
       renderable.layout(availContentWidth, availContentHeight, true, false, floatBoundsSource, this.sizeOnly);
 
       if (isFirstCollapsibleBlock) {
@@ -709,8 +710,6 @@ public class RBlockViewport extends BaseRCollection {
       }
       // Now add line, after float is set.
       this.addLineAfterBlock(renderable, false);
-
-      bubbleUpIfRelative(markupElement, renderable);
     }
   }
 
@@ -746,6 +745,7 @@ public class RBlockViewport extends BaseRCollection {
         final int rightOffset = this.fetchRightOffset(newLineY);
         availContentWidth = this.desiredWidth - leftOffset - rightOffset;
       }
+      bubbleUpIfRelative(markupElement, renderable);
       renderable.layout(availContentWidth, availContentHeight, this.sizeOnly);
       boolean centerBlock = false;
       if (alignCenterAttribute) {
@@ -753,7 +753,6 @@ public class RBlockViewport extends BaseRCollection {
         centerBlock = (align != null) && align.equalsIgnoreCase("center");
       }
       this.addAsSeqBlock(renderable, obeysFloats, false, true, centerBlock, false);
-      bubbleUpIfRelative(markupElement, renderable);
     }
   }
 
@@ -939,6 +938,17 @@ public class RBlockViewport extends BaseRCollection {
     final boolean absolute = position == RenderState.POSITION_ABSOLUTE;
     final boolean fixed = position == RenderState.POSITION_FIXED;
     if (absolute || fixed) {
+      final RenderState rs = element.getRenderState();
+      final String leftText = style.getLeft();
+      final String rightText = style.getRight();
+      final String bottomText = style.getBottom();
+      final String topText = style.getTop();
+      final String widthText = style.getWidth();
+      final String heightText = style.getHeight();
+
+      // Schedule as delayed pair before laying out children so ancestors position before descendants.
+      this.scheduleAbsDelayedPair(renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, currentLine.getX(), currentLine.getY() + currentLine.getHeight(), absolute);
+
       if (layoutIfPositioned) {
         // Presumes the method will return true.
         if (renderable instanceof RBlock) {
@@ -949,16 +959,6 @@ public class RBlockViewport extends BaseRCollection {
         }
       }
 
-      final RenderState rs = element.getRenderState();
-      final String leftText = style.getLeft();
-      final String rightText = style.getRight();
-      final String bottomText = style.getBottom();
-      final String topText = style.getTop();
-      final String widthText = style.getWidth();
-      final String heightText = style.getHeight();
-
-      // Schedule as delayed pair. Will be positioned after everything else.
-      this.scheduleAbsDelayedPair(renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, currentLine.getX(), currentLine.getY() + currentLine.getHeight(), absolute);
       // Does not affect bounds of this viewport yet.
       return true;
     } else {
@@ -976,9 +976,9 @@ public class RBlockViewport extends BaseRCollection {
     if (this.addElsewhereIfPositioned(renderable, element, usesAlignAttribute, true, true)) {
       return;
     }
+    bubbleUpIfRelative(element, renderable);
     renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
     this.addRenderableToLine(renderable);
-    bubbleUpIfRelative(element, renderable);
   }
 
   private void addRenderableToLine(final Renderable renderable) {
@@ -2322,10 +2322,10 @@ public class RBlockViewport extends BaseRCollection {
       markupElement.setUINode(newInlineBlock);
       inlineBlock = newInlineBlock;
     }
+    bubbleUpIfRelative(markupElement, inlineBlock);
     inlineBlock.doLayout(availContentWidth, availContentHeight, sizeOnly);
     addRenderableToLine(inlineBlock);
     inlineBlock.setOriginalParent(inlineBlock.getParent());
-    bubbleUpIfRelative(markupElement, inlineBlock);
   }
 
   @Override

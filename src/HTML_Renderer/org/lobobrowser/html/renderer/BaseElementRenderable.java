@@ -520,6 +520,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         }
         this.overflowX = rs.getOverflowX();
         this.overflowY = rs.getOverflowY();
+        this.relativeOffsetX = 0;
+        this.relativeOffsetY = 0;
       }
     }
 
