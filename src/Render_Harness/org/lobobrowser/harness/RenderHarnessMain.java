@@ -38,6 +38,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.UIManager.LookAndFeelInfo;
 
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.gui.HtmlBlockPanel;
@@ -148,6 +150,7 @@ public final class RenderHarnessMain {
     final HtmlPanel[] panelHolder = new HtmlPanel[1];
     try {
       SwingUtilities.invokeAndWait(() -> {
+        initLookAndFeel();
         final HtmlPanel panel = createOffscreenHtmlPanel();
         panel.setSize(initW, initH);
         panel.setBounds(0, 0, initW, initH);
@@ -261,10 +264,36 @@ public final class RenderHarnessMain {
               parent.doLayout();
             }
             this.doLayout();
+            for (final java.awt.Component child : this.getComponents()) {
+              HarnessServer.layoutComponentTree(child);
+            }
           }
         };
       }
     };
+  }
+
+  private static void initLookAndFeel() {
+    boolean nimbusApplied = false;
+    try {
+      for (final LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
+        if ("Nimbus".equals(info.getName())) {
+          UIManager.setLookAndFeel(info.getClassName());
+          nimbusApplied = true;
+          break;
+        }
+      }
+    } catch (final Exception e) {
+      logger.log(Level.WARNING, "Failed to apply Nimbus Look & Feel", e);
+    }
+
+    if (!nimbusApplied) {
+      try {
+        UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+      } catch (final Exception e) {
+        logger.log(Level.WARNING, "Failed to apply system Look & Feel", e);
+      }
+    }
   }
 
   public static void shutdown() {

@@ -33,9 +33,11 @@ import java.util.Iterator;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.domimpl.UINode;
+import org.lobobrowser.html.style.JStyleProperties;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.ua.UserAgentContext;
 
@@ -81,6 +83,21 @@ class RUIControl extends BaseElementRenderable {
 
   public boolean hasBackground() {
     return (this.backgroundColor != null) || (this.backgroundImage != null) || (this.lastBackgroundImageUri != null);
+  }
+
+  public boolean hasCssBorder() {
+    if (this.modelNode instanceof HTMLElementImpl) {
+      final JStyleProperties props = ((HTMLElementImpl) this.modelNode).getCurrentStyle();
+      return (props.getBorderTopStyle() != null)
+          || (props.getBorderRightStyle() != null)
+          || (props.getBorderBottomStyle() != null)
+          || (props.getBorderLeftStyle() != null)
+          || (props.getBorderTopWidth() != null)
+          || (props.getBorderRightWidth() != null)
+          || (props.getBorderBottomWidth() != null)
+          || (props.getBorderLeftWidth() != null);
+    }
+    return false;
   }
 
   @Override

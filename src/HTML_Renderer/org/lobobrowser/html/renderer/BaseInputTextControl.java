@@ -23,27 +23,36 @@
  */
 package org.lobobrowser.html.renderer;
 
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Insets;
 
+import javax.swing.border.Border;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.JTextComponent;
 
 import org.lobobrowser.html.domimpl.ElementImpl;
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
+import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.WrapperLayout;
 
 abstract class BaseInputTextControl extends BaseInputControl {
   private static final long serialVersionUID = -4852316720577045230L;
   private static final float DEFAULT_FONT_SIZE = 14.0f;
   protected final JTextComponent widget;
+  private final Color defaultBackground;
+  private final Color defaultForeground;
+  private final Border defaultBorder;
 
   public BaseInputTextControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setLayout(WrapperLayout.getInstance());
     final JTextComponent widget = this.createTextField();
+    this.defaultBackground = widget.getBackground();
+    this.defaultForeground = widget.getForeground();
+    this.defaultBorder = widget.getBorder();
     final Font font = widget.getFont();
     widget.setFont(font.deriveFont(DEFAULT_FONT_SIZE));
     widget.setDocument(new LimitedDocument());
@@ -62,6 +71,15 @@ abstract class BaseInputTextControl extends BaseInputControl {
   @Override
   public void reset(final int availWidth, final int availHeight) {
     super.reset(availWidth, availHeight);
+    final RUIControl ruiControl = this.ruicontrol;
+    if (ruiControl != null) {
+      final boolean hasBackground = ruiControl.hasBackground();
+      this.widget.setOpaque(!hasBackground);
+      this.widget.setBackground(hasBackground ? ColorFactory.TRANSPARENT : this.defaultBackground);
+      this.widget.setBorder(ruiControl.hasCssBorder() ? null : this.defaultBorder);
+      final Color foregroundColor = ruiControl.getForegroundColor();
+      this.widget.setForeground(foregroundColor != null ? foregroundColor : this.defaultForeground);
+    }
     final String maxLengthText = this.controlElement.getAttribute("maxlength");
     if (maxLengthText != null) {
       try {

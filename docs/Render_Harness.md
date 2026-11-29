@@ -41,13 +41,13 @@ HarnessServer (daemon thread "HarnessGrinderServer", 120s socket timeout, 1 comm
   │    3. EDT: panel.setSize/setBounds + panel.setDocument(doc, rcontext)
   │    4. doc.finishModifications()
   │    5. Poll (≤10s, 10ms) until !doc.layoutBlocked && activeRequests == 0 (timeout → status 1)
-  │    6. EDT: recursive layoutFrameTree(panel) validate() & doLayout()
+  │    6. EDT: recursive layoutComponentTree(panel) validate() & doLayout()
   │    7. panel.layoutCompletion().get(10s) (timeout/failure → status 1)
   │    8. Poll (≤5s, 20ms) until recursive isPanelTreeReadyToPaint() && activeRequests == 0 (timeout/failure → status 1)
   │    9. Write int 0 (or 1 on timeout/error) ─► read ACK line
-  ├─ SET_SIZE <w> <h>   ─► update currentWidth/Height ─► EDT resize + layoutFrameTree ─► write 0 + ACK
+  ├─ SET_SIZE <w> <h>   ─► update currentWidth/Height ─► EDT resize + layoutComponentTree ─► write 0 + ACK
   ├─ SCREENSHOT         ─► poll (≤5s, 20ms) recursive ready & activeRequests==0 (timeout/failure → write int -1, skip paint)
-  │                       ─► EDT disableRenderHintsTree + layoutFrameTree + panel.paint(BufferedImage TYPE_INT_ARGB)
+  │                       ─► EDT disableRenderHintsTree + layoutComponentTree + panel.paint(BufferedImage TYPE_INT_ARGB)
   │                       ─► (paint error → write int -1) ─► ImageIO PNG ─► write int len + bytes ─► read ACK line
   ├─ CLOSE              ─► reload blank doc, set done=true, close command socket
   └─ QUIT               ─► close command socket ─► RenderHarnessMain.shutdown() (delete port.dat, System.exit(0))
@@ -56,8 +56,10 @@ HarnessServer (daemon thread "HarnessGrinderServer", 120s socket timeout, 1 comm
 ## 3. Subsystem Details
 
 ### 3.1 Offscreen Swing Layout & Subframes (RenderHarnessMain.createOffscreenHtmlPanel, HarnessHtmlRendererContext)
+- `RenderHarnessMain.main()` initializes the Swing Look & Feel on the EDT (matching `PlatformInit.initLookAndFeel()`: Nimbus with system L&F fallback) before constructing the offscreen `HtmlPanel`.
 - Because the harness never attaches HtmlPanel to a realized JFrame, Component.isDisplayable() is false and Swing's standard revalidate() is a no-op.
-- createOffscreenHtmlPanel() subclasses HtmlPanel.createHtmlBlockPanel() to return a custom HtmlBlockPanel whose validateAll() and revalidatePanel() explicitly invoke parent.doLayout() and this.doLayout() when !isDisplayable().
+- createOffscreenHtmlPanel() subclasses HtmlPanel.createHtmlBlockPanel() to return a custom HtmlBlockPanel whose validateAll() and revalidatePanel() explicitly invoke parent.doLayout(), this.doLayout(), and `HarnessServer.layoutComponentTree(child)` on child Swing components when !isDisplayable().
+- `HarnessServer.layoutComponentTree()` recursively validates and lays out the full Swing component tree (frames, `HtmlBlockPanel`, and child Swing form controls/scrollbars) so offscreen widgets are sized and painted identically to the browser.
 - HarnessHtmlRendererContext.createBrowserFrame() creates a HarnessBrowserFrame backed by createOffscreenHtmlPanel() and a child HarnessHtmlRendererContext (with parent/getTop() links and navigate() delegating self-targeted navigations to ownerFrame.loadURL()), parses with HarnessServer.resolveCharset()/resolveMimeType(), synchronizes setDocument() to the EDT, calls doc.finishModifications(), and delegates getFrames() to the current HTMLDocumentImpl.getFrames().
 - Still requires a non-headless AWT graphics environment (e.g., Xvfb at 96 DPI in misc/runTest.sh and misc/runHarnessTest.sh) for Swing/font metrics.
 

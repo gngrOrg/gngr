@@ -23,28 +23,50 @@
  */
 package org.lobobrowser.html.renderer;
 
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Insets;
 
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JViewport;
+import javax.swing.border.Border;
 import javax.swing.text.JTextComponent;
 
 import org.lobobrowser.html.domimpl.ElementImpl;
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
+import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.WrapperLayout;
 
 class InputTextAreaControl extends BaseInputControl {
   private static final long serialVersionUID = -3789900200642578384L;
   private final JTextComponent widget;
+  private final JScrollPane scrollPane;
+  private final Color defaultBackground;
+  private final Color defaultForeground;
+  private final Border defaultBorder;
+  private final Color defaultScrollPaneBackground;
+  private final Border defaultScrollPaneBorder;
+  private final Border defaultViewportBorder;
+  private final Color defaultViewportBackground;
 
   public InputTextAreaControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setLayout(WrapperLayout.getInstance());
     final JTextComponent widget = this.createTextField();
     this.widget = widget;
-    this.add(new JScrollPane(widget));
+    final JScrollPane scrollPane = new JScrollPane(widget);
+    this.scrollPane = scrollPane;
+    final JViewport viewport = scrollPane.getViewport();
+    this.defaultBackground = widget.getBackground();
+    this.defaultForeground = widget.getForeground();
+    this.defaultBorder = widget.getBorder();
+    this.defaultScrollPaneBackground = scrollPane.getBackground();
+    this.defaultScrollPaneBorder = scrollPane.getBorder();
+    this.defaultViewportBorder = scrollPane.getViewportBorder();
+    this.defaultViewportBackground = viewport.getBackground();
+    this.add(scrollPane);
 
     // Note: Value attribute cannot be set in reset() method.
     // Otherwise, layout revalidation causes typed values to
@@ -59,6 +81,25 @@ class InputTextAreaControl extends BaseInputControl {
   @Override
   public void reset(final int availWidth, final int availHeight) {
     super.reset(availWidth, availHeight);
+    final RUIControl ruiControl = this.ruicontrol;
+    if (ruiControl != null) {
+      final boolean hasBackground = ruiControl.hasBackground();
+      final JViewport viewport = this.scrollPane.getViewport();
+      this.widget.setOpaque(!hasBackground);
+      this.widget.setBackground(hasBackground ? ColorFactory.TRANSPARENT : this.defaultBackground);
+      this.scrollPane.setOpaque(!hasBackground);
+      this.scrollPane.setBackground(hasBackground ? ColorFactory.TRANSPARENT : this.defaultScrollPaneBackground);
+      viewport.setOpaque(!hasBackground);
+      viewport.setBackground(hasBackground ? ColorFactory.TRANSPARENT : this.defaultViewportBackground);
+
+      final boolean hasCssBorder = ruiControl.hasCssBorder();
+      this.widget.setBorder(hasCssBorder ? null : this.defaultBorder);
+      this.scrollPane.setBorder(hasCssBorder ? null : this.defaultScrollPaneBorder);
+      this.scrollPane.setViewportBorder(hasCssBorder ? null : this.defaultViewportBorder);
+
+      final Color foregroundColor = ruiControl.getForegroundColor();
+      this.widget.setForeground(foregroundColor != null ? foregroundColor : this.defaultForeground);
+    }
     final ElementImpl element = this.controlElement;
     final String colsStr = element.getAttribute("cols");
     if (colsStr != null) {

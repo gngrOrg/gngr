@@ -137,7 +137,7 @@ public class HarnessServer implements Runnable {
       doc.finishModifications();
       waitUntil(() -> !doc.layoutBlocked.get(), BLANK_DOC_TIMEOUT_MS, BLANK_DOC_POLL_INTERVAL_MS,
           () -> "Timed out after " + BLANK_DOC_TIMEOUT_MS + "ms waiting for blank document layout unblock");
-      SwingUtilities.invokeAndWait(() -> layoutFrameTree(panel));
+      SwingUtilities.invokeAndWait(() -> layoutComponentTree(panel));
     } catch (InterruptedException ie) {
       Thread.currentThread().interrupt();
       logger.log(Level.WARNING, "Interrupted initializing blank document", ie);
@@ -223,7 +223,7 @@ public class HarnessServer implements Runnable {
       SwingUtilities.invokeAndWait(() -> {
         panel.setSize(w, h);
         panel.setBounds(0, 0, w, h);
-        layoutFrameTree(panel);
+        layoutComponentTree(panel);
       });
     } catch (InvocationTargetException | InterruptedException e) {
       logger.log(Level.WARNING, "Error resizing viewport", e);
@@ -317,7 +317,7 @@ public class HarnessServer implements Runnable {
       SwingUtilities.invokeAndWait(() -> {
         panel.setSize(currentWidth, currentHeight);
         panel.setBounds(0, 0, currentWidth, currentHeight);
-        layoutFrameTree(panel);
+        layoutComponentTree(panel);
         if (panel.getFrameSetPanel() == null) {
           layoutFutureHolder[0] = panel.layoutCompletion();
         }
@@ -381,7 +381,7 @@ public class HarnessServer implements Runnable {
         panel.setSize(width, height);
         panel.setBounds(0, 0, width, height);
         disableRenderHintsTree(panel);
-        layoutFrameTree(panel);
+        layoutComponentTree(panel);
         panel.paint(g);
       });
     } catch (InterruptedException ie) {
@@ -493,7 +493,7 @@ public class HarnessServer implements Runnable {
     if (targetPanel.getFrameSetPanel() == null) {
       final Future<Boolean> layoutFuture = targetPanel.layoutCompletion();
       if (layoutFuture != null && !layoutFuture.isDone()) {
-        layoutFrameTree(targetPanel);
+        layoutComponentTree(targetPanel);
         if (!layoutFuture.isDone()) {
           return false;
         }
@@ -555,17 +555,15 @@ public class HarnessServer implements Runnable {
         || (comp instanceof JSplitPane);
   }
 
-  private static void layoutFrameTree(final Component comp) {
-    if (!isFrameContainer(comp)) {
+  static void layoutComponentTree(final Component comp) {
+    if (comp == null) {
       return;
     }
     comp.validate();
     comp.doLayout();
     if (comp instanceof Container) {
       for (final Component child : ((Container) comp).getComponents()) {
-        if (isFrameContainer(child)) {
-          layoutFrameTree(child);
-        }
+        layoutComponentTree(child);
       }
     }
   }

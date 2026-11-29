@@ -23,23 +23,32 @@
  */
 package org.lobobrowser.html.renderer;
 
+import java.awt.Color;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
 import javax.swing.JButton;
+import javax.swing.border.Border;
 
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
 import org.lobobrowser.html.domimpl.HTMLInputElementImpl;
+import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.WrapperLayout;
 
 class InputButtonControl extends BaseInputControl {
   private static final long serialVersionUID = -8399402892016789567L;
   private final JButton widget;
+  private final Color defaultBackground;
+  private final Color defaultForeground;
+  private final Border defaultBorder;
 
   public InputButtonControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setLayout(WrapperLayout.getInstance());
     final JButton widget = new JButton();
+    this.defaultBackground = widget.getBackground();
+    this.defaultForeground = widget.getForeground();
+    this.defaultBorder = widget.getBorder();
     widget.setContentAreaFilled(false);
     this.widget = widget;
     this.add(widget);
@@ -55,10 +64,16 @@ class InputButtonControl extends BaseInputControl {
     super.reset(availWidth, availHeight);
     final RUIControl ruiControl = this.ruicontrol;
     final JButton button = this.widget;
-    button.setContentAreaFilled(!ruiControl.hasBackground());
-    final java.awt.Color foregroundColor = ruiControl.getForegroundColor();
-    if (foregroundColor != null) {
-      button.setForeground(foregroundColor);
+    if (ruiControl != null) {
+      final boolean hasBackground = ruiControl.hasBackground();
+      button.setContentAreaFilled(!hasBackground);
+      button.setOpaque(!hasBackground);
+      button.setBackground(hasBackground ? ColorFactory.TRANSPARENT : this.defaultBackground);
+      final boolean hasCssBorder = ruiControl.hasCssBorder();
+      button.setBorderPainted(!hasCssBorder);
+      button.setBorder(hasCssBorder ? null : this.defaultBorder);
+      final Color foregroundColor = ruiControl.getForegroundColor();
+      button.setForeground(foregroundColor != null ? foregroundColor : this.defaultForeground);
     }
     final HTMLInputElementImpl element = (HTMLInputElementImpl) this.controlElement;
     String text = element.getAttribute("value");
