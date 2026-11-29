@@ -68,5 +68,5 @@ python3 -m http.server 8000 &> /dev/null &
 HTTP_SERVER_PID=$!
 
 "$GRINDER_JAVA" -jar ${GRINDER_JAR} prepare
-"$GRINDER_JAVA" -jar ${GRINDER_JAR} compare gngr $GRINDER_KEY --baseLine=$TEST_DIR/grinderBaselines/gngr --profileDir="$PROFILE_DIR" --uploadImg=y
+"$GRINDER_JAVA" -jar ${GRINDER_JAR} compare gngr $GRINDER_KEY --baseLine=$TEST_DIR/grinderBaselines/gngr --profileDir="$PROFILE_DIR" --uploadImg=y $EXTRA_GRINDER_PARAMS
 "$GRINDER_JAVA" -jar ${GRINDER_JAR} checkBase data $TEST_DIR/grinderBaselines/gngr
