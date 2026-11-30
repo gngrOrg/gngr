@@ -21,7 +21,9 @@
 package org.lobobrowser.main;
 
 import java.awt.Component;
+import java.awt.Frame;
 import java.awt.Graphics2D;
+import java.awt.Window;
 import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -155,17 +157,73 @@ class GrinderServer implements Runnable {
       markDoneAndWaitForAck(s, br, 1);
       return;
     }
-    final int w = Integer.parseInt(parts[0]);
-    final int h = Integer.parseInt(parts[1]);
+    final int w;
+    final int h;
     try {
-      SwingUtilities.invokeAndWait(() -> {
-        frame.resizeWindowTo(w, h);
-      });
-    } catch (InvocationTargetException | InterruptedException e) {
-      logger.log(Level.WARNING, "Error resizing window", e);
+      w = Integer.parseInt(parts[0]);
+      h = Integer.parseInt(parts[1]);
+    } catch (final NumberFormatException nfe) {
+      logger.warning("Invalid SET_SIZE dimensions: " + params);
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
+    if (w <= 0 || h <= 0) {
+      logger.warning("Non-positive SET_SIZE dimensions: " + w + "x" + h);
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
+    try {
+      SwingUtilities.invokeAndWait(() -> resizeViewportTo(w, h));
+    } catch (final InterruptedException ie) {
+      Thread.currentThread().interrupt();
+      logger.log(Level.WARNING, "Interrupted resizing viewport", ie);
+    } catch (final InvocationTargetException e) {
+      logger.log(Level.WARNING, "Error resizing viewport", e);
     }
 
     markDoneAndWaitForAck(s, br, 0);
+  }
+
+  private void resizeViewportTo(final int w, final int h) {
+    final ComponentContent componentContent = frame.getComponentContent();
+    Component viewportComp = componentContent != null ? componentContent.getComponent() : null;
+    if (viewportComp == null && frame instanceof Component) {
+      viewportComp = (Component) frame;
+    }
+    final Window window = viewportComp != null ? SwingUtilities.getWindowAncestor(viewportComp) : null;
+    if (window == null) {
+      frame.resizeWindowTo(w, h);
+      return;
+    }
+    if (window instanceof Frame) {
+      final Frame awtFrame = (Frame) window;
+      final int state = awtFrame.getExtendedState();
+      if ((state & Frame.MAXIMIZED_BOTH) != 0) {
+        awtFrame.setExtendedState(state & ~Frame.MAXIMIZED_BOTH);
+      }
+    }
+    for (int attempt = 0; attempt < 2; attempt++) {
+      window.validate();
+      final int currentW = viewportComp.getWidth();
+      final int currentH = viewportComp.getHeight();
+      if (currentW <= 0 || currentH <= 0) {
+        window.setSize(w, h);
+        window.validate();
+        break;
+      }
+      if (attempt > 0 && currentW == w && currentH == h) {
+        break;
+      }
+      final int chromeW = Math.max(0, window.getWidth() - currentW);
+      final int chromeH = Math.max(0, window.getHeight() - currentH);
+      window.setSize(w + chromeW, h + chromeH);
+      window.validate();
+    }
+    if (logger.isLoggable(Level.INFO)) {
+      logger.info("resizeViewportTo(): requested=" + w + "x" + h
+          + ", viewport=" + viewportComp.getWidth() + "x" + viewportComp.getHeight()
+          + ", window=" + window.getWidth() + "x" + window.getHeight());
+    }
   }
 
   private static void markDoneAndWaitForAck(final Socket s, final BufferedReader br, final int status) throws IOException {
