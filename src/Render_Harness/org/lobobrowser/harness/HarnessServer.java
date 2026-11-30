@@ -352,7 +352,7 @@ public class HarnessServer implements Runnable {
     try {
       rcontext.setCurrentURL(url.toExternalForm());
 
-      final URLConnection conn = url.openConnection();
+      final URLConnection conn = HarnessNetworkRequest.encodeHttpUrl(url).openConnection();
       conn.setConnectTimeout(10000);
       conn.setReadTimeout(15000);
       conn.setRequestProperty("User-Agent", "Mozilla/5.0 (compatible; gngr/1.0; RenderHarness)");

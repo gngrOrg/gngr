@@ -21,6 +21,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +54,106 @@ import org.w3c.dom.Document;
 public class HarnessNetworkRequest implements NetworkRequest {
   private static final Logger logger = Logger.getLogger(HarnessNetworkRequest.class.getName());
   private static final AtomicInteger ACTIVE_REQUESTS = new AtomicInteger(0);
+  private static final char[] HEX_DIGITS = "0123456789ABCDEF".toCharArray();
+
+  /**
+   * Percent-encodes illegal characters (e.g. spaces, non-ASCII, unsafe delimiters)
+   * in HTTP(S) URL paths/queries to match OkHttp's HttpUrl behavior without
+   * double-encoding existing {@code %XX} escapes. Leaves non-HTTP URLs unchanged.
+   */
+  static URL encodeHttpUrl(final URL url) {
+    if (url == null) {
+      return null;
+    }
+    final String protocol = url.getProtocol();
+    if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+      return url;
+    }
+    final String path = url.getPath();
+    final String query = url.getQuery();
+    final String encodedPath = encodeUrlComponent(path, true);
+    final String encodedQuery = encodeUrlComponent(query, false);
+    if (encodedPath == path && encodedQuery == query) {
+      return url;
+    }
+    final String authority = url.getAuthority();
+    final String ref = url.getRef();
+    final StringBuilder rebuilt = new StringBuilder();
+    rebuilt.append(protocol).append(':');
+    if (authority != null) {
+      rebuilt.append("//").append(authority);
+    }
+    if (encodedPath != null) {
+      rebuilt.append(encodedPath);
+    }
+    if (encodedQuery != null) {
+      rebuilt.append('?').append(encodedQuery);
+    }
+    if (ref != null) {
+      rebuilt.append('#').append(ref);
+    }
+    try {
+      return new URL(rebuilt.toString());
+    } catch (final MalformedURLException e) {
+      return url;
+    }
+  }
+
+  private static String encodeUrlComponent(final String input, final boolean isPath) {
+    if (input == null || input.isEmpty()) {
+      return input;
+    }
+    StringBuilder sb = null;
+    final int len = input.length();
+    for (int i = 0; i < len;) {
+      final int cp = input.codePointAt(i);
+      final int charCount = Character.charCount(cp);
+      if (isPath && cp == '\\') {
+        if (sb == null) {
+          sb = new StringBuilder(len);
+          sb.append(input, 0, i);
+        }
+        sb.append('/');
+      } else if (needsPercentEncoding(cp, isPath)) {
+        if (sb == null) {
+          sb = new StringBuilder(len + 8);
+          sb.append(input, 0, i);
+        }
+        final byte[] utf8 = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8);
+        for (final byte b : utf8) {
+          sb.append('%');
+          sb.append(HEX_DIGITS[(b >> 4) & 0xF]);
+          sb.append(HEX_DIGITS[b & 0xF]);
+        }
+      } else if (sb != null) {
+        sb.append(input, i, i + charCount);
+      }
+      i += charCount;
+    }
+    return sb == null ? input : sb.toString();
+  }
+
+  private static boolean needsPercentEncoding(final int cp, final boolean isPath) {
+    if (cp <= 0x20 || cp >= 0x7F) {
+      return true;
+    }
+    switch (cp) {
+      case '"':
+      case '<':
+      case '>':
+        return true;
+      case '{':
+      case '}':
+      case '|':
+      case '^':
+      case '`':
+        return isPath;
+      case '#':
+        return !isPath;
+      default:
+        return false;
+    }
+  }
 
   public static int getActiveRequestCount() {
     return ACTIVE_REQUESTS.get();
@@ -234,7 +335,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
       if (url == null) {
         throw new IOException("Request URL not set");
       }
-      final URLConnection conn = url.openConnection();
+      final URLConnection conn = encodeHttpUrl(url).openConnection();
       conn.setConnectTimeout(10000);
       conn.setReadTimeout(15000);
       for (Map.Entry<String, String> header : requestHeaders.entrySet()) {
