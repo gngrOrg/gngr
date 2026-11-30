@@ -1082,14 +1082,13 @@ public class HtmlParser {
             sb.append("</");
             sb.append(tempBuffer);
           } else if (ch == '!') {
+            reader.mark(7);
             final String nextSeven = readN(reader, 7);
             if ("[CDATA[".equals(nextSeven)) {
               readCData(reader, sb);
             } else {
-              sb.append('!');
-              if (nextSeven != null) {
-                sb.append(nextSeven);
-              }
+              reader.reset();
+              sb.append("<!");
             }
           } else {
             sb.append('<');
