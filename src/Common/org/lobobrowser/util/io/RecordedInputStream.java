@@ -26,6 +26,7 @@ package org.lobobrowser.util.io;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 /**
  * Wraps an InputStream and records all of the bytes read. This stream supports
@@ -162,10 +163,7 @@ public class RecordedInputStream extends InputStream {
   }
 
   public void consumeToEOF() throws IOException {
-    final byte[] buffer = new byte[8192];
-    while (this.read(buffer) != -1) {
-      // EMPTY LOOP
-    }
+    this.transferTo(OutputStream.nullOutputStream());
   }
 
   public byte[] getBytesRead() throws BufferExceededException {

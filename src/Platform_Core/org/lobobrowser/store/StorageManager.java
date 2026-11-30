@@ -37,6 +37,7 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
 import java.sql.Connection;
@@ -44,7 +45,6 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Scanner;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -93,21 +93,22 @@ public class StorageManager implements Runnable {
         dbConnection = DriverManager.getConnection("jdbc:h2:" + userDBPath, "sa", "");
         userDB = using(dbConnection);
         initDB(userDB);
-      } catch (SQLException | ClassNotFoundException e) {
+      } catch (SQLException | ClassNotFoundException | IOException e) {
         throw new RuntimeException(e);
       }
     }
     return userDB;
   }
 
-  private void initDB(final DSLContext userDB) {
+  private void initDB(final DSLContext userDB) throws IOException {
     final int tableCount = getTableCount(userDB);
 
     if (tableCount == 0) {
-      final InputStream schemaStream = getClass().getResourceAsStream("/info/gngr/schema.sql");
-      try (
-        final Scanner scanner = new Scanner(schemaStream, "UTF-8")) {
-        final String text = scanner.useDelimiter("\\A").next();
+      try (final InputStream schemaStream = getClass().getResourceAsStream("/info/gngr/schema.sql")) {
+        if (schemaStream == null) {
+          throw new IOException("Resource /info/gngr/schema.sql not found");
+        }
+        final String text = new String(schemaStream.readAllBytes(), StandardCharsets.UTF_8);
         userDB.execute(text);
       }
     }

@@ -17,7 +17,6 @@ package org.lobobrowser.harness;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -358,19 +357,11 @@ public class HarnessNetworkRequest implements NetworkRequest {
 
       changeReadyState(STATE_LOADED);
 
-      final ByteArrayOutputStream bos = new ByteArrayOutputStream();
       try (InputStream in = (status >= 400 && conn instanceof HttpURLConnection)
           ? ((HttpURLConnection) conn).getErrorStream()
           : conn.getInputStream()) {
-        if (in != null) {
-          final byte[] buf = new byte[8192];
-          int read;
-          while ((read = in.read(buf)) != -1) {
-            bos.write(buf, 0, read);
-          }
-        }
+        this.responseBytes = (in != null) ? in.readAllBytes() : new byte[0];
       }
-      this.responseBytes = bos.toByteArray();
 
       // Pre-decode image if possible
       try {

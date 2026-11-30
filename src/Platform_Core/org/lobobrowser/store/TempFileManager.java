@@ -21,12 +21,11 @@
 package org.lobobrowser.store;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.jar.JarFile;
@@ -123,10 +122,7 @@ class TempFileManager {
       }
     }
     final File file = this.newTempFile();
-    try (
-      final OutputStream out = new FileOutputStream(file)) {
-      out.write(bytes);
-    }
+    Files.write(file.toPath(), bytes);
     final JarFile jarFile = new JarFile(file);
     final String canonical = file.getCanonicalPath();
     final LocalWeakReference wr = new LocalWeakReference(jarFile, REFERENCE_QUEUE, canonical);

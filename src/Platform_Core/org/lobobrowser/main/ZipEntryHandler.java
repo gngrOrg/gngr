@@ -1,7 +1,6 @@
 package org.lobobrowser.main;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -20,21 +19,13 @@ final class ZipEntryHandler extends URLStreamHandler {
   }
 
   public void processStream(final ZipInputStream is) throws IOException {
-    final byte[] tempBuffer = new byte[8192 * 2];
     ZipEntry nextEntry = null;
     do {
       nextEntry = is.getNextEntry();
       if (nextEntry != null) {
         if (!nextEntry.isDirectory()) {
-          {
-            int bytesRead = -1;
-            final ByteArrayOutputStream streamBuilder = new ByteArrayOutputStream();
-            while ((bytesRead = is.read(tempBuffer)) != -1) {
-              streamBuilder.write(tempBuffer, 0, bytesRead);
-            }
-            // System.out.println(nextEntry.getName());
-            entryBufMap.put(nextEntry.getName(), streamBuilder.toByteArray());
-          }
+          // System.out.println(nextEntry.getName());
+          entryBufMap.put(nextEntry.getName(), is.readAllBytes());
         }
         is.closeEntry();
       }

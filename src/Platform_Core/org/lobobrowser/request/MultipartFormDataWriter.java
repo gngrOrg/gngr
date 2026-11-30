@@ -52,11 +52,7 @@ public class MultipartFormDataWriter {
         + "\"\r\n" + "Content-Type: " + contentType + "\r\n" + "\r\n";
     final OutputStream out = this.out;
     out.write(headers.getBytes("ISO-8859-1"));
-    final byte[] buffer = new byte[4096];
-    int numRead;
-    while ((numRead = in.read(buffer)) != -1) {
-      out.write(buffer, 0, numRead);
-    }
+    in.transferTo(out);
     out.write(LINE_BREAK_BYTES);
   }
 

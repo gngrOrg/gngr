@@ -24,9 +24,9 @@
 package org.lobobrowser.store;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.List;
 import java.util.jar.JarFile;
@@ -131,12 +131,7 @@ public final class CacheManager implements Runnable {
       if ((parent != null) && !parent.exists()) {
         parent.mkdirs();
       }
-      final FileOutputStream fout = new FileOutputStream(cacheFile);
-      try {
-        fout.write(rawContent);
-      } finally {
-        fout.close();
-      }
+      Files.write(cacheFile.toPath(), rawContent);
     }
   }
 
