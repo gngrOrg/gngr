@@ -30,6 +30,8 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.net.URL;
 import java.net.URLConnection;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Properties;
@@ -123,11 +125,9 @@ public class AboutURLConnection extends URLConnection {
       return "";
     }
     try {
-      return java.net.URLDecoder.decode(query, "UTF-8");
+      return URLDecoder.decode(query, StandardCharsets.UTF_8);
     } catch (final IllegalArgumentException iae) {
       return query;
-    } catch (final java.io.UnsupportedEncodingException uee) {
-      throw new IllegalStateException("not expected", uee);
     }
   }
 

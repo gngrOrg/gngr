@@ -39,6 +39,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.security.AccessControlContext;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
@@ -186,7 +187,7 @@ public final class RequestEngine {
         boolean firstParam = true;
         for (final Parameter parameter : parameters) {
           final String name = parameter.getName();
-          final String encName = URLEncoder.encode(name, "UTF-8");
+          final String encName = URLEncoder.encode(name, StandardCharsets.UTF_8);
           if (parameter.isText()) {
             if (firstParam) {
               firstParam = false;
@@ -194,7 +195,7 @@ public final class RequestEngine {
               bufOut.write((byte) '&');
             }
             final String valueStr = parameter.getTextValue();
-            final String encValue = URLEncoder.encode(valueStr, "UTF-8");
+            final String encValue = URLEncoder.encode(valueStr, StandardCharsets.UTF_8);
             bufOut.write(encName.getBytes("UTF-8"));
             bufOut.write((byte) '=');
             bufOut.write(encValue.getBytes("UTF-8"));
@@ -276,7 +277,7 @@ public final class RequestEngine {
     }
   }
 
-  private static String completeGetUrl(final String baseURL, final ParameterInfo pinfo, final String ref) throws Exception {
+  private static String completeGetUrl(final String baseURL, final ParameterInfo pinfo, final String ref) {
     String newNoRefURL;
     final Parameter[] parameters = pinfo.getParameters();
     if ((parameters != null) && (parameters.length > 0)) {
@@ -289,7 +290,7 @@ public final class RequestEngine {
           sb.append(parameter.getName());
           sb.append('=');
           final String paramText = parameter.getTextValue();
-          sb.append(URLEncoder.encode(paramText, "UTF-8"));
+          sb.append(URLEncoder.encode(paramText, StandardCharsets.UTF_8));
           separator = '&';
         } else {
           logger.warning("completeGetUrl(): Skipping non-textual parameter " + parameter.getName() + " in GET request.");
@@ -1000,8 +1001,8 @@ public final class RequestEngine {
     }
   }
 
-  private static @NonNull URL makeCompleteURL(final @NonNull URL baseURL, final ParameterInfo pinfo, final boolean isGet) throws Exception,
-      MalformedURLException {
+  private static @NonNull URL makeCompleteURL(final @NonNull URL baseURL, final ParameterInfo pinfo, final boolean isGet)
+      throws MalformedURLException {
     if (isGet && (pinfo != null)) {
       final String ref = baseURL.getRef();
       final String noRefForm = Urls.getNoRefForm(baseURL);

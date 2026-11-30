@@ -23,7 +23,8 @@
  */
 package org.lobobrowser.request;
 
-import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 /**
  * @author J. H. S.
@@ -56,12 +57,12 @@ public class Cookie {
     return value;
   }
 
-  public String getEncodedName() throws UnsupportedEncodingException {
-    return java.net.URLEncoder.encode(this.name, "UTF-8");
+  public String getEncodedName() {
+    return URLEncoder.encode(this.name, StandardCharsets.UTF_8);
   }
 
-  public String getEncodedValue() throws UnsupportedEncodingException {
-    return java.net.URLEncoder.encode(this.value, "UTF-8");
+  public String getEncodedValue() {
+    return URLEncoder.encode(this.value, StandardCharsets.UTF_8);
   }
 
   @Override

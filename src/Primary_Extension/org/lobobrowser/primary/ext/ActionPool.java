@@ -26,6 +26,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.LinkedList;
 import java.util.Properties;
@@ -181,9 +182,9 @@ public class ActionPool {
     final String keywordsText = dialog.getSearchKeywords();
     if (keywordsText != null) {
       try {
-        window.getTopFrame().navigate("about:bookmark-search?" + java.net.URLEncoder.encode(keywordsText, "UTF-8"));
-      } catch (final Exception thrown) {
-        throw new IllegalStateException("not expected", thrown);
+        window.getTopFrame().navigate("about:bookmark-search?" + URLEncoder.encode(keywordsText, StandardCharsets.UTF_8));
+      } catch (final java.net.MalformedURLException mfu) {
+        throw new IllegalStateException("not expected", mfu);
       }
     }
   }
@@ -228,13 +229,9 @@ public class ActionPool {
       if (entry == null) {
         return;
       }
-      try {
-        final String roughLocation = this.urlPrefix
-            + (this.urlEncode ? URLEncoder.encode(entry.getUrl().toExternalForm(), "UTF-8") : entry.getUrl().toExternalForm());
-        componentSource.navigate(roughLocation, RequestType.PROGRAMMATIC);
-      } catch (final java.io.UnsupportedEncodingException uee) {
-        // not expected - ignore
-      }
+      final String roughLocation = this.urlPrefix
+          + (this.urlEncode ? URLEncoder.encode(entry.getUrl().toExternalForm(), StandardCharsets.UTF_8) : entry.getUrl().toExternalForm());
+      componentSource.navigate(roughLocation, RequestType.PROGRAMMATIC);
     }
   }
 

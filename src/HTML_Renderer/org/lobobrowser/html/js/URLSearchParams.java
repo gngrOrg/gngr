@@ -1,7 +1,6 @@
 package org.lobobrowser.html.js;
 
 import java.io.ByteArrayOutputStream;
-import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -121,11 +120,7 @@ public class URLSearchParams extends AbstractScriptableDelegate {
   }
 
   private static String encodeFormComponent(final String s) {
-    try {
-      return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8.name());
-    } catch (final UnsupportedEncodingException e) {
-      throw new IllegalStateException(e);
-    }
+    return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
   }
 
   private void notifyChanged() {
