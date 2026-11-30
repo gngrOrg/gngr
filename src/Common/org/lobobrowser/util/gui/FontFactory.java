@@ -26,7 +26,6 @@ package org.lobobrowser.util.gui;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.font.TextAttribute;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -201,9 +200,7 @@ public class FontFactory {
     if (fontSuperScript.equals(newSuperscript)) {
       return baseFont;
     } else {
-      final Map<TextAttribute, Integer> additionalAttributes = new HashMap<>();
-      additionalAttributes.put(TextAttribute.SUPERSCRIPT, newSuperscript);
-      return baseFont.deriveFont(additionalAttributes);
+      return baseFont.deriveFont(Map.of(TextAttribute.SUPERSCRIPT, newSuperscript));
     }
   }
 
@@ -326,7 +323,7 @@ public class FontFactory {
       this.fontStyle = fontStyle;
       this.fontWeight = fontWeight;
       this.fontSize = fontSize;
-      this.locales = locales == null ? null : Collections.unmodifiableSet(new HashSet<>(locales));
+      this.locales = locales == null ? null : Set.copyOf(locales);
       this.superscript = superscript;
       this.cachedHash = Objects.hash(this.fontFamily, this.fontStyle, this.fontWeight,
           Float.valueOf(this.fontSize), this.locales, this.superscript);

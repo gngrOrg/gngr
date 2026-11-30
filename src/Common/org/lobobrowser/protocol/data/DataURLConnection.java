@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -30,7 +29,7 @@ import java.util.Map;
 public class DataURLConnection extends URLConnection {
 
   private final LinkedHashMap<String, String> headerMap = new LinkedHashMap<>();
-  private List<Map.Entry<String, String>> headerEntries = Collections.emptyList();
+  private List<Map.Entry<String, String>> headerEntries = List.of();
   private byte[] content = new byte[0];
 
   protected DataURLConnection(final URL url) {
@@ -88,7 +87,7 @@ public class DataURLConnection extends URLConnection {
 
     this.headerMap.put("content-type", contentTypeBuilder.toString());
     this.headerMap.putAll(params);
-    this.headerEntries = new ArrayList<>(this.headerMap.entrySet());
+    this.headerEntries = List.copyOf(this.headerMap.entrySet());
 
     if (base64) {
       final String base64Value = removeSpaceCharacters(value);
@@ -141,7 +140,7 @@ public class DataURLConnection extends URLConnection {
   public Map<String, List<String>> getHeaderFields() {
     final Map<String, List<String>> fields = new LinkedHashMap<>();
     for (final Map.Entry<String, String> entry : headerEntries) {
-      fields.put(entry.getKey(), Collections.singletonList(entry.getValue()));
+      fields.put(entry.getKey(), List.of(entry.getValue()));
     }
     return Collections.unmodifiableMap(fields);
   }

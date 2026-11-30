@@ -23,7 +23,6 @@
  */
 package org.lobobrowser.html.domimpl;
 
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -31,67 +30,61 @@ import org.w3c.dom.DOMException;
 import org.w3c.dom.html.HTMLElement;
 
 class ElementFactory {
-  private final Map<String, HTMLElementBuilder> builders = new HashMap<>(80);
+  private final Map<String, HTMLElementBuilder> builders;
 
   private ElementFactory() {
     // This sets up builders for each known element tag.
-    final Map<String, HTMLElementBuilder> builders = this.builders;
-    builders.put("HTML", new HTMLElementBuilder.Html());
-    builders.put("TITLE", new HTMLElementBuilder.Title());
-    builders.put("BASE", new HTMLElementBuilder.Base());
-
     final HTMLElementBuilder div = new HTMLElementBuilder.Div();
-    builders.put("DIV", div);
-    builders.put("DL", div);
-
-    builders.put("BODY", new HTMLElementBuilder.Body());
-    builders.put("PRE", new HTMLElementBuilder.Pre());
-    builders.put("P", new HTMLElementBuilder.P());
-
     final HTMLElementBuilder qb = new HTMLElementBuilder.Quote();
-    builders.put("BLOCKQUOTE", qb);
-    builders.put("Q", qb);
-
-    builders.put("SPAN", new HTMLElementBuilder.Span());
-    builders.put("SCRIPT", new HTMLElementBuilder.Script());
-    builders.put("IMG", new HTMLElementBuilder.Img());
-    builders.put("STYLE", new HTMLElementBuilder.Style());
-    builders.put("LINK", new HTMLElementBuilder.Link());
-    builders.put("A", new HTMLElementBuilder.Anchor());
-    builders.put("ANCHOR", new HTMLElementBuilder.Anchor());
-    builders.put("TABLE", new HTMLElementBuilder.Table());
-    builders.put("TD", new HTMLElementBuilder.Td());
-    builders.put("TH", new HTMLElementBuilder.Th());
-    builders.put("TR", new HTMLElementBuilder.Tr());
-    builders.put("FORM", new HTMLElementBuilder.Form());
-    builders.put("INPUT", new HTMLElementBuilder.Input());
-    builders.put("BUTTON", new HTMLElementBuilder.Button());
-    builders.put("TEXTAREA", new HTMLElementBuilder.Textarea());
-    builders.put("SELECT", new HTMLElementBuilder.Select());
-    builders.put("OPTION", new HTMLElementBuilder.Option());
-    builders.put("FRAMESET", new HTMLElementBuilder.Frameset());
-    builders.put("FRAME", new HTMLElementBuilder.Frame());
-    builders.put("IFRAME", new HTMLElementBuilder.IFrame());
-    builders.put("UL", new HTMLElementBuilder.Ul());
-    builders.put("OL", new HTMLElementBuilder.Ol());
-    builders.put("LI", new HTMLElementBuilder.Li());
-    builders.put("HR", new HTMLElementBuilder.Hr());
-    builders.put("BR", new HTMLElementBuilder.Br());
-    builders.put("OBJECT", new HTMLElementBuilder.HtmlObject());
-    builders.put("APPLET", new HTMLElementBuilder.Applet());
-    builders.put("EMBED", new HTMLElementBuilder.NonStandard());
-    builders.put("FONT", new HTMLElementBuilder.Font());
-    builders.put("BASEFONT", new HTMLElementBuilder.BaseFont());
-
     final HTMLElementBuilder heading = new HTMLElementBuilder.Heading();
-    builders.put("H1", heading);
-    builders.put("H2", heading);
-    builders.put("H3", heading);
-    builders.put("H4", heading);
-    builders.put("H5", heading);
-    builders.put("H6", heading);
-
-    builders.put("CANVAS", new HTMLElementBuilder.Canvas());
+    this.builders = Map.ofEntries(
+        Map.entry("HTML", new HTMLElementBuilder.Html()),
+        Map.entry("TITLE", new HTMLElementBuilder.Title()),
+        Map.entry("BASE", new HTMLElementBuilder.Base()),
+        Map.entry("DIV", div),
+        Map.entry("DL", div),
+        Map.entry("BODY", new HTMLElementBuilder.Body()),
+        Map.entry("PRE", new HTMLElementBuilder.Pre()),
+        Map.entry("P", new HTMLElementBuilder.P()),
+        Map.entry("BLOCKQUOTE", qb),
+        Map.entry("Q", qb),
+        Map.entry("SPAN", new HTMLElementBuilder.Span()),
+        Map.entry("SCRIPT", new HTMLElementBuilder.Script()),
+        Map.entry("IMG", new HTMLElementBuilder.Img()),
+        Map.entry("STYLE", new HTMLElementBuilder.Style()),
+        Map.entry("LINK", new HTMLElementBuilder.Link()),
+        Map.entry("A", new HTMLElementBuilder.Anchor()),
+        Map.entry("ANCHOR", new HTMLElementBuilder.Anchor()),
+        Map.entry("TABLE", new HTMLElementBuilder.Table()),
+        Map.entry("TD", new HTMLElementBuilder.Td()),
+        Map.entry("TH", new HTMLElementBuilder.Th()),
+        Map.entry("TR", new HTMLElementBuilder.Tr()),
+        Map.entry("FORM", new HTMLElementBuilder.Form()),
+        Map.entry("INPUT", new HTMLElementBuilder.Input()),
+        Map.entry("BUTTON", new HTMLElementBuilder.Button()),
+        Map.entry("TEXTAREA", new HTMLElementBuilder.Textarea()),
+        Map.entry("SELECT", new HTMLElementBuilder.Select()),
+        Map.entry("OPTION", new HTMLElementBuilder.Option()),
+        Map.entry("FRAMESET", new HTMLElementBuilder.Frameset()),
+        Map.entry("FRAME", new HTMLElementBuilder.Frame()),
+        Map.entry("IFRAME", new HTMLElementBuilder.IFrame()),
+        Map.entry("UL", new HTMLElementBuilder.Ul()),
+        Map.entry("OL", new HTMLElementBuilder.Ol()),
+        Map.entry("LI", new HTMLElementBuilder.Li()),
+        Map.entry("HR", new HTMLElementBuilder.Hr()),
+        Map.entry("BR", new HTMLElementBuilder.Br()),
+        Map.entry("OBJECT", new HTMLElementBuilder.HtmlObject()),
+        Map.entry("APPLET", new HTMLElementBuilder.Applet()),
+        Map.entry("EMBED", new HTMLElementBuilder.NonStandard()),
+        Map.entry("FONT", new HTMLElementBuilder.Font()),
+        Map.entry("BASEFONT", new HTMLElementBuilder.BaseFont()),
+        Map.entry("H1", heading),
+        Map.entry("H2", heading),
+        Map.entry("H3", heading),
+        Map.entry("H4", heading),
+        Map.entry("H5", heading),
+        Map.entry("H6", heading),
+        Map.entry("CANVAS", new HTMLElementBuilder.Canvas()));
   }
 
   private static ElementFactory instance = new ElementFactory();

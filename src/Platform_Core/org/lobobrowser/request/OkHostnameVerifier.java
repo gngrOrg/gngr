@@ -22,7 +22,6 @@ import java.security.cert.CertificateParsingException;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -121,7 +120,7 @@ public final class OkHostnameVerifier implements HostnameVerifier {
     try {
       final Collection<?> subjectAltNames = certificate.getSubjectAlternativeNames();
       if (subjectAltNames == null) {
-        return Collections.emptyList();
+        return List.of();
       }
       for (final Object subjectAltName : subjectAltNames) {
         final List<?> entry = (List<?>) subjectAltName;
@@ -141,7 +140,7 @@ public final class OkHostnameVerifier implements HostnameVerifier {
       }
       return result;
     } catch (final CertificateParsingException e) {
-      return Collections.emptyList();
+      return List.of();
     }
   }
 

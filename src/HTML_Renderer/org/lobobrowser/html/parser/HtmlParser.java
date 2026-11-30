@@ -29,8 +29,6 @@ import java.io.InputStreamReader;
 import java.io.LineNumberReader;
 import java.io.Reader;
 import java.io.UnsupportedEncodingException;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -45,7 +43,6 @@ import org.lobobrowser.html.domimpl.DocumentTypeImpl;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.io.WritableLineReader;
 import org.lobobrowser.ua.UserAgentContext;
-import org.lobobrowser.util.ArrayUtilities;
 import org.w3c.dom.DOMException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -73,8 +70,286 @@ public class HtmlParser {
   private Node lastBodyElement = null;
   private boolean needRoot;
 
-  private static final Map<String, Character> ENTITIES = new HashMap<>(256);
-  private static final Map<String, ElementInfo> ELEMENT_INFOS = new HashMap<>(35);
+  private static final Map<String, Character> ENTITIES = Map.ofEntries(
+      Map.entry("amp", '&'),
+      Map.entry("lt", '<'),
+      Map.entry("gt", '>'),
+      Map.entry("quot", '"'),
+      Map.entry("nbsp", (char) 160),
+
+      Map.entry("lsquo", '\u2018'),
+      Map.entry("rsquo", '\u2019'),
+
+      Map.entry("frasl", (char) 47),
+      Map.entry("ndash", (char) 8211),
+      Map.entry("mdash", (char) 8212),
+      Map.entry("iexcl", (char) 161),
+      Map.entry("cent", (char) 162),
+      Map.entry("pound", (char) 163),
+      Map.entry("curren", (char) 164),
+      Map.entry("yen", (char) 165),
+      Map.entry("brvbar", (char) 166),
+      Map.entry("brkbar", (char) 166),
+      Map.entry("sect", (char) 167),
+      Map.entry("uml", (char) 168),
+      Map.entry("die", (char) 168),
+      Map.entry("copy", (char) 169),
+      Map.entry("ordf", (char) 170),
+      Map.entry("laquo", (char) 171),
+      Map.entry("not", (char) 172),
+      Map.entry("shy", (char) 173),
+      Map.entry("reg", (char) 174),
+      Map.entry("macr", (char) 175),
+      Map.entry("hibar", (char) 175),
+      Map.entry("deg", (char) 176),
+      Map.entry("plusmn", (char) 177),
+      Map.entry("sup2", (char) 178),
+      Map.entry("sup3", (char) 179),
+      Map.entry("acute", (char) 180),
+      Map.entry("micro", (char) 181),
+      Map.entry("para", (char) 182),
+      Map.entry("middot", (char) 183),
+      Map.entry("cedil", (char) 184),
+      Map.entry("sup1", (char) 185),
+      Map.entry("ordm", (char) 186),
+      Map.entry("raquo", (char) 187),
+      Map.entry("frac14", (char) 188),
+      Map.entry("frac12", (char) 189),
+      Map.entry("frac34", (char) 190),
+      Map.entry("iquest", (char) 191),
+      Map.entry("Agrave", (char) 192),
+      Map.entry("Aacute", (char) 193),
+      Map.entry("Acirc", (char) 194),
+      Map.entry("Atilde", (char) 195),
+      Map.entry("Auml", (char) 196),
+      Map.entry("Aring", (char) 197),
+      Map.entry("AElig", (char) 198),
+      Map.entry("Ccedil", (char) 199),
+      Map.entry("Egrave", (char) 200),
+      Map.entry("Eacute", (char) 201),
+      Map.entry("Ecirc", (char) 202),
+      Map.entry("Euml", (char) 203),
+      Map.entry("Igrave", (char) 204),
+      Map.entry("Iacute", (char) 205),
+      Map.entry("Icirc", (char) 206),
+      Map.entry("Iuml", (char) 207),
+      Map.entry("ETH", (char) 208),
+      Map.entry("Ntilde", (char) 209),
+      Map.entry("Ograve", (char) 210),
+      Map.entry("Oacute", (char) 211),
+      Map.entry("Ocirc", (char) 212),
+      Map.entry("Otilde", (char) 213),
+      Map.entry("Ouml", (char) 214),
+      Map.entry("times", (char) 215),
+      Map.entry("Oslash", (char) 216),
+      Map.entry("Ugrave", (char) 217),
+      Map.entry("Uacute", (char) 218),
+      Map.entry("Ucirc", (char) 219),
+      Map.entry("Uuml", (char) 220),
+      Map.entry("Yacute", (char) 221),
+      Map.entry("THORN", (char) 222),
+      Map.entry("szlig", (char) 223),
+      Map.entry("agrave", (char) 224),
+      Map.entry("aacute", (char) 225),
+      Map.entry("acirc", (char) 226),
+      Map.entry("atilde", (char) 227),
+      Map.entry("auml", (char) 228),
+      Map.entry("aring", (char) 229),
+      Map.entry("aelig", (char) 230),
+      Map.entry("ccedil", (char) 231),
+      Map.entry("egrave", (char) 232),
+      Map.entry("eacute", (char) 233),
+      Map.entry("ecirc", (char) 234),
+      Map.entry("euml", (char) 235),
+      Map.entry("igrave", (char) 236),
+      Map.entry("iacute", (char) 237),
+      Map.entry("icirc", (char) 238),
+      Map.entry("iuml", (char) 239),
+      Map.entry("eth", (char) 240),
+      Map.entry("ntilde", (char) 241),
+      Map.entry("ograve", (char) 242),
+      Map.entry("oacute", (char) 243),
+      Map.entry("ocirc", (char) 244),
+      Map.entry("otilde", (char) 245),
+      Map.entry("ouml", (char) 246),
+      Map.entry("divide", (char) 247),
+      Map.entry("oslash", (char) 248),
+      Map.entry("ugrave", (char) 249),
+      Map.entry("uacute", (char) 250),
+      Map.entry("ucirc", (char) 251),
+      Map.entry("uuml", (char) 252),
+      Map.entry("yacute", (char) 253),
+      Map.entry("thorn", (char) 254),
+      Map.entry("yuml", (char) 255),
+
+      // symbols from http://de.selfhtml.org/html/referenz/zeichen.htm
+
+      // greek letters
+      Map.entry("Alpha", (char) 913),
+      Map.entry("Beta", (char) 914),
+      Map.entry("Gamma", (char) 915),
+      Map.entry("Delta", (char) 916),
+      Map.entry("Epsilon", (char) 917),
+      Map.entry("Zeta", (char) 918),
+      Map.entry("Eta", (char) 919),
+      Map.entry("Theta", (char) 920),
+      Map.entry("Iota", (char) 921),
+      Map.entry("Kappa", (char) 922),
+      Map.entry("Lambda", (char) 923),
+      Map.entry("Mu", (char) 924),
+      Map.entry("Nu", (char) 925),
+      Map.entry("Xi", (char) 926),
+      Map.entry("Omicron", (char) 927),
+      Map.entry("Pi", (char) 928),
+      Map.entry("Rho", (char) 929),
+      Map.entry("Sigma", (char) 930),
+      Map.entry("Sigmaf", (char) 931),
+      Map.entry("Tau", (char) 932),
+      Map.entry("Upsilon", (char) 933),
+      Map.entry("Phi", (char) 934),
+      Map.entry("Chi", (char) 935),
+      Map.entry("Psi", (char) 936),
+      Map.entry("Omega", (char) 937),
+
+      Map.entry("alpha", (char) 945),
+      Map.entry("beta", (char) 946),
+      Map.entry("gamma", (char) 947),
+      Map.entry("delta", (char) 948),
+      Map.entry("epsilon", (char) 949),
+      Map.entry("zeta", (char) 950),
+      Map.entry("eta", (char) 951),
+      Map.entry("theta", (char) 952),
+      Map.entry("iota", (char) 953),
+      Map.entry("kappa", (char) 954),
+      Map.entry("lambda", (char) 955),
+      Map.entry("mu", (char) 956),
+      Map.entry("nu", (char) 957),
+      Map.entry("xi", (char) 958),
+      Map.entry("omicron", (char) 959),
+      Map.entry("pi", (char) 960),
+      Map.entry("rho", (char) 961),
+      Map.entry("sigma", (char) 962),
+      Map.entry("sigmaf", (char) 963),
+      Map.entry("tau", (char) 964),
+      Map.entry("upsilon", (char) 965),
+      Map.entry("phi", (char) 966),
+      Map.entry("chi", (char) 967),
+      Map.entry("psi", (char) 968),
+      Map.entry("omega", (char) 969),
+      Map.entry("thetasym", (char) 977),
+      Map.entry("upsih", (char) 978),
+      Map.entry("piv", (char) 982),
+
+      // math symbols
+      Map.entry("forall", (char) 8704),
+      Map.entry("part", (char) 8706),
+      Map.entry("exist", (char) 8707),
+      Map.entry("empty", (char) 8709),
+      Map.entry("nabla", (char) 8711),
+      Map.entry("isin", (char) 8712),
+      Map.entry("notin", (char) 8713),
+      Map.entry("ni", (char) 8715),
+      Map.entry("prod", (char) 8719),
+      Map.entry("sum", (char) 8721),
+      Map.entry("minus", (char) 8722),
+      Map.entry("lowast", (char) 8727),
+      Map.entry("radic", (char) 8730),
+      Map.entry("prop", (char) 8733),
+      Map.entry("infin", (char) 8734),
+      Map.entry("ang", (char) 8736),
+      Map.entry("and", (char) 8743),
+      Map.entry("or", (char) 8744),
+      Map.entry("cap", (char) 8745),
+      Map.entry("cup", (char) 8746),
+      Map.entry("int", (char) 8747),
+      Map.entry("there4", (char) 8756),
+      Map.entry("sim", (char) 8764),
+      Map.entry("cong", (char) 8773),
+      Map.entry("asymp", (char) 8776),
+      Map.entry("ne", (char) 8800),
+      Map.entry("equiv", (char) 8801),
+      Map.entry("le", (char) 8804),
+      Map.entry("ge", (char) 8805),
+      Map.entry("sub", (char) 8834),
+      Map.entry("sup", (char) 8835),
+      Map.entry("nsub", (char) 8836),
+      Map.entry("sube", (char) 8838),
+      Map.entry("supe", (char) 8839),
+      Map.entry("oplus", (char) 8853),
+      Map.entry("otimes", (char) 8855),
+      Map.entry("perp", (char) 8869),
+      Map.entry("sdot", (char) 8901),
+      Map.entry("loz", (char) 9674),
+
+      // technical symbols
+      Map.entry("lceil", (char) 8968),
+      Map.entry("rceil", (char) 8969),
+      Map.entry("lfloor", (char) 8970),
+      Map.entry("rfloor", (char) 8971),
+      Map.entry("lang", (char) 9001),
+      Map.entry("rang", (char) 9002),
+
+      // arrow symbols
+      Map.entry("larr", (char) 8592),
+      Map.entry("uarr", (char) 8593),
+      Map.entry("rarr", (char) 8594),
+      Map.entry("darr", (char) 8595),
+      Map.entry("harr", (char) 8596),
+      Map.entry("crarr", (char) 8629),
+      Map.entry("lArr", (char) 8656),
+      Map.entry("uArr", (char) 8657),
+      Map.entry("rArr", (char) 8658),
+      Map.entry("dArr", (char) 8659),
+      Map.entry("hArr", (char) 8960),
+
+      // divers symbols
+      Map.entry("bull", (char) 8226),
+      Map.entry("prime", (char) 8242),
+      Map.entry("Prime", (char) 8243),
+      Map.entry("oline", (char) 8254),
+      Map.entry("weierp", (char) 8472),
+      Map.entry("image", (char) 8465),
+      Map.entry("real", (char) 8476),
+      Map.entry("trade", (char) 8482),
+      Map.entry("euro", (char) 8364),
+      Map.entry("alefsym", (char) 8501),
+      Map.entry("spades", (char) 9824),
+      Map.entry("clubs", (char) 9827),
+      Map.entry("hearts", (char) 9829),
+      Map.entry("diams", (char) 9830),
+
+      // ext lat symbols
+      Map.entry("OElig", (char) 338),
+      Map.entry("oelig", (char) 339),
+      Map.entry("Scaron", (char) 352),
+      Map.entry("scaron", (char) 353),
+      Map.entry("fnof", (char) 402),
+
+      // interpunction
+      Map.entry("ensp", (char) 8194),
+      Map.entry("emsp", (char) 8195),
+      Map.entry("thinsp", (char) 8201),
+      Map.entry("zwnj", (char) 8204),
+      Map.entry("zwj", (char) 8205),
+      Map.entry("lrm", (char) 8206),
+      Map.entry("rlm", (char) 8207),
+
+      Map.entry("sbquo", (char) 8218),
+      Map.entry("ldquo", (char) 8220),
+      Map.entry("rdquo", (char) 8221),
+      Map.entry("bdquo", (char) 8222),
+      Map.entry("dagger", (char) 8224),
+      Map.entry("Dagger", (char) 8225),
+      Map.entry("hellip", (char) 8230),
+      Map.entry("permil", (char) 8240),
+      Map.entry("lsaquo", (char) 8249),
+      Map.entry("rsaquo", (char) 8250),
+
+      // diacrit symb
+      Map.entry("circ", (char) 710),
+      Map.entry("tilde", (char) 732));
+
+  private static final Map<String, ElementInfo> ELEMENT_INFOS;
 
   /**
    * A node <code>UserData</code> key used to tell nodes that their content may
@@ -85,319 +360,21 @@ public class HtmlParser {
   public static final String MODIFYING_KEY = "cobra.suspend";
 
   static {
-    final Map<String, Character> entities = ENTITIES;
-    entities.put("amp", '&');
-    entities.put("lt", '<');
-    entities.put("gt", '>');
-    entities.put("quot", '"');
-    entities.put("nbsp", (char) 160);
-
-    entities.put("lsquo", '\u2018');
-    entities.put("rsquo", '\u2019');
-
-    entities.put("frasl", (char) 47);
-    entities.put("ndash", (char) 8211);
-    entities.put("mdash", (char) 8212);
-    entities.put("iexcl", (char) 161);
-    entities.put("cent", (char) 162);
-    entities.put("pound", (char) 163);
-    entities.put("curren", (char) 164);
-    entities.put("yen", (char) 165);
-    entities.put("brvbar", (char) 166);
-    entities.put("brkbar", (char) 166);
-    entities.put("sect", (char) 167);
-    entities.put("uml", (char) 168);
-    entities.put("die", (char) 168);
-    entities.put("copy", (char) 169);
-    entities.put("ordf", (char) 170);
-    entities.put("laquo", (char) 171);
-    entities.put("not", (char) 172);
-    entities.put("shy", (char) 173);
-    entities.put("reg", (char) 174);
-    entities.put("macr", (char) 175);
-    entities.put("hibar", (char) 175);
-    entities.put("deg", (char) 176);
-    entities.put("plusmn", (char) 177);
-    entities.put("sup2", (char) 178);
-    entities.put("sup3", (char) 179);
-    entities.put("acute", (char) 180);
-    entities.put("micro", (char) 181);
-    entities.put("para", (char) 182);
-    entities.put("middot", (char) 183);
-    entities.put("cedil", (char) 184);
-    entities.put("sup1", (char) 185);
-    entities.put("ordm", (char) 186);
-    entities.put("raquo", (char) 187);
-    entities.put("frac14", (char) 188);
-    entities.put("frac12", (char) 189);
-    entities.put("frac34", (char) 190);
-    entities.put("iquest", (char) 191);
-    entities.put("Agrave", (char) 192);
-    entities.put("Aacute", (char) 193);
-    entities.put("Acirc", (char) 194);
-    entities.put("Atilde", (char) 195);
-    entities.put("Auml", (char) 196);
-    entities.put("Aring", (char) 197);
-    entities.put("AElig", (char) 198);
-    entities.put("Ccedil", (char) 199);
-    entities.put("Egrave", (char) 200);
-    entities.put("Eacute", (char) 201);
-    entities.put("Ecirc", (char) 202);
-    entities.put("Euml", (char) 203);
-    entities.put("Igrave", (char) 204);
-    entities.put("Iacute", (char) 205);
-    entities.put("Icirc", (char) 206);
-    entities.put("Iuml", (char) 207);
-    entities.put("ETH", (char) 208);
-    entities.put("Ntilde", (char) 209);
-    entities.put("Ograve", (char) 210);
-    entities.put("Oacute", (char) 211);
-    entities.put("Ocirc", (char) 212);
-    entities.put("Otilde", (char) 213);
-    entities.put("Ouml", (char) 214);
-    entities.put("times", (char) 215);
-    entities.put("Oslash", (char) 216);
-    entities.put("Ugrave", (char) 217);
-    entities.put("Uacute", (char) 218);
-    entities.put("Ucirc", (char) 219);
-    entities.put("Uuml", (char) 220);
-    entities.put("Yacute", (char) 221);
-    entities.put("THORN", (char) 222);
-    entities.put("szlig", (char) 223);
-    entities.put("agrave", (char) 224);
-    entities.put("aacute", (char) 225);
-    entities.put("acirc", (char) 226);
-    entities.put("atilde", (char) 227);
-    entities.put("auml", (char) 228);
-    entities.put("aring", (char) 229);
-    entities.put("aelig", (char) 230);
-    entities.put("ccedil", (char) 231);
-    entities.put("egrave", (char) 232);
-    entities.put("eacute", (char) 233);
-    entities.put("ecirc", (char) 234);
-    entities.put("euml", (char) 235);
-    entities.put("igrave", (char) 236);
-    entities.put("iacute", (char) 237);
-    entities.put("icirc", (char) 238);
-    entities.put("iuml", (char) 239);
-    entities.put("eth", (char) 240);
-    entities.put("ntilde", (char) 241);
-    entities.put("ograve", (char) 242);
-    entities.put("oacute", (char) 243);
-    entities.put("ocirc", (char) 244);
-    entities.put("otilde", (char) 245);
-    entities.put("ouml", (char) 246);
-    entities.put("divide", (char) 247);
-    entities.put("oslash", (char) 248);
-    entities.put("ugrave", (char) 249);
-    entities.put("uacute", (char) 250);
-    entities.put("ucirc", (char) 251);
-    entities.put("uuml", (char) 252);
-    entities.put("yacute", (char) 253);
-    entities.put("thorn", (char) 254);
-    entities.put("yuml", (char) 255);
-
-    // symbols from http://de.selfhtml.org/html/referenz/zeichen.htm
-
-    // greek letters
-    entities.put("Alpha", (char) 913);
-    entities.put("Beta", (char) 914);
-    entities.put("Gamma", (char) 915);
-    entities.put("Delta", (char) 916);
-    entities.put("Epsilon", (char) 917);
-    entities.put("Zeta", (char) 918);
-    entities.put("Eta", (char) 919);
-    entities.put("Theta", (char) 920);
-    entities.put("Iota", (char) 921);
-    entities.put("Kappa", (char) 922);
-    entities.put("Lambda", (char) 923);
-    entities.put("Mu", (char) 924);
-    entities.put("Nu", (char) 925);
-    entities.put("Xi", (char) 926);
-    entities.put("Omicron", (char) 927);
-    entities.put("Pi", (char) 928);
-    entities.put("Rho", (char) 929);
-    entities.put("Sigma", (char) 930);
-    entities.put("Sigmaf", (char) 931);
-    entities.put("Tau", (char) 932);
-    entities.put("Upsilon", (char) 933);
-    entities.put("Phi", (char) 934);
-    entities.put("Chi", (char) 935);
-    entities.put("Psi", (char) 936);
-    entities.put("Omega", (char) 937);
-
-    entities.put("alpha", (char) 945);
-    entities.put("beta", (char) 946);
-    entities.put("gamma", (char) 947);
-    entities.put("delta", (char) 948);
-    entities.put("epsilon", (char) 949);
-    entities.put("zeta", (char) 950);
-    entities.put("eta", (char) 951);
-    entities.put("theta", (char) 952);
-    entities.put("iota", (char) 953);
-    entities.put("kappa", (char) 954);
-    entities.put("lambda", (char) 955);
-    entities.put("mu", (char) 956);
-    entities.put("nu", (char) 957);
-    entities.put("xi", (char) 958);
-    entities.put("omicron", (char) 959);
-    entities.put("pi", (char) 960);
-    entities.put("rho", (char) 961);
-    entities.put("sigma", (char) 962);
-    entities.put("sigmaf", (char) 963);
-    entities.put("tau", (char) 964);
-    entities.put("upsilon", (char) 965);
-    entities.put("phi", (char) 966);
-    entities.put("chi", (char) 967);
-    entities.put("psi", (char) 968);
-    entities.put("omega", (char) 969);
-    entities.put("thetasym", (char) 977);
-    entities.put("upsih", (char) 978);
-    entities.put("piv", (char) 982);
-
-    // math symbols
-    entities.put("forall", (char) 8704);
-    entities.put("part", (char) 8706);
-    entities.put("exist", (char) 8707);
-    entities.put("empty", (char) 8709);
-    entities.put("nabla", (char) 8711);
-    entities.put("isin", (char) 8712);
-    entities.put("notin", (char) 8713);
-    entities.put("ni", (char) 8715);
-    entities.put("prod", (char) 8719);
-    entities.put("sum", (char) 8721);
-    entities.put("minus", (char) 8722);
-    entities.put("lowast", (char) 8727);
-    entities.put("radic", (char) 8730);
-    entities.put("prop", (char) 8733);
-    entities.put("infin", (char) 8734);
-    entities.put("ang", (char) 8736);
-    entities.put("and", (char) 8743);
-    entities.put("or", (char) 8744);
-    entities.put("cap", (char) 8745);
-    entities.put("cup", (char) 8746);
-    entities.put("int", (char) 8747);
-    entities.put("there4", (char) 8756);
-    entities.put("sim", (char) 8764);
-    entities.put("cong", (char) 8773);
-    entities.put("asymp", (char) 8776);
-    entities.put("ne", (char) 8800);
-    entities.put("equiv", (char) 8801);
-    entities.put("le", (char) 8804);
-    entities.put("ge", (char) 8805);
-    entities.put("sub", (char) 8834);
-    entities.put("sup", (char) 8835);
-    entities.put("nsub", (char) 8836);
-    entities.put("sube", (char) 8838);
-    entities.put("supe", (char) 8839);
-    entities.put("oplus", (char) 8853);
-    entities.put("otimes", (char) 8855);
-    entities.put("perp", (char) 8869);
-    entities.put("sdot", (char) 8901);
-    entities.put("loz", (char) 9674);
-
-    // technical symbols
-    entities.put("lceil", (char) 8968);
-    entities.put("rceil", (char) 8969);
-    entities.put("lfloor", (char) 8970);
-    entities.put("rfloor", (char) 8971);
-    entities.put("lang", (char) 9001);
-    entities.put("rang", (char) 9002);
-
-    // arrow symbols
-    entities.put("larr", (char) 8592);
-    entities.put("uarr", (char) 8593);
-    entities.put("rarr", (char) 8594);
-    entities.put("darr", (char) 8595);
-    entities.put("harr", (char) 8596);
-    entities.put("crarr", (char) 8629);
-    entities.put("lArr", (char) 8656);
-    entities.put("uArr", (char) 8657);
-    entities.put("rArr", (char) 8658);
-    entities.put("dArr", (char) 8659);
-    entities.put("hArr", (char) 8960);
-
-    // divers symbols
-    entities.put("bull", (char) 8226);
-    entities.put("prime", (char) 8242);
-    entities.put("Prime", (char) 8243);
-    entities.put("oline", (char) 8254);
-    entities.put("weierp", (char) 8472);
-    entities.put("image", (char) 8465);
-    entities.put("real", (char) 8476);
-    entities.put("trade", (char) 8482);
-    entities.put("euro", (char) 8364);
-    entities.put("alefsym", (char) 8501);
-    entities.put("spades", (char) 9824);
-    entities.put("clubs", (char) 9827);
-    entities.put("hearts", (char) 9829);
-    entities.put("diams", (char) 9830);
-
-    // ext lat symbols
-    entities.put("OElig", (char) 338);
-    entities.put("oelig", (char) 339);
-    entities.put("Scaron", (char) 352);
-    entities.put("scaron", (char) 353);
-    entities.put("fnof", (char) 402);
-
-    // interpunction
-    entities.put("ensp", (char) 8194);
-    entities.put("emsp", (char) 8195);
-    entities.put("thinsp", (char) 8201);
-    entities.put("zwnj", (char) 8204);
-    entities.put("zwj", (char) 8205);
-    entities.put("lrm", (char) 8206);
-    entities.put("rlm", (char) 8207);
-
-    entities.put("sbquo", (char) 8218);
-    entities.put("ldquo", (char) 8220);
-    entities.put("rdquo", (char) 8221);
-    entities.put("bdquo", (char) 8222);
-    entities.put("dagger", (char) 8224);
-    entities.put("Dagger", (char) 8225);
-    entities.put("hellip", (char) 8230);
-    entities.put("permil", (char) 8240);
-    entities.put("lsaquo", (char) 8249);
-    entities.put("rsaquo", (char) 8250);
-
-    // diacrit symb
-    entities.put("circ", (char) 710);
-    entities.put("tilde", (char) 732);
-
-    final Map<String, ElementInfo> elementInfos = ELEMENT_INFOS;
-
-    elementInfos.put("NOSCRIPT", new ElementInfo(true, ElementInfo.END_ELEMENT_REQUIRED, null, true));
-
     final ElementInfo optionalEndElement = new ElementInfo(true, ElementInfo.END_ELEMENT_OPTIONAL);
     final ElementInfo forbiddenEndElement = new ElementInfo(false, ElementInfo.END_ELEMENT_FORBIDDEN);
     final ElementInfo onlyTextDE = new ElementInfo(false, ElementInfo.END_ELEMENT_REQUIRED, true);
     final ElementInfo onlyText = new ElementInfo(false, ElementInfo.END_ELEMENT_REQUIRED, false);
 
-    final Set<String> tableCellStopElements = new HashSet<>();
-    tableCellStopElements.add("TH");
-    tableCellStopElements.add("TD");
-    tableCellStopElements.add("TR");
+    final Set<String> tableCellStopElements = Set.of("TH", "TD", "TR");
     final ElementInfo tableCellElement = new ElementInfo(true, ElementInfo.END_ELEMENT_OPTIONAL, tableCellStopElements);
 
-    final Set<String> headStopElements = new HashSet<>();
-    headStopElements.add("BODY");
-    headStopElements.add("DIV");
-    headStopElements.add("SPAN");
-    headStopElements.add("TABLE");
+    final Set<String> headStopElements = Set.of("BODY", "DIV", "SPAN", "TABLE");
     final ElementInfo headElement = new ElementInfo(true, ElementInfo.END_ELEMENT_OPTIONAL, headStopElements);
 
-    final Set<String> optionStopElements = new HashSet<>();
-    optionStopElements.add("OPTION");
-    optionStopElements.add("SELECT");
+    final Set<String> optionStopElements = Set.of("OPTION", "SELECT");
     final ElementInfo optionElement = new ElementInfo(true, ElementInfo.END_ELEMENT_OPTIONAL, optionStopElements);
 
-    final Set<String> paragraphStopElements = new HashSet<>();
-    paragraphStopElements.add("P");
-    paragraphStopElements.add("DIV");
-    paragraphStopElements.add("TABLE");
-    paragraphStopElements.add("PRE");
-    paragraphStopElements.add("UL");
-    paragraphStopElements.add("OL");
+    final Set<String> paragraphStopElements = Set.of("P", "DIV", "TABLE", "PRE", "UL", "OL");
     final ElementInfo paragraphElement = new ElementInfo(true, ElementInfo.END_ELEMENT_OPTIONAL, paragraphStopElements);
 
     // Set liStopElements = new HashSet();
@@ -405,36 +382,40 @@ public class HtmlParser {
     // liStopElements.add("UL");
     // liStopElements.add("OL");
 
-    elementInfos.put("SCRIPT", onlyText);
-    elementInfos.put("STYLE", onlyText);
-    elementInfos.put("TEXTAREA", onlyTextDE);
-    elementInfos.put("IMG", forbiddenEndElement);
-    elementInfos.put("META", forbiddenEndElement);
-    elementInfos.put("LINK", forbiddenEndElement);
-    elementInfos.put("BASE", forbiddenEndElement);
-    elementInfos.put("INPUT", forbiddenEndElement);
-    elementInfos.put("FRAME", forbiddenEndElement);
-    elementInfos.put("BR", forbiddenEndElement);
-    elementInfos.put("HR", forbiddenEndElement);
-    elementInfos.put("EMBED", forbiddenEndElement);
-    elementInfos.put("SPACER", forbiddenEndElement);
+    ELEMENT_INFOS = Map.ofEntries(
+        Map.entry("NOSCRIPT", new ElementInfo(true, ElementInfo.END_ELEMENT_REQUIRED, null, true)),
 
-    elementInfos.put("P", paragraphElement);
-    elementInfos.put("LI", optionalEndElement);
-    elementInfos.put("DT", optionalEndElement);
-    elementInfos.put("DD", optionalEndElement);
-    elementInfos.put("TR", optionalEndElement);
-    elementInfos.put("TH", tableCellElement);
-    elementInfos.put("TD", tableCellElement);
-    elementInfos.put("HEAD", headElement);
-    elementInfos.put("OPTION", optionElement);
+        Map.entry("SCRIPT", onlyText),
+        Map.entry("STYLE", onlyText),
+        Map.entry("TEXTAREA", onlyTextDE),
+        Map.entry("IMG", forbiddenEndElement),
+        Map.entry("META", forbiddenEndElement),
+        Map.entry("LINK", forbiddenEndElement),
+        Map.entry("BASE", forbiddenEndElement),
+        Map.entry("INPUT", forbiddenEndElement),
+        Map.entry("FRAME", forbiddenEndElement),
+        Map.entry("BR", forbiddenEndElement),
+        Map.entry("HR", forbiddenEndElement),
+        Map.entry("EMBED", forbiddenEndElement),
+        Map.entry("SPACER", forbiddenEndElement),
 
-    // Note: The specification states anchors have
-    // a required end element, but browsers generally behave
-    // as if it's optional.
-    elementInfos.put("A", optionalEndElement);
-    elementInfos.put("ANCHOR", optionalEndElement);
-    // TODO: Keep adding tags here
+        Map.entry("P", paragraphElement),
+        Map.entry("LI", optionalEndElement),
+        Map.entry("DT", optionalEndElement),
+        Map.entry("DD", optionalEndElement),
+        Map.entry("TR", optionalEndElement),
+        Map.entry("TH", tableCellElement),
+        Map.entry("TD", tableCellElement),
+        Map.entry("HEAD", headElement),
+        Map.entry("OPTION", optionElement),
+
+        // Note: The specification states anchors have
+        // a required end element, but browsers generally behave
+        // as if it's optional.
+        Map.entry("A", optionalEndElement),
+        Map.entry("ANCHOR", optionalEndElement)
+        // TODO: Keep adding tags here
+    );
   }
 
   /**
@@ -655,39 +636,39 @@ public class HtmlParser {
     "MATHML"
   };
   */
-  private final static String[] elementsThatDontNeedBodyElement = {
-    // TODO: More tags
-    "HTML",
-    "HEAD",
-    "META",
-    "TITLE",
-    "LINK",
-    "SCRIPT",
-    "STYLE",
-    "FRAMESET"
-  };
+  private static final Set<String> elementsThatDontNeedBodyElement = Set.of(
+      // TODO: More tags
+      "HTML",
+      "HEAD",
+      "META",
+      "TITLE",
+      "LINK",
+      "SCRIPT",
+      "STYLE",
+      "FRAMESET"
+  );
 
-  private final static String[] elementsThatDontNeedHeadElement = {
-    // TODO: More tags
-    "HTML",
-    "P",
-    "DIV",
-    "SPAN",
-    "UL",
-    "OL",
-    "LI",
-    "A",
-    "IMG",
-    "IFRAME",
-    "TABLE",
-    "TBODY",
-    "THEAD",
-    "TR",
-    "TH",
-    "TD",
-    "MATHML",
-    "FRAMESET"
-  };
+  private static final Set<String> elementsThatDontNeedHeadElement = Set.of(
+      // TODO: More tags
+      "HTML",
+      "P",
+      "DIV",
+      "SPAN",
+      "UL",
+      "OL",
+      "LI",
+      "A",
+      "IMG",
+      "IFRAME",
+      "TABLE",
+      "TBODY",
+      "THEAD",
+      "TR",
+      "TH",
+      "TD",
+      "MATHML",
+      "FRAMESET"
+  );
 
   private static boolean hasAncestorTag(final Node node, final String tag) {
     if (node == null) {
@@ -742,8 +723,8 @@ public class HtmlParser {
       } else if ("HEAD".equals(nodeNameTU)) {
         lastHeadElement = child;
       } else if ((child instanceof Element) && (depthAtMost(parent, 2))) {
-        final boolean dontNeedBody = ArrayUtilities.contains(elementsThatDontNeedBodyElement, nodeNameTU);
-        final boolean dontNeedHead = ArrayUtilities.contains(elementsThatDontNeedHeadElement, nodeNameTU);
+        final boolean dontNeedBody = elementsThatDontNeedBodyElement.contains(nodeNameTU);
+        final boolean dontNeedHead = elementsThatDontNeedHeadElement.contains(nodeNameTU);
         if((!hasAncestorTag(parent, "BODY")) && (!dontNeedBody)) {
           ensureBodyElement(parent);
           newParent = lastBodyElement;
@@ -883,7 +864,7 @@ public class HtmlParser {
                 Set<String> newStopSet = einfo == null ? null : einfo.stopTags;
                 if (newStopSet == null) {
                   if (endTagType == ElementInfo.END_ELEMENT_OPTIONAL) {
-                    newStopSet = Collections.singleton(normalTag);
+                    newStopSet = Set.of(normalTag);
                   }
                 }
                 if (stopTags != null) {
@@ -955,7 +936,7 @@ public class HtmlParser {
                       newStopSet = einfo == null ? null : einfo.stopTags;
                       if (newStopSet == null) {
                         if (endTagType == ElementInfo.END_ELEMENT_OPTIONAL) {
-                          newStopSet = Collections.singleton(normalTag);
+                          newStopSet = Set.of(normalTag);
                         }
                       }
                       if ((stopTags != null) && (newStopSet != null)) {

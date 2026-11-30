@@ -50,7 +50,7 @@ public class CookieHandlerImpl extends CookieHandler {
 
   @Override
   public Map<String, List<String>> get(final URI uri, final Map<String, List<String>> requestHeaders) throws IOException {
-    final Map<String, List<String>> resultHeaders = new java.util.HashMap<>(2);
+    Map<String, List<String>> resultHeaders = Map.of();
     final java.util.Collection<Cookie> cookies = this.cookieStore.getCookies(uri.getScheme(), uri.getHost(), uri.getPath());
     if (cookies != null) {
       StringBuffer cookieHeaderValue = null;
@@ -70,7 +70,7 @@ public class CookieHandlerImpl extends CookieHandler {
         cookieHeaderValue.append(assignment);
       }
       if (cookieHeaderValue != null) {
-        resultHeaders.put("Cookie", java.util.Collections.singletonList(cookieHeaderValue.toString()));
+        resultHeaders = Map.of("Cookie", List.of(cookieHeaderValue.toString()));
       }
     }
     if (logger.isLoggable(Level.FINE)) {

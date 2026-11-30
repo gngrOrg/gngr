@@ -3,7 +3,6 @@ package org.lobobrowser.request;
 import java.io.IOException;
 import java.net.CookieHandler;
 import java.net.URI;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -17,12 +16,11 @@ import java.util.Map;
  *
  */
 public class NOPCookieHandlerImpl extends CookieHandler {
-  final Map<String, List<String>> emptyMap = new HashMap<>();
 
   @Override
   public Map<String, List<String>> get(final URI uri, final Map<String, List<String>> requestHeaders) throws IOException {
     // Intentionally left blank
-    return emptyMap;
+    return Map.of();
   }
 
   @Override

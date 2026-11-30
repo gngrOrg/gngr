@@ -24,7 +24,6 @@
 package org.lobobrowser.html.domimpl;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -91,11 +90,11 @@ public class ElementImpl extends NodeImpl implements Element, EventTarget {
       synchronized (this) {
         Map<String, String> attrs1 = this.attributes;
         if (attrs1 == null) {
-          attrs1 = Collections.emptyMap();
+          attrs1 = Map.of();
         }
         Map<String, String> attrs2 = ((ElementImpl) arg).attributes;
         if (attrs2 == null) {
-          attrs2 = Collections.emptyMap();
+          attrs2 = Map.of();
         }
         return java.util.Objects.equals(attrs1, attrs2);
       }

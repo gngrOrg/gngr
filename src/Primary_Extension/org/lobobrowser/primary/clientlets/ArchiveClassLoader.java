@@ -31,8 +31,8 @@ import java.net.URLConnection;
 import java.security.AccessController;
 import java.security.CodeSource;
 import java.security.PrivilegedAction;
-import java.util.Collections;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.jar.JarFile;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -175,7 +175,7 @@ public class ArchiveClassLoader extends BaseClassLoader {
   protected Enumeration<URL> findResources(final String name) throws IOException {
     final URL url = this.findResource(name);
     if (url != null) {
-      return CollectionUtilities.getIteratorEnumeration(Collections.singletonList(url).iterator());
+      return CollectionUtilities.getIteratorEnumeration(List.of(url).iterator());
     } else {
       return CollectionUtilities.getEmptyEnumeration();
     }

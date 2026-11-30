@@ -1,7 +1,6 @@
 package org.lobobrowser.request;
 
 import java.security.Policy;
-import java.util.HashSet;
 import java.util.Set;
 
 import org.lobobrowser.ua.NavigatorFrame;
@@ -9,17 +8,9 @@ import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.UserAgentContext;
 
 public class SilentUserAgentContextImpl implements UserAgentContext {
-  private static final Set<String> mediaNames = new HashSet<>();
+  // Media names supported here
+  private static final Set<String> mediaNames = Set.of("screen", "tv", "tty", "all");
   private final NavigatorFrame frame;
-
-  static {
-    // Media names supported here
-    final Set<String> mn = mediaNames;
-    mn.add("screen");
-    mn.add("tv");
-    mn.add("tty");
-    mn.add("all");
-  }
 
   public SilentUserAgentContextImpl(final NavigatorFrame frame) {
     this.frame = frame;

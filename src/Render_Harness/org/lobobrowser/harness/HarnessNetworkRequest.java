@@ -26,7 +26,6 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -178,7 +177,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
   private volatile boolean async = false;
 
   private final Map<String, String> requestHeaders = new HashMap<>();
-  private volatile Map<String, List<String>> responseHeaders = Collections.emptyMap();
+  private volatile Map<String, List<String>> responseHeaders = Map.of();
   private final List<NetworkRequestListener> listeners = new CopyOnWriteArrayList<>();
 
   public HarnessNetworkRequest() {

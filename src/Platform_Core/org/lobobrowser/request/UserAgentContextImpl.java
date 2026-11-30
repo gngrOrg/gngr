@@ -1,7 +1,6 @@
 package org.lobobrowser.request;
 
 import java.security.Policy;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -12,17 +11,9 @@ import org.lobobrowser.ua.UserAgentContext;
 
 public class UserAgentContextImpl implements UserAgentContext {
   private static final Logger logger = Logger.getLogger(UserAgentContextImpl.class.getName());
-  private static final Set<String> mediaNames = new HashSet<>();
+  // Media names supported here
+  private static final Set<String> mediaNames = Set.of("screen", "tv", "tty", "all");
   private final NavigatorFrame frame;
-
-  static {
-    // Media names supported here
-    final Set<String> mn = mediaNames;
-    mn.add("screen");
-    mn.add("tv");
-    mn.add("tty");
-    mn.add("all");
-  }
 
   public UserAgentContextImpl(final NavigatorFrame frame) {
     this.frame = frame;

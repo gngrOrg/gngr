@@ -29,7 +29,6 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -592,7 +591,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
   public NodeList getChildNodes() {
     synchronized (this.treeLock) {
       final ArrayList<Node> nl = this.nodeList;
-      return new NodeListImpl(nl == null ? Collections.emptyList() : nl);
+      return new NodeListImpl(nl == null ? List.of() : nl);
     }
   }
 

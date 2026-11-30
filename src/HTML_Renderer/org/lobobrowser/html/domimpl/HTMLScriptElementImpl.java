@@ -28,7 +28,6 @@ import java.net.URL;
 import java.security.CodeSource;
 import java.security.cert.Certificate;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.regex.Matcher;
@@ -291,15 +290,10 @@ public class HTMLScriptElementImpl extends HTMLElementImpl implements HTMLScript
     return unescapedOutput.toString();
   }
 
-  private static Map<String, String> builtInXmlEntities = buildBuiltinXMLEntityMap();
-
-  private static Map<String, String> buildBuiltinXMLEntityMap() {
-    final Map<String, String> entities = new HashMap<String, String>(10);
-    entities.put("lt", "<");
-    entities.put("gt", ">");
-    entities.put("amp", "&");
-    entities.put("apos", "'");
-    entities.put("quot", "\"");
-    return entities;
-  }
+  private static final Map<String, String> builtInXmlEntities = Map.of(
+      "lt", "<",
+      "gt", ">",
+      "amp", "&",
+      "apos", "'",
+      "quot", "\"");
 }

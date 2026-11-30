@@ -29,7 +29,6 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
@@ -131,32 +130,31 @@ public class RBlockViewport extends BaseRCollection {
   private boolean firstElementProcessed = false;
   private boolean lastElementBeingProcessed = false;
 
-  private static final Map<String, MarkupLayout> elementLayout = new HashMap<>(70);
+  private static final Map<String, MarkupLayout> elementLayout;
   private static final MarkupLayout commonLayout = new CommonLayout();
 
   static {
-    final Map<String, MarkupLayout> el = elementLayout;
-    el.put("BR", new BrLayout());
-    el.put("NOSCRIPT", new NoScriptLayout());
     final NopLayout nop = new NopLayout();
-    el.put("SCRIPT", nop);
-    el.put("HEAD", nop);
-    el.put("TITLE", nop);
-    el.put("META", nop);
-    el.put("STYLE", nop);
-    el.put("LINK", nop);
-    el.put("IMG", new ImgLayout());
-    el.put("INPUT", new InputLayout2());
-    el.put("TEXTAREA", new TextAreaLayout2());
-    el.put("SELECT", new SelectLayout());
-    el.put("HR", new HrLayout());
     final ObjectLayout ol = new ObjectLayout(false, true);
-    el.put("OBJECT", new ObjectLayout(true, true));
-    el.put("APPLET", ol);
-    el.put("EMBED", ol);
-    el.put("IFRAME", new IFrameLayout());
-
-    el.put("CANVAS", new CanvasLayout());
+    elementLayout = Map.ofEntries(
+        Map.entry("BR", new BrLayout()),
+        Map.entry("NOSCRIPT", new NoScriptLayout()),
+        Map.entry("SCRIPT", nop),
+        Map.entry("HEAD", nop),
+        Map.entry("TITLE", nop),
+        Map.entry("META", nop),
+        Map.entry("STYLE", nop),
+        Map.entry("LINK", nop),
+        Map.entry("IMG", new ImgLayout()),
+        Map.entry("INPUT", new InputLayout2()),
+        Map.entry("TEXTAREA", new TextAreaLayout2()),
+        Map.entry("SELECT", new SelectLayout()),
+        Map.entry("HR", new HrLayout()),
+        Map.entry("OBJECT", new ObjectLayout(true, true)),
+        Map.entry("APPLET", ol),
+        Map.entry("EMBED", ol),
+        Map.entry("IFRAME", new IFrameLayout()),
+        Map.entry("CANVAS", new CanvasLayout()));
   }
 
   /**

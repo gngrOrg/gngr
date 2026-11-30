@@ -7,7 +7,6 @@ import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -122,21 +121,19 @@ final class CookieParsing {
     return Optional.of(new CookieDetails(requestURL, cookieName, cookieValue, domain, path, expires, maxAge, secure, httpOnly));
   }
 
-  private static final Map<String, Integer> monthToNum = new HashMap<>();
-  static {
-    monthToNum.put("jan", 1);
-    monthToNum.put("feb", 2);
-    monthToNum.put("mar", 3);
-    monthToNum.put("apr", 4);
-    monthToNum.put("may", 5);
-    monthToNum.put("jun", 6);
-    monthToNum.put("jul", 7);
-    monthToNum.put("aug", 8);
-    monthToNum.put("sep", 9);
-    monthToNum.put("oct", 10);
-    monthToNum.put("nov", 11);
-    monthToNum.put("dec", 12);
-  }
+  private static final Map<String, Integer> monthToNum = Map.ofEntries(
+      Map.entry("jan", 1),
+      Map.entry("feb", 2),
+      Map.entry("mar", 3),
+      Map.entry("apr", 4),
+      Map.entry("may", 5),
+      Map.entry("jun", 6),
+      Map.entry("jul", 7),
+      Map.entry("aug", 8),
+      Map.entry("sep", 9),
+      Map.entry("oct", 10),
+      Map.entry("nov", 11),
+      Map.entry("dec", 12));
 
   private static final Pattern DATE_DELIM = Pattern.compile("[\\x09\\x20-\\x2F\\x3B-\\x40\\x5B-\\x60\\x7B-\\x7E]");
 

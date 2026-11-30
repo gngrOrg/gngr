@@ -29,8 +29,8 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Rectangle;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Iterator;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
@@ -268,7 +268,7 @@ class RLine extends BaseRCollection {
         this.xoffset = newOffset;
         this.width = newWidth;
         if (overflow == null) {
-          throw new OverflowException(Collections.singleton((Renderable) rword));
+          throw new OverflowException(Set.of((Renderable) rword));
         } else {
           overflow.add(rword);
           throw new OverflowException(overflow);
@@ -372,7 +372,7 @@ class RLine extends BaseRCollection {
 
   private final void addElement(final RElement relement) throws OverflowException {
     if (!checkFit(relement)) {
-      throw new OverflowException(Collections.singleton((Renderable) relement));
+      throw new OverflowException(Set.of((Renderable) relement));
     }
 
     // Note: Renderable for widget doesn't paint the widget, but

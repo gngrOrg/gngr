@@ -6,7 +6,6 @@ import java.net.URL;
 import java.security.AccessController;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.logging.Level;
@@ -55,7 +54,7 @@ public class XMLHttpRequest extends AbstractScriptableDelegate {
   }
 
   // excluded as per https://dvcs.w3.org/hg/xhr/raw-file/default/xhr-1/Overview.html
-  private static final List<String> excludedResponseHeadersLowerCase = Arrays.asList(
+  private static final List<String> excludedResponseHeadersLowerCase = List.of(
       "set-cookie",
       "set-cookie2"
       );

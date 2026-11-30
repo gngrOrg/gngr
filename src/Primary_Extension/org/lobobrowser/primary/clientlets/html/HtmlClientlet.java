@@ -66,7 +66,7 @@ import org.w3c.dom.html.HTMLElement;
  */
 public final class HtmlClientlet implements Clientlet {
   private static final Logger logger = Logger.getLogger(HtmlClientlet.class.getName());
-  private static final Set<String> NON_VISIBLE_ELEMENTS = new HashSet<>();
+  private static final Set<String> NON_VISIBLE_ELEMENTS = Set.of();
 
   // Maximum buffer size required to determine if a reload due
   // to Http-Equiv is necessary.

@@ -26,7 +26,6 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.StringTokenizer;
 import java.util.logging.Level;
@@ -41,7 +40,7 @@ public class HtmlValues {
   static final String BORDER_MEDIUM_SIZE = "3px";
   static final String BORDER_THICK_SIZE = "5px";
 
-  public static final Map<String, FontInfo> SYSTEM_FONTS = new HashMap<>();
+  public static final Map<String, FontInfo> SYSTEM_FONTS;
   private static final Logger logger = Logger.getLogger(HtmlValues.class.getName());
   public static final float DEFAULT_FONT_SIZE = 16.0f;
   public static final int DEFAULT_FONT_SIZE_INT = (int) DEFAULT_FONT_SIZE;
@@ -65,12 +64,13 @@ public class HtmlValues {
 
   static {
     final FontInfo systemFont = new FontInfo();
-    SYSTEM_FONTS.put("caption", systemFont);
-    SYSTEM_FONTS.put("icon", systemFont);
-    SYSTEM_FONTS.put("menu", systemFont);
-    SYSTEM_FONTS.put("message-box", systemFont);
-    SYSTEM_FONTS.put("small-caption", systemFont);
-    SYSTEM_FONTS.put("status-bar", systemFont);
+    SYSTEM_FONTS = Map.of(
+        "caption", systemFont,
+        "icon", systemFont,
+        "menu", systemFont,
+        "message-box", systemFont,
+        "small-caption", systemFont,
+        "status-bar", systemFont);
   }
 
   private HtmlValues() {

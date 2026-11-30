@@ -4,7 +4,6 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -14,7 +13,7 @@ final class AlgorithmDigest implements Comparable<AlgorithmDigest> {
   private final String algorithm;
   private final String digest;
   private final Integer strength;
-  private final static Map<String, Integer> str = createMap();
+  private static final Map<String, Integer> str = Map.of("sha256", 1, "sha384", 2, "sha512", 3);
 
   public AlgorithmDigest(final String algorithm, final String digest, final Integer strength) {
     super();
@@ -90,14 +89,6 @@ final class AlgorithmDigest implements Comparable<AlgorithmDigest> {
       System.out.println("Exception: " + e.getMessage());
     }
     return null;
-  }
-
-  private static Map<String, Integer> createMap() {
-    final Map<String, Integer> stren = new HashMap<String, Integer>();
-    stren.put("sha256", 1);
-    stren.put("sha384", 2);
-    stren.put("sha512", 3);
-    return stren;
   }
 
   @Override
