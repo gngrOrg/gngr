@@ -9,7 +9,6 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import org.javatuples.Pair;
 import org.lobobrowser.ua.UserAgentContext.Request;
@@ -99,14 +98,6 @@ public class PermissionSystem {
     return permissions.toString();
   }
 
-  static <T> Stream<T> streamOpt(final Optional<T> opt) {
-    if (opt.isPresent()) {
-      return Stream.of(opt.get());
-    } else {
-      return Stream.empty();
-    }
-  }
-
   public class PermissionBoard {
     private final Map<String, PermissionRow> requestHostMap = new HashMap<>();
     private final Optional<PermissionRow> headerRowOpt;
@@ -116,8 +107,8 @@ public class PermissionSystem {
     public PermissionBoard(final String hostPattern, final Optional<PermissionBoard> fallbackBoardOpt) {
       final boolean gpCellCanBeUndecidable = fallbackBoardOpt.isPresent();
       final Pair<Permission, Permission[]> headerPermissions = store.getPermissions(hostPattern, "");
-      final PermissionRow headerRow = new PermissionRow("", headerPermissions, Optional.empty(), fallbackBoardOpt.map(b -> b.headerRowOpt
-          .get()), gpCellCanBeUndecidable);
+      final PermissionRow headerRow = new PermissionRow("", headerPermissions, Optional.empty(),
+          fallbackBoardOpt.flatMap(b -> b.headerRowOpt), gpCellCanBeUndecidable);
       this.headerRowOpt = Optional.of(headerRow);
       this.fallbackBoardOpt = fallbackBoardOpt;
       this.hostPattern = hostPattern;
@@ -162,7 +153,7 @@ public class PermissionSystem {
 
     public String getBoardPermissionsAsString() {
       StringBuilder permissionState = new StringBuilder();
-      permissionState.append(headerRowOpt.isPresent() ? headerRowOpt.get().getRowPermissionsAsString() : "");
+      headerRowOpt.ifPresent(row -> permissionState.append(row.getRowPermissionsAsString()));
       requestHostMap.forEach((host, row) -> {
         permissionState.append(row.getRowPermissionsAsString());
       });
@@ -178,7 +169,7 @@ public class PermissionSystem {
     }
 
     public PermissionRow getHeaderRow() {
-      return headerRowOpt.get();
+      return headerRowOpt.orElseThrow();
     }
 
     public class PermissionRow {
@@ -190,7 +181,7 @@ public class PermissionSystem {
           final Optional<PermissionRow> headerRowOpt,
           final Optional<PermissionRow> fallbackRowOpt, final boolean hostCanBeUndecidable) {
         this.requestHost = requestHost;
-        final List<PermissionCell> hostParentList = streamOpt(headerRowOpt.map(r -> r.hostCell)).collect(Collectors.toList());
+        final List<PermissionCell> hostParentList = headerRowOpt.map(r -> r.hostCell).stream().collect(Collectors.toList());
         final Permission hostPermission = initialRequestPermissions.getValue0();
         final Permission[] kindPermissions = initialRequestPermissions.getValue1();
         hostCell = new PermissionCell(Optional.empty(), hostPermission, hostParentList, fallbackRowOpt.map(r -> r.hostCell),
@@ -294,13 +285,12 @@ public class PermissionSystem {
           } else if (parentExistsFor(Permission.Allow)) {
             return Permission.Allow;
           } else {
-            final Optional<PermissionResult> gpPermissionOpt = grandParentCellOpt.map(gp -> gp.getEffectivePermission());
-            final boolean gpDefault = gpPermissionOpt.map(gp -> gp.isDefault).orElse(true);
-            if (gpDefault) {
-              return fallbackCellOpt.map(c -> c.getEffectivePermission().permission).orElse(Permission.Undecided);
-            } else {
-              return gpPermissionOpt.get().permission;
-            }
+            return grandParentCellOpt
+                .map(PermissionCell::getEffectivePermission)
+                .filter(gp -> !gp.isDefault)
+                .map(gp -> gp.permission)
+                .or(() -> fallbackCellOpt.map(c -> c.getEffectivePermission().permission))
+                .orElse(Permission.Undecided);
           }
         }
 

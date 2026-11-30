@@ -189,13 +189,13 @@ public class HTMLLinkElementImpl extends HTMLAbstractUIElement implements HTMLLi
       ((Window) (((HTMLDocumentImpl) document).getDefaultView())).evalInScope(script);
     } else {
       final Optional<@NonNull URL> urlOpt = getAbsoluteURL();
-      if (urlOpt.isPresent()) {
-        final HtmlRendererContext rcontext = this.getHtmlRendererContext();
-        final String target = this.getTarget();
-        rcontext.linkClicked(this, urlOpt.get(), target);
-        return true;
-
+      if (urlOpt.isEmpty()) {
+        return false;
       }
+      final HtmlRendererContext rcontext = this.getHtmlRendererContext();
+      final String target = this.getTarget();
+      rcontext.linkClicked(this, urlOpt.orElseThrow(), target);
+      return true;
     }
     return false;
   }

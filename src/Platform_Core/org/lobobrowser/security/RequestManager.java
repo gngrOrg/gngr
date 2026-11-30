@@ -144,46 +144,48 @@ public final class RequestManager {
   }
 
   private Request rewriteRequest(final Request request) {
-    final Optional<String> frameHostOpt = getFrameHost();
-    if (request.url.getProtocol().equals("data") && frameHostOpt.isPresent()) {
-      try {
-        return new Request(new URL("data", frameHostOpt.get(), "someDataPath"), request.kind);
-      } catch (final MalformedURLException e) {
-        throw new RuntimeException("Couldn't rewrite data request");
-      }
-    } else {
-      return request;
+    if ("data".equals(request.url.getProtocol())) {
+      return getFrameHost().map(frameHost -> {
+        try {
+          return new Request(new URL("data", frameHost, "someDataPath"), request.kind);
+        } catch (final MalformedURLException e) {
+          throw new RuntimeException("Couldn't rewrite data request");
+        }
+      }).orElse(request);
     }
+    return request;
   }
 
   public boolean isRequestPermitted(final Request request) {
 
     final Request finalRequest = rewriteRequest(request);
+    final Optional<PermissionSystem> currentPermissionSystemOpt = permissionSystemOpt;
 
-    if (permissionSystemOpt.isPresent()) {
-      boolean permitted = permissionSystemOpt.map(p -> p.isRequestPermitted(finalRequest)).orElse(false);
-      updateCounter(finalRequest);
-      if (permitted) {
-        final boolean httpPermitted = permissionSystemOpt.get().isUnsecuredHTTPPermitted(finalRequest);
-        final String protocolTest = request.url.getProtocol();
-        final String frameProtocol = getFrameURL().map(URL::getProtocol).orElse("");
-
-        if ("http".equals(protocolTest) && "https".equals(frameProtocol)) {
-          updateCounter(finalRequest.url.getHost(), RequestKind.UnsecuredHTTP);
-          if (!httpPermitted) {
-            permitted = false;
-          }
-        }
-      }
-
-      final RequestStats snapshot = recordDecision(permitted);
-      notifyStatsListeners(snapshot);
-      // dumpCounters();
-      return permitted;
-    } else {
+    if (currentPermissionSystemOpt.isEmpty()) {
       logger.severe("Unexpected permission system state. Request without context!");
       return false;
     }
+
+    final PermissionSystem permissionSystem = currentPermissionSystemOpt.orElseThrow();
+    boolean permitted = permissionSystem.isRequestPermitted(finalRequest);
+    updateCounter(finalRequest);
+    if (permitted) {
+      final boolean httpPermitted = permissionSystem.isUnsecuredHTTPPermitted(finalRequest);
+      final String protocolTest = request.url.getProtocol();
+      final String frameProtocol = getFrameURL().map(URL::getProtocol).orElse("");
+
+      if ("http".equals(protocolTest) && "https".equals(frameProtocol)) {
+        updateCounter(finalRequest.url.getHost(), RequestKind.UnsecuredHTTP);
+        if (!httpPermitted) {
+          permitted = false;
+        }
+      }
+    }
+
+    final RequestStats snapshot = recordDecision(permitted);
+    notifyStatsListeners(snapshot);
+    // dumpCounters();
+    return permitted;
   }
 
   private void setupPermissionSystem(final String frameHost) {
@@ -254,10 +256,10 @@ public final class RequestManager {
     final PermissionSystem permissionSystem;
     final String[][] requestData;
     synchronized (this) {
-      permissionSystem = permissionSystemOpt.orElse(null);
-      if (permissionSystem == null) {
+      if (permissionSystemOpt.isEmpty()) {
         return;
       }
+      permissionSystem = permissionSystemOpt.orElseThrow();
       requestData = getRequestData();
     }
 

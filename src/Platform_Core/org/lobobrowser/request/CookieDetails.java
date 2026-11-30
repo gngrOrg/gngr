@@ -67,23 +67,20 @@ final class CookieDetails {
   }
 
   final Optional<java.util.Date> getExpiresDate() {
-    Optional<java.util.Date> expiresDate = Optional.empty();
     if (maxAge != null) {
       if (maxAge <= 0) {
         logger.log(Level.WARNING, "getExpiresDate(): Max-age is negative or zero: " + maxAge + ".");
-        expiresDate = Optional.of(new java.util.Date(0));
+        return Optional.of(new java.util.Date(0));
       } else {
-        expiresDate = Optional.of(new java.util.Date(System.currentTimeMillis() + (maxAge * 1000)));
+        return Optional.of(new java.util.Date(System.currentTimeMillis() + (maxAge * 1000)));
       }
-    } else if (expires.isPresent()) {
-      return expires;
     }
-    return expiresDate;
+    return expires;
   }
 
   boolean isValidDomain() {
     if (domain != null) {
-      if ((expires == null) && (maxAge == null) && logger.isLoggable(Level.INFO)) {
+      if (expires.isEmpty() && (maxAge == null) && logger.isLoggable(Level.INFO)) {
         // TODO: Check if this is true:
         // One of the RFCs says transient cookies should not have
         // a domain specified, but websites apparently rely on that,

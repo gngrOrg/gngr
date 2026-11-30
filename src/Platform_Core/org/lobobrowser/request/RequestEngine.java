@@ -49,7 +49,6 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.StringTokenizer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
@@ -909,11 +908,8 @@ public final class RequestEngine {
   final private CookieHandler cookieHandler = new CookieHandlerImpl();
 
   private static void addRequestedHeadersToRequest(final URLConnection connection, final RequestHandler rhandler) {
-    final Optional<Map<String, String>> requestedHeadersOpt = rhandler.getRequestedHeaders();
-    if (requestedHeadersOpt.isPresent()) {
-      final Map<String, String> requestedHeaders = requestedHeadersOpt.get();
-      requestedHeaders.forEach((key, value) -> connection.addRequestProperty(key, value));
-    }
+    rhandler.getRequestedHeaders()
+        .ifPresent(requestedHeaders -> requestedHeaders.forEach(connection::addRequestProperty));
   }
 
   private void addCookiesToRequest(final URLConnection connection, final RequestHandler rhandler) {

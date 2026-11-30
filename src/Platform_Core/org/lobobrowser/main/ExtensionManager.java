@@ -37,7 +37,6 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.SortedSet;
 import java.util.StringTokenizer;
@@ -95,12 +94,10 @@ public class ExtensionManager {
     File[] extDirs;
     final String extDirsProperty = System.getProperty("ext.dirs");
     if (extDirsProperty == null) {
-      final Optional<File> appDirOpt = PlatformInit.getInstance().getApplicationDirectory();
-      if (appDirOpt.isPresent()) {
-        extDirs = new File[] { new File(appDirOpt.get(), EXT_DIR_NAME) };
-      } else {
-        extDirs = new File[0];
-      }
+      extDirs = PlatformInit.getInstance().getApplicationDirectory()
+          .stream()
+          .map(appDir -> new File(appDir, EXT_DIR_NAME))
+          .toArray(File[]::new);
     } else {
       final StringTokenizer tok = new StringTokenizer(extDirsProperty, ",");
       final ArrayList<File> extDirsList = new ArrayList<>();

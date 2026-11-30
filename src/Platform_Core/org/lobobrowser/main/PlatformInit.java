@@ -275,11 +275,10 @@ public class PlatformInit {
    */
   public void initNative(final String dirName) {
     // TODO: What is the purpose of this function?
-    final Optional<File> appDirOpt = this.getApplicationDirectory();
-    if (appDirOpt.isPresent()) {
-      final File nativeDir = new File(appDirOpt.get(), dirName);
+    this.getApplicationDirectory().ifPresent(appDir -> {
+      final File nativeDir = new File(appDir, dirName);
       System.setProperty("java.library.path", nativeDir.getAbsolutePath());
-    }
+    });
   }
 
   /**

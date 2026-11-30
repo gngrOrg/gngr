@@ -2,7 +2,6 @@ package org.lobobrowser.request;
 
 import java.net.URI;
 import java.text.DateFormat;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
@@ -40,29 +39,26 @@ final class CookieParsing {
     EXPIRES_FORMAT_BAK2 = ef3;
   }
 
+  private static Optional<java.util.Date> tryParseExpires(final DateFormat format, final String expiresStr,
+      final Level failureLevel, final String failurePrefix, final String failureSuffix) {
+    try {
+      return Optional.of(format.parse(expiresStr));
+    } catch (final Exception e) {
+      if ((failureLevel != null) && logger.isLoggable(failureLevel)) {
+        logger.log(failureLevel, failurePrefix + expiresStr + failureSuffix, e);
+      }
+      return Optional.empty();
+    }
+  }
+
   /** @deprecated Use parseExpiresRFC6265 instead */
   @Deprecated
   private static Optional<java.util.Date> parseExpires(final String expiresStr) {
-    Optional<java.util.Date> expiresDate = Optional.empty();
     synchronized (EXPIRES_FORMAT) {
-      try {
-        expiresDate = Optional.of(EXPIRES_FORMAT.parse(expiresStr));
-      } catch (final Exception pe) {
-        if (logger.isLoggable(Level.INFO)) {
-          logger.log(Level.INFO, "parseExpires(): Bad date format: " + expiresStr + ". Will try again.", pe);
-        }
-        try {
-          expiresDate = Optional.of(EXPIRES_FORMAT_BAK1.parse(expiresStr));
-        } catch (final Exception pe2) {
-          try {
-            expiresDate = Optional.of(EXPIRES_FORMAT_BAK2.parse(expiresStr));
-          } catch (final ParseException pe3) {
-            logger.log(Level.SEVERE, "parseExpires(): Giving up on cookie date format: " + expiresStr, pe3);
-          }
-        }
-      }
+      return tryParseExpires(EXPIRES_FORMAT, expiresStr, Level.INFO, "parseExpires(): Bad date format: ", ". Will try again.")
+          .or(() -> tryParseExpires(EXPIRES_FORMAT_BAK1, expiresStr, null, null, null))
+          .or(() -> tryParseExpires(EXPIRES_FORMAT_BAK2, expiresStr, Level.SEVERE, "parseExpires(): Giving up on cookie date format: ", ""));
     }
-    return expiresDate;
   }
 
   static Optional<CookieDetails> parseCookieSpec(final URI requestURL, final String cookieSpec) {
@@ -114,10 +110,8 @@ final class CookieParsing {
             }
           }
         } else if ("expires".equalsIgnoreCase(name)) {
-          final Optional<Date> parsedExpires = parseExpiresRFC6265(value);
-          if (parsedExpires.isPresent()) {
-            expires = parsedExpires;
-          }
+          final Optional<Date> previousExpires = expires;
+          expires = parseExpiresRFC6265(value).or(() -> previousExpires);
         } else if ("secure".equalsIgnoreCase(name)) {
           secure = true;
         } else if ("httponly".equalsIgnoreCase(name)) {

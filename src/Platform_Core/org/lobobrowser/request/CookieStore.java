@@ -71,9 +71,7 @@ public class CookieStore {
     if (logger.isLoggable(Level.INFO)) {
       logger.info("saveCookie(): host=" + urlHostName + ",cookieSpec=[" + cookieSpec + "]");
     }
-    final Optional<CookieDetails> cookieDetailsOpt = CookieParsing.parseCookieSpec(url, cookieSpec);
-    if (cookieDetailsOpt.isPresent()) {
-      final CookieDetails cookieDetails = cookieDetailsOpt.get();
+    CookieParsing.parseCookieSpec(url, cookieSpec).ifPresent(cookieDetails -> {
       if (PlatformInit.getInstance().debugOn) {
         System.out.println("Cookie details: " + cookieDetails);
       }
@@ -89,7 +87,7 @@ public class CookieStore {
       }
 
       this.saveCookie(cookieDetails);
-    }
+    });
   }
 
   private void saveCookie(final CookieDetails cookieDetails) {
@@ -112,14 +110,14 @@ public class CookieStore {
       }
       hostMap.put(new Pair<>(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
     }
-    if (expiresLongOpt.isPresent()) {
+    expiresLongOpt.ifPresent(expiresLong -> {
       final DSLContext userDB = StorageManager.getInstance().getDB();
       userDB
           .mergeInto(Cookies.COOKIES)
           .values(domainTL, name, cookieValue.getValue(), cookieValue.getPath(), true, true, cookieValue.getCreationTime(),
-              cookieValue.getExpires().orElse(null))
+              expiresLong)
           .execute();
-    }
+    });
   }
 
   // This should be 1000 * 1000, but for optimization has been converted to 1024*1024

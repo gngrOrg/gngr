@@ -154,40 +154,41 @@ public class XMLHttpRequest extends AbstractScriptableDelegate {
 
   public void send(final String content) throws IOException {
     final Optional<URL> urlOpt = request.getURL();
-    if (urlOpt.isPresent()) {
-      final URL url = urlOpt.get();
-      if (isSameOrigin(url, codeSource)) {
-        // final URLPermission urlPermission = new URLPermission(url.toExternalForm());
-        // final SocketPermission socketPermission = new SocketPermission(url.getHost() + ":" + Urls.getPort(url), "connect,resolve");
-        // final StoreHostPermission storeHostPermission = StoreHostPermission.forURL(url);
-        final PrivilegedExceptionAction<Object> action = new PrivilegedExceptionAction<Object>() {
-          @Override
-          public Object run() throws Exception {
-            request.send(content, new Request(url, RequestKind.XHR));
-            return null;
-          }
-        };
-        // if (request.isAsnyc()) {
-        // window.addJSTask(new JSRunnableTask(0, "xhr async request", () -> {
-        // try {
-        // // AccessController.doPrivileged(action, null, urlPermission, socketPermission, storeHostPermission);
-        // AccessController.doPrivileged(action);
-        // } catch (final PrivilegedActionException e) {
-        // e.printStackTrace();
-        // }
-        // }));
-        // } else {
-        try {
-          // AccessController.doPrivileged(action, null, urlPermission, socketPermission, storeHostPermission);
-          AccessController.doPrivileged(action);
-        } catch (final PrivilegedActionException e) {
-          throw (IOException) e.getCause();
+    if (urlOpt.isEmpty()) {
+      return;
+    }
+    final URL url = urlOpt.orElseThrow();
+    if (isSameOrigin(url, codeSource)) {
+      // final URLPermission urlPermission = new URLPermission(url.toExternalForm());
+      // final SocketPermission socketPermission = new SocketPermission(url.getHost() + ":" + Urls.getPort(url), "connect,resolve");
+      // final StoreHostPermission storeHostPermission = StoreHostPermission.forURL(url);
+      final PrivilegedExceptionAction<Object> action = new PrivilegedExceptionAction<Object>() {
+        @Override
+        public Object run() throws Exception {
+          request.send(content, new Request(url, RequestKind.XHR));
+          return null;
         }
-        // }
-      } else {
-        final String msg = String.format("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '%s'", url.toExternalForm());
-        throw DOMExceptions.ExtendedError.NetworkError.createException(msg);
+      };
+      // if (request.isAsnyc()) {
+      // window.addJSTask(new JSRunnableTask(0, "xhr async request", () -> {
+      // try {
+      // // AccessController.doPrivileged(action, null, urlPermission, socketPermission, storeHostPermission);
+      // AccessController.doPrivileged(action);
+      // } catch (final PrivilegedActionException e) {
+      // e.printStackTrace();
+      // }
+      // }));
+      // } else {
+      try {
+        // AccessController.doPrivileged(action, null, urlPermission, socketPermission, storeHostPermission);
+        AccessController.doPrivileged(action);
+      } catch (final PrivilegedActionException e) {
+        throw (IOException) e.getCause();
       }
+      // }
+    } else {
+      final String msg = String.format("Failed to execute 'send' on 'XMLHttpRequest': Failed to load '%s'", url.toExternalForm());
+      throw DOMExceptions.ExtendedError.NetworkError.createException(msg);
     }
   }
 
