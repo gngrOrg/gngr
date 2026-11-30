@@ -1,11 +1,13 @@
 package org.lobobrowser.html.js;
 
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
@@ -27,14 +29,24 @@ public final class EventTargetManager {
     private final List<NodeImpl> propagationPath;
     private final Document expectedDoc;
     private final Runnable defaultAction;
+    // Tri-state permission for this dispatch: TRUE/FALSE if checked before scheduling, null if not yet checked.
+    private Boolean jsPermitted;
 
     private JSEventTask(final int priority, final String description, final List<NodeImpl> propagationPath, final Event evt,
-        final Document expectedDoc, final Runnable defaultAction) {
+        final Document expectedDoc, final Runnable defaultAction, final Boolean jsPermitted) {
       super(priority, description, () -> { });
       this.evt = evt;
       this.propagationPath = propagationPath;
       this.expectedDoc = expectedDoc;
       this.defaultAction = defaultAction;
+      this.jsPermitted = jsPermitted;
+    }
+
+    private boolean ensureJSPermitted(final NodeImpl currNode) {
+      if (jsPermitted == null) {
+        jsPermitted = Boolean.valueOf(isScriptingPermitted(currNode));
+      }
+      return jsPermitted.booleanValue();
     }
 
     @Override
@@ -43,9 +55,11 @@ public final class EventTargetManager {
         return true;
       }
       final String type = evt.getType();
-      return hasAnyEventListeners(propagationPath, type)
-          || hasAnyJSFunctions(propagationPath, type)
-          || hasAnyInlineHandlers(propagationPath, type);
+      if (hasAnyEventListeners(propagationPath, type)) {
+        return true;
+      }
+      return !Boolean.FALSE.equals(jsPermitted)
+          && (hasAnyJSFunctions(propagationPath, type) || hasAnyInlineHandlers(propagationPath, type));
     }
 
     @Override
@@ -62,10 +76,11 @@ public final class EventTargetManager {
           final NodeImpl currNode = propagationPath.get(i);
           evt.setPhase(i == 0 ? org.w3c.dom.events.Event.AT_TARGET : org.w3c.dom.events.Event.BUBBLING_PHASE);
           evt.setCurrentTarget(currNode instanceof EventTarget ? (EventTarget) currNode : null);
-          if (!evt.isImmediatePropagationStopped() && currNode.hasInlineEventHandler(type)) {
+          if (!evt.isImmediatePropagationStopped() && !Boolean.FALSE.equals(jsPermitted)
+              && currNode.hasInlineEventHandler(type) && ensureJSPermitted(currNode)) {
             final Function inlineHandler = currNode.getInlineEventHandler(type);
             if (inlineHandler != null) {
-              if (!Executor.executeFunction(currNode, inlineHandler, evt, window.getContextFactory())) {
+              if (!Executor.executeFunctionUnchecked(currNode, inlineHandler, evt, window.getContextFactory())) {
                 evt.preventDefault();
               }
             }
@@ -73,8 +88,8 @@ public final class EventTargetManager {
           if (!evt.isImmediatePropagationStopped()) {
             dispatchEventToHandlers(currNode, evt);
           }
-          if (!evt.isImmediatePropagationStopped()) {
-            dispatchEventToJSHandlers(currNode, evt);
+          if (!evt.isImmediatePropagationStopped() && !Boolean.FALSE.equals(jsPermitted)) {
+            dispatchEventToJSHandlers(currNode, evt, () -> ensureJSPermitted(currNode));
           }
         }
       } finally {
@@ -176,8 +191,9 @@ public final class EventTargetManager {
 
   private static boolean isScriptingPermitted(final NodeImpl node) {
     final UserAgentContext uac = node.getUserAgentContext();
-    return (uac != null) && uac.isScriptingEnabled()
-        && uac.isRequestPermitted(new Request(node.getDocumentURL(), RequestKind.JavaScript));
+    final URL docUrl = node.getDocumentURL();
+    return (uac != null) && (docUrl != null) && uac.isScriptingEnabled()
+        && uac.isRequestPermitted(new Request(docUrl, RequestKind.JavaScript));
   }
 
   private synchronized boolean hasAnyEventListeners(final List<NodeImpl> path, final String type) {
@@ -239,9 +255,10 @@ public final class EventTargetManager {
     final List<NodeImpl> propagationPath = getPropagationPath(node, evt, stopNode);
     final String type = evt.getType();
     final boolean hasJavaListeners = hasAnyEventListeners(propagationPath, type);
-    final boolean jsPermitted = isScriptingPermitted(node);
-    final boolean hasJSHandlers = jsPermitted
-        && (hasAnyJSFunctions(propagationPath, type) || hasAnyInlineHandlers(propagationPath, type));
+    final boolean hasCandidateJSHandlers = hasAnyJSFunctions(propagationPath, type)
+        || hasAnyInlineHandlers(propagationPath, type);
+    final Boolean jsPermitted = hasCandidateJSHandlers ? Boolean.valueOf(isScriptingPermitted(node)) : null;
+    final boolean hasJSHandlers = Boolean.TRUE.equals(jsPermitted);
 
     if (!hasJavaListeners && !hasJSHandlers) {
       if (defaultAction != null) {
@@ -254,7 +271,8 @@ public final class EventTargetManager {
     evt.setPhase(org.w3c.dom.events.Event.AT_TARGET);
     final Document expectedDoc = node.getOwnerDocument();
     // TODO: The JS Task should be added with the correct base URL
-    window.addJSTaskUnchecked(new JSEventTask(0, "Event dispatch for " + evt, propagationPath, evt, expectedDoc, defaultAction));
+    window.addJSTaskUnchecked(
+        new JSEventTask(0, "Event dispatch for " + evt, propagationPath, evt, expectedDoc, defaultAction, jsPermitted));
     return false;
   }
 
@@ -294,10 +312,10 @@ public final class EventTargetManager {
     }
   }
 
-  private void dispatchEventToJSHandlers(final NodeImpl node, final Event event) {
+  private void dispatchEventToJSHandlers(final NodeImpl node, final Event event, final BooleanSupplier jsPermittedCheck) {
     final String type = event.getType();
     final List<Function> handlersCopy = snapshotJSFunctions(node, type);
-    if (handlersCopy != null) {
+    if ((handlersCopy != null) && jsPermittedCheck.getAsBoolean()) {
       // Snapshot under lock and re-check membership to avoid ConcurrentModificationException during dispatch
       for (final Function h : handlersCopy) {
         if (event.isImmediatePropagationStopped()) {
@@ -305,7 +323,7 @@ public final class EventTargetManager {
         }
 
         if (isFunctionRegistered(node, type, h)) {
-          Executor.executeFunction(node, h, event, window.getContextFactory());
+          Executor.executeFunctionUnchecked(node, h, event, window.getContextFactory());
         }
       }
     }

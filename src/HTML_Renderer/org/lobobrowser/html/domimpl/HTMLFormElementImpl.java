@@ -179,31 +179,34 @@ public class HTMLFormElementImpl extends HTMLAbstractUIElement implements HTMLFo
    *          submit button parameter.
    */
   public final void submit(final FormInput[] extraFormInputs) {
-    final UserAgentContext uac = this.getUserAgentContext();
-    final boolean jsPermitted = uac != null && uac.isScriptingEnabled()
-        && uac.isRequestPermitted(new Request(this.getDocumentURL(), RequestKind.JavaScript));
     final Document expectedDoc = this.document;
-    if (jsPermitted && this.hasEventFunction(this.onsubmit, "onsubmit") && (expectedDoc instanceof HTMLDocumentImpl)) {
-      // TODO: onsubmit event object?
-      // dispatchEvent(new Event("submit", this));
-      final Window window = ((HTMLDocumentImpl) expectedDoc).getWindow();
-      window.addJSTaskUnchecked(new JSSupplierTask<>(0, () -> {
-        if (window.getDocumentNode() != expectedDoc) {
-          return Boolean.FALSE;
-        }
-        final Function fn = this.getOnsubmit();
-        if (fn == null) {
-          return Boolean.TRUE;
-        }
-        return Boolean.valueOf(Executor.executeFunction(this, fn, null, window.getContextFactory()));
-      }, (result) -> {
-        if (Boolean.TRUE.equals(result) && (window.getDocumentNode() == expectedDoc)) {
-          submitFormImpl(extraFormInputs);
-        }
-      }));
-    } else {
-      submitFormImpl(extraFormInputs);
+    if (this.hasEventFunction(this.onsubmit, "onsubmit") && (expectedDoc instanceof HTMLDocumentImpl)) {
+      final UserAgentContext uac = this.getUserAgentContext();
+      final URL docUrl = this.getDocumentURL();
+      final boolean jsPermitted = (uac != null) && (docUrl != null) && uac.isScriptingEnabled()
+          && uac.isRequestPermitted(new Request(docUrl, RequestKind.JavaScript));
+      if (jsPermitted) {
+        // TODO: onsubmit event object?
+        // dispatchEvent(new Event("submit", this));
+        final Window window = ((HTMLDocumentImpl) expectedDoc).getWindow();
+        window.addJSTaskUnchecked(new JSSupplierTask<>(0, () -> {
+          if (window.getDocumentNode() != expectedDoc) {
+            return Boolean.FALSE;
+          }
+          final Function fn = this.getOnsubmit();
+          if (fn == null) {
+            return Boolean.TRUE;
+          }
+          return Boolean.valueOf(Executor.executeFunctionUnchecked(this, fn, null, window.getContextFactory()));
+        }, (result) -> {
+          if (Boolean.TRUE.equals(result) && (window.getDocumentNode() == expectedDoc)) {
+            submitFormImpl(extraFormInputs);
+          }
+        }));
+        return;
+      }
     }
+    submitFormImpl(extraFormInputs);
 
   }
 

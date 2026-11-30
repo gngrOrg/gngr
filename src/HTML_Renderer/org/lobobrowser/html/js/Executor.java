@@ -69,18 +69,29 @@ public class Executor {
   }
 
   public static boolean executeFunction(final NodeImpl element, final Function f, final Object event, final ContextFactory contextFactory) {
-    return Executor.executeFunction(element, element, f, event, contextFactory);
+    return Executor.executeFunction(element, element, f, event, contextFactory, true);
+  }
+
+  /**
+   * Executes a JS event handler without re-checking {@code RequestKind.JavaScript}
+   * permission, for callers that already checked permission for this dispatch.
+   */
+  public static boolean executeFunctionUnchecked(final NodeImpl element, final Function f, final Object event,
+      final ContextFactory contextFactory) {
+    return Executor.executeFunction(element, element, f, event, contextFactory, false);
   }
 
   private static boolean executeFunction(final NodeImpl element, final Object thisObject, final Function f, final Object event,
-      final ContextFactory contextFactory) {
+      final ContextFactory contextFactory, final boolean checkPermission) {
     final Document doc = element.getOwnerDocument();
     if (doc == null) {
       throw new IllegalStateException("Element does not belong to a document.");
     }
 
     final UserAgentContext uaContext = element.getUserAgentContext();
-    if (uaContext.isRequestPermitted(new Request(element.getDocumentURL(), RequestKind.JavaScript))) {
+    final java.net.URL docUrl = element.getDocumentURL();
+    if (!checkPermission
+        || ((uaContext != null) && (docUrl != null) && uaContext.isRequestPermitted(new Request(docUrl, RequestKind.JavaScript)))) {
       final Context ctx = createContext(element.getDocumentURL(), element.getUserAgentContext(), contextFactory);
       // ctx.setGenerateObserverCount(true);
       try {
