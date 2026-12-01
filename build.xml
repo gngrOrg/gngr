@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<project basedir="." default="build" name="gngr" xmlns:if="ant:if" xmlns:unless="ant:unless">
+  <target name="build" description="Compile all source modules">
+    <ant antfile="build.xml" dir="src" inheritAll="false" target="build"/>
+  </target>
+
+  <target name="clean" description="Clean compiled source and test outputs">
+    <ant antfile="build.xml" dir="src" inheritAll="false" target="clean"/>
+  </target>
+
+  <target name="run" description="Build and run gngr browser">
+    <ant antfile="build.xml" dir="src" inheritAll="false" target="run">
+      <property name="gngr.grinder.key" value="${gngr.grinder.key}" if:set="gngr.grinder.key"/>
+      <property name="gngr.profile" value="${gngr.profile}" if:set="gngr.profile"/>
+    </ant>
+  </target>
+
+  <target name="run-harness" description="Build and run Render_Harness">
+    <ant antfile="build.xml" dir="src" inheritAll="false" target="run-harness">
+      <property name="gngr.grinder.key" value="${gngr.grinder.key}" if:set="gngr.grinder.key"/>
+      <property name="gngr.profile" value="${gngr.profile}" if:set="gngr.profile"/>
+    </ant>
+  </target>
+
+  <target name="test" depends="build" description="Build and run headless unit tests">
+    <ant antfile="build.xml" dir="test" inheritAll="false" target="test">
+      <property name="module" value="${module}" if:set="module"/>
+      <property name="test" value="${test}" if:set="test"/>
+    </ant>
+  </target>
+
+  <target name="test-gui" depends="build" description="Build and run GUI unit tests">
+    <ant antfile="build.xml" dir="test" inheritAll="false" target="test-gui">
+      <property name="module" value="${module}" if:set="module"/>
+      <property name="test" value="${test}" if:set="test"/>
+    </ant>
+  </target>
+</project>

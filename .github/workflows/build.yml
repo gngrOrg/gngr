@@ -33,7 +33,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes ant
 
       - name: Compile project
-        run: ant -f src/build.xml build
+        run: ant build
+
+      - name: Run unit tests
+        run: ant test
 
   test:
     if: (github.event_name == 'push') || (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.body == '!run-test')

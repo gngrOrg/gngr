@@ -2,3 +2,6 @@
 *.swp
 *.iml
 .idea/
+test/bin/
+test/reports/
+test/tmp-profile/

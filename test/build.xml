@@ -1,0 +1,435 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<project basedir="." default="test" name="gngr-tests" xmlns:if="ant:if" xmlns:unless="ant:unless">
+  <property name="src.dir" value="../src"/>
+  <property name="xamj.dir" value="${src.dir}/XAMJ_Build"/>
+  <property name="jdt.jar" value="${xamj.dir}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+  <property name="test.lib.dir" value="lib"/>
+  <property name="test.bin.dir" value="bin"/>
+  <property name="test.reports.dir" value="reports"/>
+  <property name="test.profile.dir" value="tmp-profile"/>
+  <property name="debuglevel" value="source,lines,vars"/>
+  <property name="release" value="11"/>
+
+  <path id="junit.classpath">
+    <fileset dir="${test.lib.dir}" includes="junit-platform-console-standalone-*.jar"/>
+  </path>
+
+  <!-- Production module classpaths mirroring src/<Module>/build.xml -->
+  <path id="Common.prod.classpath">
+    <pathelement location="${src.dir}/Common/bin"/>
+    <pathelement location="${jdt.jar}"/>
+  </path>
+
+  <path id="Platform_Public_API.prod.classpath">
+    <pathelement location="${src.dir}/Platform_Public_API/bin"/>
+    <pathelement location="${jdt.jar}"/>
+  </path>
+
+  <path id="Platform_Core.prod.classpath">
+    <pathelement location="${src.dir}/Platform_Core/bin"/>
+    <path refid="Platform_Public_API.prod.classpath"/>
+    <path refid="Common.prod.classpath"/>
+    <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
+  </path>
+
+  <path id="HTML_Renderer.prod.classpath">
+    <pathelement location="${src.dir}/HTML_Renderer/bin"/>
+    <path refid="Platform_Core.prod.classpath"/>
+    <fileset dir="${xamj.dir}/ext" includes="*.jar"/>
+  </path>
+
+  <path id="Primary_Extension.prod.classpath">
+    <pathelement location="${src.dir}/Primary_Extension/bin"/>
+    <path refid="HTML_Renderer.prod.classpath"/>
+  </path>
+
+  <path id="Render_Harness.prod.classpath">
+    <pathelement location="${src.dir}/Render_Harness/bin"/>
+    <path refid="HTML_Renderer.prod.classpath"/>
+  </path>
+
+  <!-- Shared test helpers classpath -->
+  <path id="support.compile.classpath">
+    <path refid="Primary_Extension.prod.classpath"/>
+    <pathelement location="${src.dir}/Render_Harness/bin"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <!-- Per-module test classpaths enforcing production dependency boundaries -->
+  <path id="Common.test.classpath">
+    <pathelement location="${test.bin.dir}/Common"/>
+    <path refid="Common.prod.classpath"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <path id="Platform_Public_API.test.classpath">
+    <pathelement location="${test.bin.dir}/Platform_Public_API"/>
+    <path refid="Platform_Public_API.prod.classpath"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <path id="Platform_Core.test.classpath">
+    <pathelement location="${test.bin.dir}/Platform_Core"/>
+    <pathelement location="${test.bin.dir}/support"/>
+    <path refid="Platform_Core.prod.classpath"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <path id="HTML_Renderer.test.classpath">
+    <pathelement location="${test.bin.dir}/HTML_Renderer"/>
+    <pathelement location="${test.bin.dir}/support"/>
+    <path refid="HTML_Renderer.prod.classpath"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <path id="Primary_Extension.test.classpath">
+    <pathelement location="${test.bin.dir}/Primary_Extension"/>
+    <pathelement location="${test.bin.dir}/support"/>
+    <path refid="Primary_Extension.prod.classpath"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <path id="Render_Harness.test.classpath">
+    <pathelement location="${test.bin.dir}/Render_Harness"/>
+    <pathelement location="${test.bin.dir}/support"/>
+    <path refid="Render_Harness.prod.classpath"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <!-- Combined test classpath for -Dtest=... when -Dmodule is omitted -->
+  <path id="all.test.classpath">
+    <pathelement location="${test.bin.dir}/Common"/>
+    <pathelement location="${test.bin.dir}/Platform_Public_API"/>
+    <pathelement location="${test.bin.dir}/Platform_Core"/>
+    <pathelement location="${test.bin.dir}/HTML_Renderer"/>
+    <pathelement location="${test.bin.dir}/Primary_Extension"/>
+    <pathelement location="${test.bin.dir}/Render_Harness"/>
+    <pathelement location="${test.bin.dir}/support"/>
+    <path refid="Primary_Extension.prod.classpath"/>
+    <pathelement location="${src.dir}/Render_Harness/bin"/>
+    <path refid="junit.classpath"/>
+  </path>
+
+  <macrodef name="compile-dir">
+    <attribute name="srcdir"/>
+    <attribute name="destdir"/>
+    <attribute name="classpathref"/>
+    <sequential>
+      <local name="src.exists"/>
+      <local name="has.sources"/>
+      <available file="@{srcdir}" type="dir" property="src.exists"/>
+      <condition property="has.sources">
+        <and>
+          <isset property="src.exists"/>
+          <resourcecount when="greater" count="0">
+            <fileset dir="@{srcdir}" includes="**/*.java"/>
+          </resourcecount>
+        </and>
+      </condition>
+      <sequential if:set="has.sources">
+        <mkdir dir="@{destdir}"/>
+        <copy includeemptydirs="false" todir="@{destdir}">
+          <fileset dir="@{srcdir}">
+            <exclude name="**/*.java"/>
+          </fileset>
+        </copy>
+        <javac debug="true" debuglevel="${debuglevel}" destdir="@{destdir}" includeantruntime="false" release="${release}" encoding="UTF-8" srcdir="@{srcdir}">
+          <classpath refid="@{classpathref}"/>
+        </javac>
+      </sequential>
+    </sequential>
+  </macrodef>
+
+  <macrodef name="run-junit">
+    <attribute name="classpathref"/>
+    <attribute name="profiledir"/>
+    <attribute name="reportsdir"/>
+    <attribute name="headless" default="true"/>
+    <element name="junit-args"/>
+    <sequential>
+      <local name="is.headless"/>
+      <delete dir="@{profiledir}"/>
+      <mkdir dir="@{profiledir}"/>
+      <mkdir dir="@{reportsdir}"/>
+      <condition property="is.headless">
+        <istrue value="@{headless}"/>
+      </condition>
+      <java classname="org.junit.platform.console.ConsoleLauncher" fork="true" failonerror="true">
+        <jvmarg value="-Dfile.encoding=UTF-8"/>
+        <sysproperty key="java.awt.headless" value="true" if:set="is.headless"/>
+        <sysproperty key="gngr.profile" file="@{profiledir}"/>
+        <classpath refid="@{classpathref}"/>
+        <arg value="execute"/>
+        <arg value="--disable-banner"/>
+        <arg value="--include-engine=junit-jupiter"/>
+        <arg value="--reports-dir"/>
+        <arg file="@{reportsdir}"/>
+        <junit-args/>
+      </java>
+    </sequential>
+  </macrodef>
+
+  <macrodef name="run-module-headless">
+    <attribute name="module"/>
+    <sequential>
+      <local name="bin.exists"/>
+      <local name="has.classes"/>
+      <local name="abs.mod.bin"/>
+      <local name="has.db"/>
+      <local name="has.isolated"/>
+      <available file="${test.bin.dir}/@{module}" type="dir" property="bin.exists"/>
+      <condition property="has.classes">
+        <and>
+          <isset property="bin.exists"/>
+          <resourcecount when="greater" count="0">
+            <fileset dir="${test.bin.dir}/@{module}" includes="**/*.class"/>
+          </resourcecount>
+        </and>
+      </condition>
+      <sequential unless:set="has.classes">
+        <echo message="No tests found for module @{module}" if:set="module"/>
+      </sequential>
+      <sequential if:set="has.classes">
+        <property name="abs.mod.bin" location="${test.bin.dir}/@{module}"/>
+        <echo message="Running headless unit tests for @{module}"/>
+        <run-junit classpathref="@{module}.test.classpath"
+                   profiledir="${test.profile.dir}/@{module}-default"
+                   reportsdir="${test.reports.dir}/@{module}/default"
+                   headless="true">
+          <junit-args>
+            <arg value="--scan-class-path=${abs.mod.bin}"/>
+            <arg value="--exclude-tag=gui"/>
+            <arg value="--exclude-tag=db"/>
+            <arg value="--exclude-tag=isolated"/>
+          </junit-args>
+        </run-junit>
+
+        <condition property="has.db">
+          <resourcecount when="greater" count="0">
+            <fileset dir="@{module}" includes="**/*.java">
+              <containsregexp expression='@Tag\s*\(\s*"db"\s*\)'/>
+            </fileset>
+          </resourcecount>
+        </condition>
+        <sequential if:set="has.db">
+          <echo message="Running isolated @Tag(&quot;db&quot;) tests for @{module}"/>
+          <run-junit classpathref="@{module}.test.classpath"
+                     profiledir="${test.profile.dir}/@{module}-db"
+                     reportsdir="${test.reports.dir}/@{module}/db"
+                     headless="true">
+            <junit-args>
+              <arg value="--scan-class-path=${abs.mod.bin}"/>
+              <arg value="--include-tag=db"/>
+              <arg value="--exclude-tag=gui"/>
+            </junit-args>
+          </run-junit>
+        </sequential>
+
+        <condition property="has.isolated">
+          <resourcecount when="greater" count="0">
+            <fileset dir="@{module}" includes="**/*.java">
+              <containsregexp expression='@Tag\s*\(\s*"isolated"\s*\)'/>
+            </fileset>
+          </resourcecount>
+        </condition>
+        <sequential if:set="has.isolated">
+          <echo message="Running @Tag(&quot;isolated&quot;) tests for @{module}"/>
+          <run-junit classpathref="@{module}.test.classpath"
+                     profiledir="${test.profile.dir}/@{module}-isolated"
+                     reportsdir="${test.reports.dir}/@{module}/isolated"
+                     headless="true">
+            <junit-args>
+              <arg value="--scan-class-path=${abs.mod.bin}"/>
+              <arg value="--include-tag=isolated"/>
+              <arg value="--exclude-tag=gui"/>
+            </junit-args>
+          </run-junit>
+        </sequential>
+      </sequential>
+    </sequential>
+  </macrodef>
+
+  <macrodef name="run-module-gui">
+    <attribute name="module"/>
+    <sequential>
+      <local name="bin.exists"/>
+      <local name="has.gui"/>
+      <local name="abs.mod.bin"/>
+      <available file="${test.bin.dir}/@{module}" type="dir" property="bin.exists"/>
+      <condition property="has.gui">
+        <and>
+          <isset property="bin.exists"/>
+          <resourcecount when="greater" count="0">
+            <fileset dir="@{module}" includes="**/*.java">
+              <containsregexp expression='@Tag\s*\(\s*"gui"\s*\)'/>
+            </fileset>
+          </resourcecount>
+        </and>
+      </condition>
+      <sequential if:set="has.gui">
+        <property name="abs.mod.bin" location="${test.bin.dir}/@{module}"/>
+        <echo message="Running @Tag(&quot;gui&quot;) tests for @{module}"/>
+        <run-junit classpathref="@{module}.test.classpath"
+                   profiledir="${test.profile.dir}/@{module}-gui"
+                   reportsdir="${test.reports.dir}/@{module}/gui"
+                   headless="false">
+          <junit-args>
+            <arg value="--scan-class-path=${abs.mod.bin}"/>
+            <arg value="--include-tag=gui"/>
+          </junit-args>
+        </run-junit>
+      </sequential>
+    </sequential>
+  </macrodef>
+
+  <target name="clean">
+    <delete dir="${test.bin.dir}"/>
+    <delete dir="${test.reports.dir}"/>
+    <delete dir="${test.profile.dir}"/>
+  </target>
+
+  <target name="init-selection">
+    <condition property="module.valid">
+      <or>
+        <not>
+          <isset property="module"/>
+        </not>
+        <equals arg1="${module}" arg2="Common"/>
+        <equals arg1="${module}" arg2="Platform_Public_API"/>
+        <equals arg1="${module}" arg2="Platform_Core"/>
+        <equals arg1="${module}" arg2="HTML_Renderer"/>
+        <equals arg1="${module}" arg2="Primary_Extension"/>
+        <equals arg1="${module}" arg2="Render_Harness"/>
+      </or>
+    </condition>
+    <fail unless="module.valid" message="Unknown module '${module}'. Expected one of: Common, Platform_Public_API, Platform_Core, HTML_Renderer, Primary_Extension, Render_Harness."/>
+
+    <condition property="select.Common">
+      <or>
+        <not><isset property="module"/></not>
+        <equals arg1="${module}" arg2="Common"/>
+      </or>
+    </condition>
+    <condition property="select.Platform_Public_API">
+      <or>
+        <not><isset property="module"/></not>
+        <equals arg1="${module}" arg2="Platform_Public_API"/>
+      </or>
+    </condition>
+    <condition property="select.Platform_Core">
+      <or>
+        <not><isset property="module"/></not>
+        <equals arg1="${module}" arg2="Platform_Core"/>
+      </or>
+    </condition>
+    <condition property="select.HTML_Renderer">
+      <or>
+        <not><isset property="module"/></not>
+        <equals arg1="${module}" arg2="HTML_Renderer"/>
+      </or>
+    </condition>
+    <condition property="select.Primary_Extension">
+      <or>
+        <not><isset property="module"/></not>
+        <equals arg1="${module}" arg2="Primary_Extension"/>
+      </or>
+    </condition>
+    <condition property="select.Render_Harness">
+      <or>
+        <not><isset property="module"/></not>
+        <equals arg1="${module}" arg2="Render_Harness"/>
+      </or>
+    </condition>
+  </target>
+
+  <target name="compile-support" depends="init-selection">
+    <compile-dir srcdir="support" destdir="${test.bin.dir}/support" classpathref="support.compile.classpath"/>
+  </target>
+
+  <target name="compile-Common" depends="init-selection" if="select.Common">
+    <compile-dir srcdir="Common" destdir="${test.bin.dir}/Common" classpathref="Common.test.classpath"/>
+  </target>
+
+  <target name="compile-Platform_Public_API" depends="init-selection" if="select.Platform_Public_API">
+    <compile-dir srcdir="Platform_Public_API" destdir="${test.bin.dir}/Platform_Public_API" classpathref="Platform_Public_API.test.classpath"/>
+  </target>
+
+  <target name="compile-Platform_Core" depends="compile-support" if="select.Platform_Core">
+    <compile-dir srcdir="Platform_Core" destdir="${test.bin.dir}/Platform_Core" classpathref="Platform_Core.test.classpath"/>
+  </target>
+
+  <target name="compile-HTML_Renderer" depends="compile-support" if="select.HTML_Renderer">
+    <compile-dir srcdir="HTML_Renderer" destdir="${test.bin.dir}/HTML_Renderer" classpathref="HTML_Renderer.test.classpath"/>
+  </target>
+
+  <target name="compile-Primary_Extension" depends="compile-support" if="select.Primary_Extension">
+    <compile-dir srcdir="Primary_Extension" destdir="${test.bin.dir}/Primary_Extension" classpathref="Primary_Extension.test.classpath"/>
+  </target>
+
+  <target name="compile-Render_Harness" depends="compile-support" if="select.Render_Harness">
+    <compile-dir srcdir="Render_Harness" destdir="${test.bin.dir}/Render_Harness" classpathref="Render_Harness.test.classpath"/>
+  </target>
+
+  <target name="compile" depends="compile-Common,compile-Platform_Public_API,compile-Platform_Core,compile-HTML_Renderer,compile-Primary_Extension,compile-Render_Harness"/>
+
+  <target name="test-single" depends="compile" if="test">
+    <condition property="test.is.method">
+      <contains string="${test}" substring="#"/>
+    </condition>
+    <condition property="single.cp.ref" value="${module}.test.classpath" else="all.test.classpath">
+      <isset property="module"/>
+    </condition>
+    <run-junit classpathref="${single.cp.ref}"
+               profiledir="${test.profile.dir}/single"
+               reportsdir="${test.reports.dir}/single"
+               headless="true">
+      <junit-args>
+        <arg value="--select-method=${test}" if:set="test.is.method"/>
+        <arg value="--select-class=${test}" unless:set="test.is.method"/>
+        <arg value="--exclude-tag=gui"/>
+        <arg value="--fail-if-no-tests"/>
+      </junit-args>
+    </run-junit>
+  </target>
+
+  <target name="test-modules" depends="compile" unless="test">
+    <run-module-headless module="Common" if:set="select.Common"/>
+    <run-module-headless module="Platform_Public_API" if:set="select.Platform_Public_API"/>
+    <run-module-headless module="Platform_Core" if:set="select.Platform_Core"/>
+    <run-module-headless module="HTML_Renderer" if:set="select.HTML_Renderer"/>
+    <run-module-headless module="Primary_Extension" if:set="select.Primary_Extension"/>
+    <run-module-headless module="Render_Harness" if:set="select.Render_Harness"/>
+  </target>
+
+  <target name="test" depends="test-single,test-modules"/>
+
+  <target name="test-gui-single" depends="compile" if="test">
+    <condition property="test.is.method">
+      <contains string="${test}" substring="#"/>
+    </condition>
+    <condition property="single.cp.ref" value="${module}.test.classpath" else="all.test.classpath">
+      <isset property="module"/>
+    </condition>
+    <run-junit classpathref="${single.cp.ref}"
+               profiledir="${test.profile.dir}/single-gui"
+               reportsdir="${test.reports.dir}/single-gui"
+               headless="false">
+      <junit-args>
+        <arg value="--select-method=${test}" if:set="test.is.method"/>
+        <arg value="--select-class=${test}" unless:set="test.is.method"/>
+        <arg value="--fail-if-no-tests"/>
+      </junit-args>
+    </run-junit>
+  </target>
+
+  <target name="test-gui-modules" depends="compile" unless="test">
+    <run-module-gui module="Common" if:set="select.Common"/>
+    <run-module-gui module="Platform_Public_API" if:set="select.Platform_Public_API"/>
+    <run-module-gui module="Platform_Core" if:set="select.Platform_Core"/>
+    <run-module-gui module="HTML_Renderer" if:set="select.HTML_Renderer"/>
+    <run-module-gui module="Primary_Extension" if:set="select.Primary_Extension"/>
+    <run-module-gui module="Render_Harness" if:set="select.Render_Harness"/>
+  </target>
+
+  <target name="test-gui" depends="test-gui-single,test-gui-modules"/>
+</project>

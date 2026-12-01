@@ -38,7 +38,7 @@ stabilising the DOM support.
 For building and running from the command line:
 
   1. `git clone` this repo
-  2. `ant -f src/build.xml run` to build and run `gngr`
+  2. `ant run` to build and run `gngr`
 
 For developing, we recommend [setting up Eclipse](https://github.com/gngrOrg/gngr/wiki/Developer:Setup), although it
 is possible to use other IDEs or command line tools as well, with the help of the `ant` build script.
