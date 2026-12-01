@@ -70,6 +70,10 @@ public class ParseForEndTagTest {
     expectStyle("xml: trailing ']' at EOF is kept", XHTML, "<style><![CDATA[a]", "a]");
     expectStyle("xml: trailing ']]' at EOF is kept", XHTML, "<style><![CDATA[a]]", "a]]");
     expectStyle("xml: unclosed section runs to EOF", XHTML, "<style><![CDATA[abc</style>", "abc</style>");
+    expectStyle("xml: entities are decoded outside CDATA sections only", XHTML,
+        "<style>a &lt; <![CDATA[&lt; ]]> &gt; b</style><p>after</p>", "a < &lt;  > b");
+    expectStyle("xml: CDATA directly followed by a second section", XHTML,
+        "<style><![CDATA[&amp;]]><![CDATA[&amp;]]>&amp;</style><p>after</p>", "&amp;&amp;&");
     expectStyle("xml: '<<' before a CDATA opener", XHTML, "<style>x<<![CDATA[y]]>z</style><p>after</p>", "x<yz");
     expectStyle("xml: partial CDATA prefix before end tag", XHTML, "<style><![CDATA</style><p>after</p>", "<![CDATA");
     expectAfter("xml: node after partial CDATA prefix", XHTML, "<style><![CDATA</style><p>after</p>", "after");
@@ -83,6 +87,8 @@ public class ParseForEndTagTest {
     final String fragment = "<style><![CDATA[p { color: red }]]></style><p>after</p>";
     expectInnerHtml("html: setInnerHTML keeps CDATA", HTML, fragment, "<![CDATA[p { color: red }]]>");
     expectInnerHtml("xml: setInnerHTML unwraps CDATA", XHTML, fragment, "p { color: red }");
+    final String entities = "<style>a &lt; <![CDATA[p::before { content: \"&lt;\"; }]]> &gt; b</style><p>after</p>";
+    expectInnerHtml("xml: setInnerHTML decodes entities outside CDATA only", XHTML, entities, "a < p::before { content: \"&lt;\"; } > b");
   }
 
   private static void expectInnerHtml(final String name, final String contentType, final String fragment, final String expected)

@@ -1024,9 +1024,9 @@ public class HtmlParser {
   private final int parseForEndTag(Node parent, final LineNumberReader reader, final String tagName, final boolean addTextNode,
       final boolean decodeEntities)
       throws IOException, SAXException {
-    final Document doc = this.document;
     int intCh;
     int pendingCh = NO_PENDING_CHAR;
+    final StringBuffer text = new StringBuffer();
     StringBuffer sb = new StringBuffer();
     while ((intCh = (pendingCh != NO_PENDING_CHAR) ? pendingCh : reader.read()) != -1) {
       pendingCh = NO_PENDING_CHAR;
@@ -1047,14 +1047,7 @@ public class HtmlParser {
                   this.justReadEmptyElement = false;
                   this.normalLastTag = thisTag;
                   if (addTextNode) {
-                    if (decodeEntities) {
-                      sb = entityDecode(sb);
-                    }
-                    final String text = sb.toString();
-                    if (text.length() != 0) {
-                      final Node textNode = doc.createTextNode(text);
-                      safeAppendChild(parent, textNode);
-                    }
+                    appendTextNode(parent, text, sb, decodeEntities);
                   }
                   return TOKEN_END_ELEMENT;
                 } else {
@@ -1081,7 +1074,9 @@ public class HtmlParser {
               matched++;
             }
             if (matched == CDATA_START.length()) {
-              readCData(reader, sb);
+              text.append(decodeEntities ? entityDecode(sb) : sb);
+              sb = new StringBuffer();
+              readCData(reader, text);
             } else {
               sb.append("<!");
               sb.append(CDATA_START, 0, matched);
@@ -1102,16 +1097,17 @@ public class HtmlParser {
     this.justReadTagEnd = false;
     this.justReadEmptyElement = false;
     if (addTextNode) {
-      if (decodeEntities) {
-        sb = entityDecode(sb);
-      }
-      final String text = sb.toString();
-      if (text.length() != 0) {
-        final Node textNode = doc.createTextNode(text);
-        safeAppendChild(parent, textNode);
-      }
+      appendTextNode(parent, text, sb, decodeEntities);
     }
     return HtmlParser.TOKEN_EOD;
+  }
+
+  private void appendTextNode(final Node parent, final StringBuffer text, final StringBuffer pendingRaw, final boolean decodeEntities)
+      throws SAXException {
+    text.append(decodeEntities ? entityDecode(pendingRaw) : pendingRaw);
+    if (text.length() != 0) {
+      safeAppendChild(parent, this.document.createTextNode(text.toString()));
+    }
   }
 
   private static void readCData(LineNumberReader reader, StringBuffer sb) throws IOException {
