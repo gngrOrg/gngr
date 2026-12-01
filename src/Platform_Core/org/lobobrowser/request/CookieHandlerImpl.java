@@ -38,7 +38,7 @@ public class CookieHandlerImpl extends CookieHandler {
     final StringWriter swriter = new StringWriter();
     final PrintWriter writer = new PrintWriter(swriter);
     writer.println();
-    for (final Map.Entry<String, List<String>> entry : headers.entrySet()) {
+    for (final var entry : headers.entrySet()) {
       for (final String value : entry.getValue()) {
         writer.println("Header: " + entry.getKey() + "=" + value);
       }
@@ -90,7 +90,7 @@ public class CookieHandlerImpl extends CookieHandler {
   }
 
   public void storeCookies(final URI uri, final Map<String, List<String>> responseHeaders) {
-    for (final Map.Entry<String, List<String>> entry : responseHeaders.entrySet()) {
+    for (final var entry : responseHeaders.entrySet()) {
       final String key = entry.getKey();
       if (key != null) {
         for (final String value : entry.getValue()) {

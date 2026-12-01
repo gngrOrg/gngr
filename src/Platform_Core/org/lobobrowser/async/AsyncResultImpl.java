@@ -53,7 +53,7 @@ public class AsyncResultImpl<TResult> implements AsyncResult<TResult> {
           final Throwable exception = this.exception;
           SwingUtilities.invokeLater(() -> {
             // Invoke holding no locks
-            final AsyncResultEvent<Throwable> are = new AsyncResultEvent<>(AsyncResultImpl.this, exception);
+            final var are = new AsyncResultEvent<>(AsyncResultImpl.this, exception);
             listener.exceptionReceived(are);
           });
 
@@ -61,7 +61,7 @@ public class AsyncResultImpl<TResult> implements AsyncResult<TResult> {
           final TResult result = this.result;
           SwingUtilities.invokeLater(() -> {
             // Invoke holding no locks
-            final AsyncResultEvent<TResult> are = new AsyncResultEvent<>(AsyncResultImpl.this, result);
+            final var are = new AsyncResultEvent<>(AsyncResultImpl.this, result);
             listener.resultReceived(are);
           });
         }
@@ -93,7 +93,7 @@ public class AsyncResultImpl<TResult> implements AsyncResult<TResult> {
           final Throwable exception = this.exception;
           SwingUtilities.invokeLater(() -> {
             // Invoke holding no locks
-            final AsyncResultEvent<Throwable> are = new AsyncResultEvent<>(AsyncResultImpl.this, exception);
+            final var are = new AsyncResultEvent<>(AsyncResultImpl.this, exception);
             evtResult.fireEvent(are);
           });
 
@@ -101,7 +101,7 @@ public class AsyncResultImpl<TResult> implements AsyncResult<TResult> {
           final TResult result = this.result;
           SwingUtilities.invokeLater(() -> {
             // Invoke holding no locks
-            final AsyncResultEvent<TResult> are = new AsyncResultEvent<>(AsyncResultImpl.this, result);
+            final var are = new AsyncResultEvent<>(AsyncResultImpl.this, result);
             evtResult.fireEvent(are);
           });
         }

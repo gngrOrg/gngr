@@ -271,15 +271,15 @@ public class AboutURLConnection extends URLConnection {
     // job for now considering the number of entries is limited.
     final String[] keywords = Strings.split(searchQuery);
     final BookmarksHistory history = BookmarksHistory.getInstance();
-    final Collection<HistoryEntry<BookmarkInfo>> entries = history.getAllEntries();
+    final var entries = history.getAllEntries();
     final Collection<ScoredEntry> sortedEntries = new TreeSet<>();
-    for (final HistoryEntry<BookmarkInfo> entry : entries) {
+    for (final var entry : entries) {
       final int matchScore = getMatchScore(entry.getItemInfo(), keywords);
       if (matchScore > 0) {
         sortedEntries.add(new ScoredEntry(entry, matchScore));
       }
     }
-    final Collection<HistoryEntry<BookmarkInfo>> finalEntries = new ArrayList<>();
+    final var finalEntries = new ArrayList<HistoryEntry<BookmarkInfo>>();
     for (final ScoredEntry scoredEntry : sortedEntries) {
       finalEntries.add(scoredEntry.getHistoryEntry());
     }
@@ -343,7 +343,7 @@ public class AboutURLConnection extends URLConnection {
     } else {
       writer.println("<h3>Bookmarks</h3>");
       writer.println("<ol>");
-      for (final HistoryEntry<BookmarkInfo> entry : entries) {
+      for (final var entry : entries) {
         writeBookmark(writer, entry);
       }
       writer.println("</ol>");

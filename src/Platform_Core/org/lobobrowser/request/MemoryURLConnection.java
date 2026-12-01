@@ -27,7 +27,6 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -55,9 +54,9 @@ public class MemoryURLConnection extends URLConnection {
   }
 
   private void readHeaders() throws IOException {
-    final Map<String, List<String>> headersMap = this.headersMap;
+    final var headersMap = this.headersMap;
     final List<NameValuePair> origList = this.memoryEntry.headers;
-    final Iterator<NameValuePair> i = origList.iterator();
+    final var i = origList.iterator();
     while (i.hasNext()) {
       final NameValuePair pair = i.next();
       String name = pair.name;

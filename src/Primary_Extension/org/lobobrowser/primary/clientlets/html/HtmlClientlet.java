@@ -108,9 +108,7 @@ public final class HtmlClientlet implements Clientlet {
       }
       String httpEquivCharset = null;
       if (httpEquivData != null) {
-        final Iterator<Map.Entry<String, String>> i = httpEquivData.entrySet().iterator();
-        while (i.hasNext()) {
-          final Map.Entry<String, String> entry = i.next();
+        for (final var entry : httpEquivData.entrySet()) {
           final String httpEquiv = entry.getKey();
           final String content = entry.getValue();
           if (content != null) {
@@ -197,9 +195,9 @@ public final class HtmlClientlet implements Clientlet {
 
       // If refresh or locales were not in headers or httpEquivData, check the listener's collected meta elements
       if ((refresh == null) || (locales == null)) {
-        final Map<String, String> equiv = listener.getHttpEquivData();
+        final var equiv = listener.getHttpEquivData();
         if (equiv != null) {
-          for (final Map.Entry<String, String> entry : equiv.entrySet()) {
+          for (final var entry : equiv.entrySet()) {
             final String httpEquiv = entry.getKey();
             final String contentVal = entry.getValue();
             if (contentVal != null) {
@@ -423,10 +421,10 @@ public final class HtmlClientlet implements Clientlet {
             // scripts to be processed twice. HTML is checked because
             // sometimes sites don't put http-equiv in HEAD, e.g.
             // http://baidu.com.
-            final Map<String, String> httpEquiv = this.getHttpEquivData();
+            final var httpEquiv = this.getHttpEquivData();
             if ((httpEquiv != null) && (httpEquiv.size() > 0)) {
               String newCharset = null;
-              for (final Map.Entry<String, String> entry : httpEquiv.entrySet()) {
+              for (final var entry : httpEquiv.entrySet()) {
                 if ("content-type".equalsIgnoreCase(entry.getKey())) {
                   newCharset = HtmlClientlet.extractCharset(this.responseURL, entry.getValue());
                   break;

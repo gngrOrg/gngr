@@ -34,10 +34,8 @@ import java.security.PrivilegedAction;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.logging.Level;
@@ -1314,11 +1312,9 @@ public class FramePanel extends JPanel implements NavigatorFrame {
 
   private void updateContentProperties(final ComponentContent content) {
     synchronized (this.propertiesMonitor) {
-      final Map<String, Object> props = this.contentProperties;
+      final var props = this.contentProperties;
       if (props != null) {
-        final Iterator<Entry<String, Object>> i = props.entrySet().iterator();
-        while (i.hasNext()) {
-          final Entry<String, Object> entry = i.next();
+        for (final var entry : props.entrySet()) {
           content.setProperty(entry.getKey(), entry.getValue());
         }
       }

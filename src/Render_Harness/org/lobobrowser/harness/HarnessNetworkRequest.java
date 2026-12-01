@@ -255,7 +255,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
   @Override
   public String getAllResponseHeaders(final List<String> excludedHeadersLowerCase) {
     final StringBuilder sb = new StringBuilder();
-    for (Map.Entry<String, List<String>> entry : responseHeaders.entrySet()) {
+    for (final var entry : responseHeaders.entrySet()) {
       final String key = entry.getKey();
       if (key != null) {
         if (excludedHeadersLowerCase == null || !excludedHeadersLowerCase.contains(key.toLowerCase())) {
@@ -273,7 +273,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
     if (headerName == null) {
       return null;
     }
-    for (Map.Entry<String, List<String>> entry : responseHeaders.entrySet()) {
+    for (final var entry : responseHeaders.entrySet()) {
       if (headerName.equalsIgnoreCase(entry.getKey())) {
         final List<String> vals = entry.getValue();
         return (vals != null && !vals.isEmpty()) ? vals.get(0) : null;
@@ -336,7 +336,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
       final URLConnection conn = encodeHttpUrl(url).openConnection();
       conn.setConnectTimeout(10000);
       conn.setReadTimeout(15000);
-      for (Map.Entry<String, String> header : requestHeaders.entrySet()) {
+      for (final var header : requestHeaders.entrySet()) {
         conn.setRequestProperty(header.getKey(), header.getValue());
       }
       if (conn instanceof HttpURLConnection) {

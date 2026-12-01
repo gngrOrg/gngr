@@ -5,7 +5,6 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.Map.Entry;
 
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -68,7 +67,7 @@ public class PermissionTable {
       addRowToGrid(grid, gbc, row, columnNames, listener, buttons);
     }
     {
-      final List<Entry<String, PermissionRow>> rows = board.getRows();
+      final var rows = board.getRows();
       for (int i = 0, numRows = board.getRowCount(); i < numRows; i++) {
         gbc.gridy = i + 1;
         final PermissionRow row = rows.get(i).getValue();

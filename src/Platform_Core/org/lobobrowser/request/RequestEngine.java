@@ -513,9 +513,9 @@ public final class RequestEngine {
   }
 
   private static void printRequestHeaders(final URLConnection connection) {
-    final Map<String, List<String>> headers = connection.getRequestProperties();
+    final var headers = connection.getRequestProperties();
     final StringBuffer buffer = new StringBuffer();
-    for (final Map.Entry<String, List<String>> entry : headers.entrySet()) {
+    for (final var entry : headers.entrySet()) {
       buffer.append(entry.getKey() + ": " + entry.getValue());
       buffer.append(System.getProperty("line.separator"));
     }
@@ -921,7 +921,7 @@ public final class RequestEngine {
         final URI uri = url.toURI();
         // TODO: optimization #1: list is not required if we directly call our CookieHandler implementation
         // TODO: optimization #2: even if we use the CookieHandler interface, we can avoid the joining of List entries, since our impl always returns a single element list
-        final Map<String, List<String>> cookieHeaders = cookieHandler.get(uri, null);
+        final var cookieHeaders = cookieHandler.get(uri, null);
         if (!cookieHeaders.isEmpty()) {
           if (rhandler.getContext().isRequestPermitted(new Request(url, RequestKind.Cookie))) {
             addCookieHeaderToRequest(connection, cookieHeaders, "Cookie");
@@ -947,7 +947,7 @@ public final class RequestEngine {
 
   private void handleCookies(final URL url, final HttpURLConnection hconnection, final RequestHandler rhandler) throws URISyntaxException,
       IOException {
-    final Map<String, List<String>> headerFields = hconnection.getHeaderFields();
+    final var headerFields = hconnection.getHeaderFields();
     final boolean cookieSetterExists = headerFields.keySet().stream().anyMatch(key ->
         "Set-Cookie".equalsIgnoreCase(key) // || "Set-Cookie2".equalsIgnoreCase(key)
         );

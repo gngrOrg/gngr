@@ -32,8 +32,6 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.util.EventObject;
 import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
 import java.util.StringTokenizer;
 import java.util.logging.Logger;
 
@@ -170,8 +168,8 @@ public class ClientletResponseImpl implements ClientletResponse {
    * @see org.xamjwg.dom.ClientletResponse#getHeaders(java.lang.String, char)
    */
   public String[] getHeaders(final String name) {
-    final Map<String, List<String>> headers = this.connection.getHeaderFields();
-    final List<String> valuesList = headers.get(name);
+    final var headers = this.connection.getHeaderFields();
+    final var valuesList = headers.get(name);
     return valuesList == null ? null : valuesList.toArray(new String[0]);
   }
 
@@ -181,7 +179,7 @@ public class ClientletResponseImpl implements ClientletResponse {
    * @see org.xamjwg.dom.ClientletResponse#getHeaderNames()
    */
   public Iterator<String> getHeaderNames() {
-    final Map<String, List<String>> headers = this.connection.getHeaderFields();
+    final var headers = this.connection.getHeaderFields();
     return headers.keySet().iterator();
   }
 

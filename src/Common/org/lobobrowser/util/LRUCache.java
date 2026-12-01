@@ -23,10 +23,8 @@ package org.lobobrowser.util;
 import java.util.ArrayList;
 import java.util.EventListener;
 import java.util.EventObject;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * A thread-safe cache with least-recently-used eviction policy bounded by an
@@ -119,7 +117,7 @@ public class LRUCache implements java.io.Serializable {
     if (this.currentSize <= this.approxMaxSize || this.cacheMap.isEmpty()) {
       return removedValues;
     }
-    final Iterator<Map.Entry<Object, CacheEntry>> it = this.cacheMap.entrySet().iterator();
+    final var it = this.cacheMap.entrySet().iterator();
     while (this.currentSize > this.approxMaxSize && it.hasNext()) {
       final CacheEntry eldest = it.next().getValue();
       it.remove();

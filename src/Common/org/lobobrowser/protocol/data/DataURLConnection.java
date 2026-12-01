@@ -68,7 +68,7 @@ public class DataURLConnection extends URLConnection {
     }
 
     final StringBuilder contentTypeBuilder = new StringBuilder(split[0]);
-    final LinkedHashMap<String, String> params = new LinkedHashMap<>();
+    final var params = new LinkedHashMap<String, String>();
     for (int i = 1; i < split.length; i++) {
       final String token = split[i].trim();
       final int eqIdx = token.indexOf('=');
@@ -138,8 +138,8 @@ public class DataURLConnection extends URLConnection {
 
   @Override
   public Map<String, List<String>> getHeaderFields() {
-    final Map<String, List<String>> fields = new LinkedHashMap<>();
-    for (final Map.Entry<String, String> entry : headerEntries) {
+    final var fields = new LinkedHashMap<String, List<String>>();
+    for (final var entry : headerEntries) {
       fields.put(entry.getKey(), List.of(entry.getValue()));
     }
     return Collections.unmodifiableMap(fields);

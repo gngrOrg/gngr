@@ -35,7 +35,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -550,8 +549,8 @@ public class ComponentSource implements NavigatorWindowListener {
   public void populateRecentBookmarks() {
     final JMenu bookmarksMenu = this.recentBookmarksMenu;
     bookmarksMenu.removeAll();
-    final Collection<HistoryEntry<BookmarkInfo>> historyEntries = BookmarksHistory.getInstance().getRecentEntries(PREFERRED_MAX_MENU_SIZE);
-    for (final HistoryEntry<BookmarkInfo> hentry : historyEntries) {
+    final var historyEntries = BookmarksHistory.getInstance().getRecentEntries(PREFERRED_MAX_MENU_SIZE);
+    for (final var hentry : historyEntries) {
       final BookmarkInfo binfo = hentry.getItemInfo();
       String text = binfo.getTitle();
       final java.net.URL url = binfo.getUrl();
@@ -581,7 +580,7 @@ public class ComponentSource implements NavigatorWindowListener {
     bookmarksMenu.removeAll();
     final Collection<BookmarkInfo> bookmarkInfoList = BookmarksHistory.getInstance().getRecentItemInfo(
         PREFERRED_MAX_MENU_SIZE * PREFERRED_MAX_MENU_SIZE);
-    final Map<String, JMenu> tagMenus = new HashMap<>();
+    final var tagMenus = new HashMap<String, JMenu>();
     for (final BookmarkInfo binfo : bookmarkInfoList) {
       final java.net.URL url = binfo.getUrl();
       final String urlText = url.toExternalForm();

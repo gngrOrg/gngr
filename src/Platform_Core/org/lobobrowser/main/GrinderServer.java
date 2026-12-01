@@ -363,7 +363,7 @@ class GrinderServer implements Runnable {
     final ComponentContent prevContent = frame.getComponentContent();
     final FramePanel fp = (frame instanceof FramePanel) ? (FramePanel) frame : null;
     final CountDownLatch contentSetLatch = new CountDownLatch(1);
-    final AtomicReference<ComponentContent> installedContent = new AtomicReference<>();
+    final var installedContent = new AtomicReference<ComponentContent>();
     final ContentListener contentListener = fp == null ? null : event -> {
       installedContent.set(event.getContent());
       contentSetLatch.countDown();

@@ -18,7 +18,7 @@ interface RequestRuleStore {
 
   static class HelperPrivate {
     static void initStore(final RequestRuleStore store) {
-      final Pair<Permission, Permission[]> permissions = store.getPermissions("*", "");
+      final var permissions = store.getPermissions("*", "");
       assert (!permissions.getValue0().isDecided());
       store.storePermissions("*", "", Optional.empty(), Permission.Deny);
       store.storePermissions("*", "", Optional.of(RequestKind.Image), Permission.Allow);

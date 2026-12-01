@@ -501,11 +501,11 @@ public class StyleSheetRenderState implements RenderState {
     if (prs != null) {
       return prs.getCount(counter, nesting);
     }
-    final Map<String, ArrayList<Integer>> counters = this.counters;
+    final var counters = this.counters;
     if (counters == null) {
       return 0;
     }
-    final ArrayList<Integer> counterArray = counters.get(counter);
+    final var counterArray = counters.get(counter);
     if ((nesting < 0) || (nesting >= counterArray.size())) {
       return 0;
     }
@@ -519,13 +519,13 @@ public class StyleSheetRenderState implements RenderState {
     if (prs != null) {
       prs.resetCount(counter, nesting, value);
     } else {
-      Map<String, ArrayList<Integer>> counters = this.counters;
+      var counters = this.counters;
       if (counters == null) {
         counters = new HashMap<>(2);
         this.counters = counters;
         counters.put(counter, new ArrayList<Integer>(0));
       }
-      final ArrayList<Integer> counterArray = counters.get(counter);
+      final var counterArray = counters.get(counter);
       while (counterArray.size() <= nesting) {
         counterArray.add(null);
       }
@@ -539,13 +539,13 @@ public class StyleSheetRenderState implements RenderState {
     if (prs != null) {
       return prs.incrementCount(counter, nesting);
     }
-    Map<String, ArrayList<Integer>> counters = this.counters;
+    var counters = this.counters;
     if (counters == null) {
       counters = new HashMap<>(2);
       this.counters = counters;
       counters.put(counter, new ArrayList<Integer>(0));
     }
-    final ArrayList<Integer> counterArray = counters.get(counter);
+    final var counterArray = counters.get(counter);
     while (counterArray.size() <= nesting) {
       counterArray.add(null);
     }

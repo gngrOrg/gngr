@@ -31,7 +31,7 @@ public class InMemoryRequestRuleStore implements RequestRuleStore {
   }
 
   public synchronized Pair<Permission, Permission[]> getPermissions(final String frameHostPattern, final String requestHost) {
-    final Map<String, Permission[]> reqHostMap = store.get(frameHostPattern);
+    final var reqHostMap = store.get(frameHostPattern);
     if (reqHostMap != null) {
       final Permission[] permissions = reqHostMap.get(requestHost);
       if (permissions != null) {
@@ -47,7 +47,7 @@ public class InMemoryRequestRuleStore implements RequestRuleStore {
   public synchronized void storePermissions(final String frameHostPattern, final String requestHost, final Optional<RequestKind> kindOpt,
       final Permission permission) {
     final int index = kindOpt.map(k -> k.ordinal() + 1).orElse(0);
-    final Map<String, Permission[]> reqHostMap = store.get(frameHostPattern);
+    final var reqHostMap = store.get(frameHostPattern);
     if (reqHostMap != null) {
       final Permission[] permissions = reqHostMap.get(requestHost);
       if (permissions != null) {
@@ -56,7 +56,7 @@ public class InMemoryRequestRuleStore implements RequestRuleStore {
         addPermission(requestHost, index, permission, reqHostMap);
       }
     } else {
-      final Map<String, Permission[]> newReqHostMap = new HashMap<>();
+      final var newReqHostMap = new HashMap<String, Permission[]>();
       addPermission(requestHost, index, permission, newReqHostMap);
       store.put(frameHostPattern, newReqHostMap);
     }

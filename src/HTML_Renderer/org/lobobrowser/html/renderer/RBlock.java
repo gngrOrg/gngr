@@ -1683,7 +1683,7 @@ public class RBlock extends BaseBlockyRenderable {
   private static boolean isSimpleLine(final Renderable r) {
     if (r instanceof RLine) {
       final RLine rLine = (RLine) r;
-      for (Iterator<? extends Renderable> rends = rLine.getRenderables(); rends.hasNext();) {
+      for (var rends = rLine.getRenderables(); rends.hasNext();) {
         Renderable rend = rends.next();
         if (!(rend instanceof RWord || rend instanceof RBlank || rend instanceof RStyleChanger)) {
           return false;

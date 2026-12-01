@@ -90,7 +90,7 @@ public class FileWithHeadersURLConnection extends HttpURLConnection {
   private void readHeaders(final InputStream in) throws IOException {
     String line;
     final List<NameValuePair> headersList = this.headersList;
-    final Map<String, List<String>> headersMap = this.headersMap;
+    final var headersMap = this.headersMap;
     while ((line = IORoutines.readLine(in)) != null) {
       if ("".equals(line)) {
         break;

@@ -106,7 +106,7 @@ public class PermissionSystem {
 
     public PermissionBoard(final String hostPattern, final Optional<PermissionBoard> fallbackBoardOpt) {
       final boolean gpCellCanBeUndecidable = fallbackBoardOpt.isPresent();
-      final Pair<Permission, Permission[]> headerPermissions = store.getPermissions(hostPattern, "");
+      final var headerPermissions = store.getPermissions(hostPattern, "");
       final PermissionRow headerRow = new PermissionRow("", headerPermissions, Optional.empty(),
           fallbackBoardOpt.flatMap(b -> b.headerRowOpt), gpCellCanBeUndecidable);
       this.headerRowOpt = Optional.of(headerRow);
@@ -117,9 +117,9 @@ public class PermissionSystem {
     public PermissionRow getRow(final String requestHost) {
       final PermissionRow row = requestHostMap.get(requestHost);
       if (row == null) {
-        final Optional<PermissionRow> fallbackRow = fallbackBoardOpt.map(b -> b.getRow(requestHost));
+        final var fallbackRow = fallbackBoardOpt.map(b -> b.getRow(requestHost));
         // final PermissionRow newRow = new PermissionRow(Permission.Undecided, getEmptyPermissions(), headerRowOpt, fallbackRow);
-        final Pair<Permission, Permission[]> permissions = store.getPermissions(hostPattern, requestHost);
+        final var permissions = store.getPermissions(hostPattern, requestHost);
         final PermissionRow newRow = new PermissionRow(requestHost, permissions, headerRowOpt, fallbackRow, true);
         requestHostMap.put(requestHost, newRow);
         return newRow;
@@ -187,16 +187,16 @@ public class PermissionSystem {
         hostCell = new PermissionCell(Optional.empty(), hostPermission, hostParentList, fallbackRowOpt.map(r -> r.hostCell),
             Optional.empty(), hostCanBeUndecidable);
         IntStream.range(0, requestCells.length).forEach(i -> {
-          final LinkedList<PermissionCell> parentCells = makeParentCells(headerRowOpt, i);
-          final Optional<PermissionCell> grandParentCellOpt = headerRowOpt.map(r -> r.hostCell);
-          final Optional<PermissionCell> fallbackCellOpt = fallbackRowOpt.map(r -> r.requestCells[i]);
-          final Optional<RequestKind> kindOpt = Optional.of(RequestKind.forOrdinal(i));
+          final var parentCells = makeParentCells(headerRowOpt, i);
+          final var grandParentCellOpt = headerRowOpt.map(r -> r.hostCell);
+          final var fallbackCellOpt = fallbackRowOpt.map(r -> r.requestCells[i]);
+          final var kindOpt = Optional.of(RequestKind.forOrdinal(i));
           requestCells[i] = new PermissionCell(kindOpt, kindPermissions[i], parentCells, fallbackCellOpt, grandParentCellOpt, true);
         });
       }
 
       private LinkedList<PermissionCell> makeParentCells(final Optional<PermissionRow> headerRowOpt, final int i) {
-        final LinkedList<PermissionCell> parentCells = new LinkedList<>();
+        final var parentCells = new LinkedList<PermissionCell>();
         parentCells.add(hostCell);
         headerRowOpt.ifPresent(headerRow -> {
           parentCells.add(headerRow.requestCells[i]);

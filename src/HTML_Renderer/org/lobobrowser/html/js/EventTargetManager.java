@@ -115,13 +115,13 @@ public final class EventTargetManager {
   }
 
   private List<EventListener> getListenerList(final String type, final NodeImpl node, final boolean createIfNotExist) {
-    final Map<String, List<EventListener>> onEventListeners = getEventListeners(node, createIfNotExist);
+    final var onEventListeners = getEventListeners(node, createIfNotExist);
 
     if (onEventListeners != null) {
       if (onEventListeners.containsKey(type)) {
         return onEventListeners.get(type);
       } else if (createIfNotExist) {
-        final List<EventListener> handlerList = new ArrayList<>();
+        final var handlerList = new ArrayList<EventListener>();
         onEventListeners.put(type, handlerList);
         return handlerList;
       } else {
@@ -137,7 +137,7 @@ public final class EventTargetManager {
       return nodeOnEventListeners.get(node);
     } else {
       if (createIfNotExist) {
-        final Map<String, List<EventListener>> onEventListeners = new HashMap<>();
+        final var onEventListeners = new HashMap<String, List<EventListener>>();
         nodeOnEventListeners.put(node, onEventListeners);
         return onEventListeners;
       } else {
@@ -148,7 +148,7 @@ public final class EventTargetManager {
 
   public synchronized void removeEventListener(final NodeImpl node, final String type, final EventListener listener,
       final boolean useCapture) {
-    final Map<String, List<EventListener>> onEventListeners = getEventListeners(node, false);
+    final var onEventListeners = getEventListeners(node, false);
     if (onEventListeners != null) {
       if (onEventListeners.containsKey(type)) {
         onEventListeners.get(type).remove(listener);
@@ -158,13 +158,13 @@ public final class EventTargetManager {
   }
 
   private List<Function> getFunctionList(final String type, final NodeImpl node, final boolean createIfNotExist) {
-    final Map<String, List<Function>> onEventListeners = getEventFunctions(node, createIfNotExist);
+    final var onEventListeners = getEventFunctions(node, createIfNotExist);
 
     if (onEventListeners != null) {
       if (onEventListeners.containsKey(type)) {
         return onEventListeners.get(type);
       } else if (createIfNotExist) {
-        final List<Function> handlerList = new ArrayList<>();
+        final var handlerList = new ArrayList<Function>();
         onEventListeners.put(type, handlerList);
         return handlerList;
       } else {
@@ -180,7 +180,7 @@ public final class EventTargetManager {
       return nodeOnEventFunctions.get(node);
     } else {
       if (createIfNotExist) {
-        final Map<String, List<Function>> onEventListeners = new HashMap<>();
+        final var onEventListeners = new HashMap<String, List<Function>>();
         nodeOnEventFunctions.put(node, onEventListeners);
         return onEventListeners;
       } else {
@@ -342,7 +342,7 @@ public final class EventTargetManager {
   }
 
   public synchronized void removeEventListener(final NodeImpl node, final String type, final Function listener, final boolean useCapture) {
-    final Map<String, List<Function>> onEventListeners = getEventFunctions(node, false);
+    final var onEventListeners = getEventFunctions(node, false);
     if (onEventListeners != null) {
       if (onEventListeners.containsKey(type)) {
         onEventListeners.get(type).remove(listener);

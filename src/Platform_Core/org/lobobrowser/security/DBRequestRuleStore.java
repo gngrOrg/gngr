@@ -98,7 +98,7 @@ public class DBRequestRuleStore implements RequestRuleStore {
     } else {
       final PermissionsRecord existingRecord = permissionRecords.get(0);
       final Integer existingPermissions = existingRecord.getPermissions();
-      final Pair<Permission, Permission[]> permissions = decodeBitMask(existingPermissions);
+      final var permissions = decodeBitMask(existingPermissions);
       return permissions;
     }
   }
@@ -109,7 +109,7 @@ public class DBRequestRuleStore implements RequestRuleStore {
     for (final RequestKind kind : RequestKind.values()) {
       resultPermissions[kind.ordinal()] = decodeBits(mask, validateKindSlot(kind.persistenceId));
     }
-    final Pair<Permission, Permission[]> resultPair = Pair.with(decodeBits(mask, HOST_SLOT), resultPermissions);
+    final var resultPair = Pair.with(decodeBits(mask, HOST_SLOT), resultPermissions);
     return resultPair;
   }
 

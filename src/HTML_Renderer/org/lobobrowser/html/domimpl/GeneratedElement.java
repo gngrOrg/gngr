@@ -1,7 +1,6 @@
 package org.lobobrowser.html.domimpl;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.style.ComputedJStyleProperties;
@@ -10,7 +9,6 @@ import org.lobobrowser.js.HideFromJS;
 import org.w3c.dom.Text;
 
 import cz.vutbr.web.css.NodeData;
-import cz.vutbr.web.css.Term;
 import cz.vutbr.web.css.TermFunction;
 import cz.vutbr.web.css.TermIdent;
 import cz.vutbr.web.css.TermList;
@@ -45,8 +43,8 @@ public class GeneratedElement extends HTMLElementImpl {
 
   @Override
   public NodeImpl[] getChildrenArray() {
-    final ArrayList<NodeImpl> nodeList = new ArrayList<>();
-    for (final Term<?> c : content) {
+    final var nodeList = new ArrayList<NodeImpl>();
+    for (final var c : content) {
       if (c instanceof TermIdent) {
         // TODO
       } else if (c instanceof TermString) {
@@ -58,7 +56,7 @@ public class GeneratedElement extends HTMLElementImpl {
       } else if (c instanceof TermFunction) {
         final TermFunction f = (TermFunction) c;
         if (f.getFunctionName().equals("attr")) {
-          final List<Term<?>> params = f.getValue();
+          final var params = f.getValue();
           if (params.size() > 0) {
             final String val = ((ElementImpl) getParentNode()).getAttribute(params.get(0).toString());
             if (val != null) {

@@ -28,7 +28,6 @@ import java.net.URI;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +102,7 @@ public class CookieStore {
         expiresLongOpt, cookieDetails.secure, cookieDetails.httpOnly, getMonotonicTime());
     synchronized (this) {
       // Always save a transient cookie. It acts as a cache.
-      Map<Pair<String, String>, CookieValue> hostMap = this.transientMapByHost.get(domainTL);
+      var hostMap = this.transientMapByHost.get(domainTL);
       if (hostMap == null) {
         hostMap = new HashMap<>(2);
         this.transientMapByHost.put(domainTL, hostMap);
@@ -173,14 +172,12 @@ public class CookieStore {
     final boolean secureProtocol = "https".equalsIgnoreCase(protocol);
     final boolean liflag = logger.isLoggable(Level.INFO);
     // final Set<String> transientCookieNames = new HashSet<>();
-    final Set<Pair<String, String>> transientCookieNames = new HashSet<>();
+    final var transientCookieNames = new HashSet<Pair<String, String>>();
     final List<CookieValue> selectedCookies = new LinkedList<>();
     synchronized (this) {
-      final Map<Pair<String, String>, CookieValue> hostMap = this.transientMapByHost.get(hostNameTL);
+      final var hostMap = this.transientMapByHost.get(hostNameTL);
       if (hostMap != null) {
-        final Iterator<Map.Entry<Pair<String, String>, CookieValue>> i = hostMap.entrySet().iterator();
-        while (i.hasNext()) {
-          final Map.Entry<Pair<String, String>, CookieValue> entry = i.next();
+        for (final var entry : hostMap.entrySet()) {
           final CookieValue cookieValue = entry.getValue();
           if (cookieValue.isExpired()) {
             if (liflag) {
@@ -189,7 +186,7 @@ public class CookieStore {
           } else {
             if (pathMatch(cookieValue.getPath(), path)) {
               if (cookieValue.checkSecure(secureProtocol)) {
-                final Pair<String, String> cookieNameAndPath = entry.getKey();
+                final var cookieNameAndPath = entry.getKey();
                 // transientCookieNames.add(new Pair<>(cookieName, cookieValue.getPath()));
                 transientCookieNames.add(cookieNameAndPath);
                 selectedCookies.add(cookieValue);
@@ -232,7 +229,7 @@ public class CookieStore {
               if (pathMatch(cookieValue.getPath(), path)) {
                 // Found one that is not in main memory. Cache it.
                 synchronized (this) {
-                  Map<Pair<String, String>, CookieValue> hostMap = this.transientMapByHost.get(hostName);
+                  var hostMap = this.transientMapByHost.get(hostName);
                   if (hostMap == null) {
                     hostMap = new HashMap<>();
                     this.transientMapByHost.put(hostName, hostMap);

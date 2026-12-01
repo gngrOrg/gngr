@@ -104,7 +104,7 @@ public abstract class BaseHistory<T> implements java.io.Serializable {
 
   public Collection<HistoryEntry<T>> getAllEntries() {
     synchronized (this) {
-      final Collection<HistoryEntry<T>> items = new LinkedList<>();
+      final var items = new LinkedList<HistoryEntry<T>>();
       final Iterator<TimedEntry> i = this.historyTimedSet.iterator();
       while (i.hasNext()) {
         final TimedEntry entry = i.next();
@@ -116,7 +116,7 @@ public abstract class BaseHistory<T> implements java.io.Serializable {
 
   public Collection<HistoryEntry<T>> getRecentEntries(final int maxNumItems) {
     synchronized (this) {
-      final Collection<HistoryEntry<T>> items = new LinkedList<>();
+      final var items = new LinkedList<HistoryEntry<T>>();
       final Iterator<TimedEntry> i = this.historyTimedSet.iterator();
       while (i.hasNext()) {
         final TimedEntry entry = i.next();

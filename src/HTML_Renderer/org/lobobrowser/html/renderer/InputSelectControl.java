@@ -31,7 +31,7 @@ class InputSelectControl extends BaseInputControl {
   public InputSelectControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setLayout(WrapperLayout.getInstance());
-    final JComboBox<OptionItem> comboBox = new JComboBox<>();
+    final var comboBox = new JComboBox<OptionItem>();
     comboBox.addItemListener(new ItemListener() {
       public void itemStateChanged(final ItemEvent e) {
         final OptionItem item = (OptionItem) e.getItem();
@@ -61,8 +61,8 @@ class InputSelectControl extends BaseInputControl {
         }
       }
     });
-    final DefaultListModel<OptionItem> listModel = new DefaultListModel<>();
-    final JList<OptionItem> list = new JList<>(listModel);
+    final var listModel = new DefaultListModel<OptionItem>();
+    final var list = new JList<>(listModel);
     this.listModel = listModel;
     list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
     list.addListSelectionListener(new javax.swing.event.ListSelectionListener() {
