@@ -1070,7 +1070,7 @@ public class HtmlParser {
             }
             sb.append("</");
             sb.append(tempBuffer);
-          } else if (ch == '!') {
+          } else if (ch == '!' && isXML) {
             int matched = 0;
             int next = -1;
             while (matched < CDATA_START.length()) {
