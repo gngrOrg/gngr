@@ -1058,8 +1058,12 @@ public class HtmlParser {
                   }
                   return TOKEN_END_ELEMENT;
                 } else {
+                  tempBuffer.append(ch);
                   break INNER;
                 }
+              } else if (ch == '<') {
+                pendingCh = intCh;
+                break INNER;
               } else {
                 tempBuffer.append(ch);
               }
@@ -1085,7 +1089,7 @@ public class HtmlParser {
             }
           } else {
             sb.append('<');
-            sb.append(ch);
+            pendingCh = intCh;
           }
         } else {
           sb.append('<');
@@ -1111,54 +1115,27 @@ public class HtmlParser {
   }
 
   private static void readCData(LineNumberReader reader, StringBuffer sb) throws IOException {
-
-    int next = reader.read();
-
-    while (next >= 0 ) {
-      final char nextCh = (char) next;
-      if (nextCh == ']') {
-        final String next2 = readN(reader, 2);
-        if (next2 != null) {
-          if ("]>".equals(next2)) {
-            break;
-          } else {
-            sb.append(nextCh);
-            sb.append(next2);
-            next = reader.read();
-          }
-        } else {
-          break;
-        }
+    int pendingBrackets = 0;
+    int intCh;
+    while ((intCh = reader.read()) != -1) {
+      final char ch = (char) intCh;
+      if (ch == ']') {
+        pendingBrackets++;
+      } else if (ch == '>' && pendingBrackets >= 2) {
+        appendBrackets(sb, pendingBrackets - 2);
+        return;
       } else {
-        sb.append(nextCh);
-        next = reader.read();
+        appendBrackets(sb, pendingBrackets);
+        pendingBrackets = 0;
+        sb.append(ch);
       }
     }
+    appendBrackets(sb, pendingBrackets);
   }
 
-  // Tries to read at most n characters.
-  private static String readN(final LineNumberReader reader, final int n) {
-    char[] chars = new char[n];
-    int i = 0;
-    while(i < n) {
-      int ich = -1;
-      try {
-        ich = reader.read();
-      } catch (IOException e) {
-        break;
-      }
-      if (ich >= 0) {
-        chars[i] = (char) ich;
-        i += 1;
-      } else {
-        break;
-      }
-    }
-
-    if (i == 0) {
-      return null;
-    } else {
-      return new String(chars, 0, i);
+  private static void appendBrackets(StringBuffer sb, int count) {
+    for (int i = 0; i < count; i++) {
+      sb.append(']');
     }
   }
 
