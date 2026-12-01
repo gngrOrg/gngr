@@ -11,6 +11,7 @@
     <subant target="clean">
       <fileset dir="." includes="*/build.xml"/>
     </subant>
+    <ant antfile="../test/build.xml" dir="../test" inheritAll="false" target="clean"/>
   </target>
 
   <target name="run" depends="build">
@@ -25,5 +26,19 @@
       <property name="gngr.grinder.key" value="${gngr.grinder.key}" if:set="gngr.grinder.key"/>
       <property name="gngr.profile" value="${gngr.profile}" if:set="gngr.profile"/>
     </subant>
+  </target>
+
+  <target name="test" depends="build">
+    <ant antfile="../test/build.xml" dir="../test" inheritAll="false" target="test">
+      <property name="module" value="${module}" if:set="module"/>
+      <property name="test" value="${test}" if:set="test"/>
+    </ant>
+  </target>
+
+  <target name="test-gui" depends="build">
+    <ant antfile="../test/build.xml" dir="../test" inheritAll="false" target="test-gui">
+      <property name="module" value="${module}" if:set="module"/>
+      <property name="test" value="${test}" if:set="test"/>
+    </ant>
   </target>
 </project>
