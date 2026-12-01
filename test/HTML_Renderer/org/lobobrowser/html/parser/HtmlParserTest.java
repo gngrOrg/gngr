@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.Reader;
 import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
@@ -63,6 +64,15 @@ class HtmlParserTest {
     final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, "text/html");
     final Element container = doc.createElement("DIV");
     final HtmlParser parser = new HtmlParser(ucontext, doc, null, null, null, false, false);
+    parser.parse(new StringReader(html), container);
+    return container;
+  }
+
+  private static Element parseFragment(final String html, final boolean xml) throws IOException, SAXException {
+    final UserAgentContext ucontext = new FakeUserAgentContext();
+    final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, xml ? "application/xhtml+xml" : "text/html");
+    final Element container = doc.createElement("DIV");
+    final HtmlParser parser = new HtmlParser(ucontext, doc, null, null, null, xml, false);
     parser.parse(new StringReader(html), container);
     return container;
   }
@@ -537,13 +547,152 @@ class HtmlParserTest {
   }
 
   @Test
-  void scriptExtractsCdataAndPreservesNonCdataBangSequences() throws Exception {
+  void scriptDoesNotTreatCdataAsSpecialInHtmlMode() throws Exception {
     final Element container = parseFragment(
         "<script><![CDATA[var x = '</script>'; a[0] = b[1]; ]]> <!-- note --></script><p>after</p>");
+
+    // "<![CDATA[" is not special in HTML mode, so the embedded "</script>" closes the element.
+    final Element script = childElements(container).get(0);
+    assertEquals("SCRIPT", script.getTagName());
+    assertEquals("<![CDATA[var x = '", script.getTextContent());
+  }
+
+  @Test
+  void scriptExtractsCdataAndPreservesNonCdataBangSequencesInXmlMode() throws Exception {
+    final Element container = parseFragment(
+        "<script><![CDATA[var x = '</script>'; a[0] = b[1]; ]]> <!-- note --></script><p>after</p>", true);
 
     assertEquals(List.of("SCRIPT", "P"), childTagNames(container));
     final Element script = childElements(container).get(0);
     assertEquals("var x = '</script>'; a[0] = b[1];  <!-- note -->", script.getTextContent());
+  }
+
+  static Stream<Arguments> rawTextCases() {
+    return Stream.of(
+        // HTML mode
+        Arguments.of(false, "<style>/*<</style><p>after</p>", "style", "/*<"),
+        Arguments.of(false, "<style>/*<<</style><p>after</p>", "style", "/*<<"),
+        Arguments.of(false, "<style>x<<![CDATA[y]]></style><p>after</p>", "style", "x<<![CDATA[y]]>"),
+        Arguments.of(false, "<style>a</div>b</style><p>after</p>", "style", "a</div>b"),
+        Arguments.of(false, "<style>/*</x</style><p>after</p>", "style", "/*</x"),
+        Arguments.of(false, "<style>a</</style><p>after</p>", "style", "a</"),
+        Arguments.of(false, "<style>a</", "style", "a</"),
+        Arguments.of(false, "<style>a</x", "style", "a</x"),
+        Arguments.of(false, "<style>a<", "style", "a<"),
+        Arguments.of(false, "<style>a<!b</style><p>after</p>", "style", "a<!b"),
+        Arguments.of(false, "<style><![CDATA[x]]></style><p>after</p>", "style", "<![CDATA[x]]>"),
+        Arguments.of(false, "<style><![CDATA[/*]]]></style><p>after</p>", "style", "<![CDATA[/*]]]>"),
+        Arguments.of(false, "<style>#a[data-v=\"<![CDATA[x]]>\"] { display: none; }</style><p>after</p>", "style",
+            "#a[data-v=\"<![CDATA[x]]>\"] { display: none; }"),
+        Arguments.of(false, "<script>if (a<<b) x();</script><p>after</p>", "script", "if (a<<b) x();"),
+        Arguments.of(false, "<textarea><![CDATA[&lt;]]></textarea><p>after</p>", "textarea", "<![CDATA[<]]>"),
+        // XML mode
+        Arguments.of(true, "<style><![CDATA[x]]></style><p>after</p>", "style", "x"),
+        Arguments.of(true, "<style><![CDATA[/*]]]></style><p>after</p>", "style", "/*]"),
+        Arguments.of(true, "<style><![CDATA[a]]]]></style><p>after</p>", "style", "a]]"),
+        Arguments.of(true, "<style><![CDATA[/*]x]]></style><p>after</p>", "style", "/*]x"),
+        Arguments.of(true, "<style><![CDATA[a]]x]]></style><p>after</p>", "style", "a]]x"),
+        Arguments.of(true, "<style><![CDATA[a]b]]></style><p>after</p>", "style", "a]b"),
+        Arguments.of(true, "<style><![CDATA[a]>b]]></style><p>after</p>", "style", "a]>b"),
+        Arguments.of(true, "<style><![CDATA[a]", "style", "a]"),
+        Arguments.of(true, "<style><![CDATA[a]]", "style", "a]]"),
+        Arguments.of(true, "<style><![CDATA[abc</style>", "style", "abc</style>"),
+        Arguments.of(true, "<style>a &lt; <![CDATA[&lt; ]]> &gt; b</style><p>after</p>", "style", "a < &lt;  > b"),
+        Arguments.of(true, "<style><![CDATA[&amp;]]><![CDATA[&amp;]]>&amp;</style><p>after</p>", "style", "&amp;&amp;&"),
+        Arguments.of(true, "<style>&l<![CDATA[t;]]></style><p>after</p>", "style", "&lt;"),
+        Arguments.of(true, "<style><![CDATA[&lt]]>;</style><p>after</p>", "style", "&lt;"),
+        Arguments.of(true, "<style>x<<![CDATA[y]]>z</style><p>after</p>", "style", "x<yz"),
+        Arguments.of(true, "<style><![CDATA</style><p>after</p>", "style", "<![CDATA"),
+        Arguments.of(true, "<style><![CDAT</style><p>after</p>", "style", "<![CDAT"),
+        Arguments.of(true, "<style><![x</style><p>after</p>", "style", "<![x"),
+        Arguments.of(true, "<style>a</div>b</style><p>after</p>", "style", "a</div>b"),
+        Arguments.of(true, "<style>/*</x</style><p>after</p>", "style", "/*</x"),
+        Arguments.of(true, "<style>a</</style><p>after</p>", "style", "a</"),
+        Arguments.of(true, "<textarea><![CDATA[&lt;]]></textarea><p>after</p>", "textarea", "&lt;"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("rawTextCases")
+  void rawTextContentAndFollowingNode(final boolean xml, final String input, final String tag, final String expected)
+      throws Exception {
+    final Element container = parseFragment(input, xml);
+
+    final List<Element> elements = childElements(container);
+    assertEquals(tag, elements.get(0).getTagName().toLowerCase());
+    assertEquals(expected, elements.get(0).getTextContent());
+    if (input.contains("<p>after</p>")) {
+      assertEquals(2, elements.size());
+      assertEquals("after", elements.get(1).getTextContent());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "<style>a<", "<style>a</", "<style>a</x", "<style>a<!", "<style>a<![CDA", "<style><![CDATA[a",
+      "<style><![CDATA[a]]" })
+  void readErrorsInsideRawTextPropagate(final String prefix) {
+    for (final boolean xml : new boolean[] { false, true }) {
+      final Reader failing = new Reader() {
+        private final StringReader head = new StringReader(prefix);
+
+        @Override
+        public int read(final char[] buf, final int off, final int len) throws IOException {
+          final int n = head.read(buf, off, len);
+          if (n == -1) {
+            throw new IOException("boom");
+          }
+          return n;
+        }
+
+        @Override
+        public void close() {
+        }
+      };
+      final UserAgentContext ucontext = new FakeUserAgentContext();
+      final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, "text/html");
+      final HtmlParser parser = new HtmlParser(ucontext, doc, null, null, null, xml, false);
+      final IOException e = assertThrows(IOException.class, () -> parser.parse(failing, doc.createElement("DIV")));
+      assertEquals("boom", e.getMessage());
+    }
+  }
+
+  @Test
+  void skippedNoscriptContentIsConsumedWithoutDecodingEntities() throws Exception {
+    // Scripting is enabled, so the noscript content is discarded; malformed entities in it must not break parsing.
+    final UserAgentContext ucontext = new FakeUserAgentContext().withScriptingEnabled(true);
+    final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, "application/xhtml+xml");
+    final Element container = doc.createElement("DIV");
+    new HtmlParser(ucontext, doc, null, null, null, true, false)
+        .parse(new StringReader("<noscript>&#xZZ;<![CDATA[x]]>&#99999999999;</noscript><p>after</p>"), container);
+
+    assertEquals(List.of("NOSCRIPT", "P"), childTagNames(container));
+    assertEquals("", childElements(container).get(0).getTextContent());
+    assertEquals("after", childElements(container).get(1).getTextContent());
+  }
+
+  @Test
+  void setInnerHtmlIgnoresXhtmlDoctypeInHtmlDocuments() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" "
+        + "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html><body><div id=\"t\"></div></body></html>");
+    final HTMLElementImpl target = (HTMLElementImpl) doc.getElementById("t");
+
+    target.setInnerHTML("<style><![CDATA[p { color: red }]]></style>");
+
+    // The document was loaded as text/html, so the fragment is parsed with HTML rules as well.
+    assertEquals("<![CDATA[p { color: red }]]>", childElements(target).get(0).getTextContent());
+  }
+
+  @Test
+  void setInnerHtmlUnwrapsCdataOnlyForXmlContentType() throws Exception {
+    final String fragment = "<style><![CDATA[p { color: red }]]></style><p>after</p>";
+    for (final String[] c : new String[][] { { "text/html", "<![CDATA[p { color: red }]]>" },
+        { "application/xhtml+xml", "p { color: red }" } }) {
+      final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, c[0]);
+      final HTMLElementImpl target = (HTMLElementImpl) doc.createElement("div");
+      target.setInnerHTML(fragment);
+
+      assertEquals(c[1], childElements(target).get(0).getTextContent(), c[0]);
+      assertEquals("after", childElements(target).get(1).getTextContent(), c[0]);
+    }
   }
 
   @Test

@@ -768,7 +768,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.warn("setInnerHTML(): Element " + this + " does not belong to a document.");
       return;
     }
-    final HtmlParser parser = new HtmlParser(document.getUserAgentContext(), document, null, null, null, document.isXML(), false);
+    final HtmlParser parser = new HtmlParser(document.getUserAgentContext(), document, null, null, null, document.isXMLContentType(), false);
     synchronized (this) {
       removeAllChildrenImpl();
     }

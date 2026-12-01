@@ -1027,7 +1027,7 @@ public class HtmlParser {
     int intCh;
     int pendingCh = NO_PENDING_CHAR;
     final StringBuffer text = new StringBuffer();
-    StringBuffer sb = new StringBuffer();
+    final StringBuffer sb = new StringBuffer();
     while ((intCh = (pendingCh != NO_PENDING_CHAR) ? pendingCh : reader.read()) != -1) {
       pendingCh = NO_PENDING_CHAR;
       char ch = (char) intCh;
@@ -1074,8 +1074,10 @@ public class HtmlParser {
               matched++;
             }
             if (matched == CDATA_START.length()) {
-              text.append(decodeEntities ? entityDecode(sb) : sb);
-              sb = new StringBuffer();
+              if (addTextNode) {
+                text.append(decodeEntities ? entityDecode(sb) : sb);
+              }
+              sb.setLength(0);
               readCData(reader, text);
             } else {
               sb.append("<!");
