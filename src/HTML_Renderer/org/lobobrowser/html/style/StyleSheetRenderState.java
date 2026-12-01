@@ -46,6 +46,8 @@ import org.w3c.dom.css.CSS2Properties;
 import org.w3c.dom.html.HTMLElement;
 
 import cz.vutbr.web.css.CSSProperty;
+import cz.vutbr.web.css.NodeData;
+import cz.vutbr.web.css.Term;
 
 /**
  * @author J. H. S.
@@ -142,6 +144,10 @@ public class StyleSheetRenderState implements RenderState {
         displayInt = DISPLAY_TABLE_COLUMN_GROUP;
       } else if ("table-caption".equals(displayTextTL)) {
         displayInt = DISPLAY_TABLE_CAPTION;
+      } else if ("flex".equals(displayTextTL)) {
+        displayInt = DISPLAY_FLEX;
+      } else if ("inline-flex".equals(displayTextTL)) {
+        displayInt = DISPLAY_INLINE_FLEX;
       } else {
         displayInt = this.getDefaultDisplay();
       }
@@ -188,6 +194,18 @@ public class StyleSheetRenderState implements RenderState {
     this.overflowX = -1;
     this.overflowY = -1;
     this.borderInfo = INVALID_BORDER_INFO;
+    this.cachedFlexDirection = null;
+    this.cachedFlexWrap = null;
+    this.cachedJustifyContent = null;
+    this.cachedAlignItems = null;
+    this.cachedAlignContent = null;
+    this.cachedAlignSelf = null;
+    this.cachedFlexGrow = null;
+    this.cachedFlexShrink = null;
+    this.cachedFlexBasisType = null;
+    this.cachedFlexBasisValue = INVALID_FLEX_BASIS_VALUE;
+    this.cachedOrder = null;
+    this.cachedBoxSizing = null;
     // Should NOT invalidate parent render state.
   }
 
@@ -1093,10 +1111,267 @@ public class StyleSheetRenderState implements RenderState {
     }
   }
 
+  private static final String INVALID_FLEX_BASIS_VALUE = new String();
+
+  private CSSProperty.FlexDirection cachedFlexDirection = null;
+  private CSSProperty.FlexWrap cachedFlexWrap = null;
+  private CSSProperty.JustifyContent cachedJustifyContent = null;
+  private CSSProperty.AlignItems cachedAlignItems = null;
+  private CSSProperty.AlignContent cachedAlignContent = null;
+  private CSSProperty.AlignSelf cachedAlignSelf = null;
+  private Double cachedFlexGrow = null;
+  private Double cachedFlexShrink = null;
+  private CSSProperty.FlexBasis cachedFlexBasisType = null;
+  private String cachedFlexBasisValue = INVALID_FLEX_BASIS_VALUE;
+  private Integer cachedOrder = null;
+  private CSSProperty.BoxSizing cachedBoxSizing = null;
+
+  private NodeData getNodeDataOrNull() {
+    final JStyleProperties props = this.getCssProperties();
+    return props == null ? null : props.getNodeData();
+  }
+
   // TODO: This should return a more abstract type that can represent values like length and percentage
   public CSSProperty.VerticalAlign getVerticalAlign() {
     final JStyleProperties props = this.getCssProperties();
     final CSSProperty.VerticalAlign valignProperty = props.getNodeData().getProperty("vertical-align");
     return valignProperty;
+  }
+
+  @Override
+  public CSSProperty.FlexDirection getFlexDirection() {
+    CSSProperty.FlexDirection cached = this.cachedFlexDirection;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.FlexDirection prop = nodeData == null ? null : nodeData.getProperty("flex-direction");
+    if (prop == CSSProperty.FlexDirection.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getFlexDirection() : CSSProperty.FlexDirection.ROW;
+    } else if (prop == null || prop == CSSProperty.FlexDirection.INITIAL || prop == CSSProperty.FlexDirection.UNSET) {
+      cached = CSSProperty.FlexDirection.ROW;
+    } else {
+      cached = prop;
+    }
+    this.cachedFlexDirection = cached;
+    return cached;
+  }
+
+  @Override
+  public CSSProperty.FlexWrap getFlexWrap() {
+    CSSProperty.FlexWrap cached = this.cachedFlexWrap;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.FlexWrap prop = nodeData == null ? null : nodeData.getProperty("flex-wrap");
+    if (prop == CSSProperty.FlexWrap.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getFlexWrap() : CSSProperty.FlexWrap.NOWRAP;
+    } else if (prop == null || prop == CSSProperty.FlexWrap.INITIAL || prop == CSSProperty.FlexWrap.UNSET) {
+      cached = CSSProperty.FlexWrap.NOWRAP;
+    } else {
+      cached = prop;
+    }
+    this.cachedFlexWrap = cached;
+    return cached;
+  }
+
+  @Override
+  public CSSProperty.JustifyContent getJustifyContent() {
+    CSSProperty.JustifyContent cached = this.cachedJustifyContent;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.JustifyContent prop = nodeData == null ? null : nodeData.getProperty("justify-content");
+    if (prop == CSSProperty.JustifyContent.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getJustifyContent() : CSSProperty.JustifyContent.FLEX_START;
+    } else if (prop == null || prop == CSSProperty.JustifyContent.INITIAL || prop == CSSProperty.JustifyContent.UNSET) {
+      cached = CSSProperty.JustifyContent.FLEX_START;
+    } else {
+      cached = prop;
+    }
+    this.cachedJustifyContent = cached;
+    return cached;
+  }
+
+  @Override
+  public CSSProperty.AlignItems getAlignItems() {
+    CSSProperty.AlignItems cached = this.cachedAlignItems;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.AlignItems prop = nodeData == null ? null : nodeData.getProperty("align-items");
+    if (prop == CSSProperty.AlignItems.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getAlignItems() : CSSProperty.AlignItems.STRETCH;
+    } else if (prop == null || prop == CSSProperty.AlignItems.INITIAL || prop == CSSProperty.AlignItems.UNSET) {
+      cached = CSSProperty.AlignItems.STRETCH;
+    } else {
+      cached = prop;
+    }
+    this.cachedAlignItems = cached;
+    return cached;
+  }
+
+  @Override
+  public CSSProperty.AlignContent getAlignContent() {
+    CSSProperty.AlignContent cached = this.cachedAlignContent;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.AlignContent prop = nodeData == null ? null : nodeData.getProperty("align-content");
+    if (prop == CSSProperty.AlignContent.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getAlignContent() : CSSProperty.AlignContent.STRETCH;
+    } else if (prop == null || prop == CSSProperty.AlignContent.INITIAL || prop == CSSProperty.AlignContent.UNSET) {
+      cached = CSSProperty.AlignContent.STRETCH;
+    } else {
+      cached = prop;
+    }
+    this.cachedAlignContent = cached;
+    return cached;
+  }
+
+  @Override
+  public CSSProperty.AlignSelf getAlignSelf() {
+    CSSProperty.AlignSelf cached = this.cachedAlignSelf;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.AlignSelf prop = nodeData == null ? null : nodeData.getProperty("align-self");
+    if (prop == CSSProperty.AlignSelf.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getAlignSelf() : CSSProperty.AlignSelf.AUTO;
+    } else if (prop == null || prop == CSSProperty.AlignSelf.INITIAL || prop == CSSProperty.AlignSelf.UNSET) {
+      cached = CSSProperty.AlignSelf.AUTO;
+    } else {
+      cached = prop;
+    }
+    this.cachedAlignSelf = cached;
+    return cached;
+  }
+
+  @Override
+  public double getFlexGrow() {
+    Double cached = this.cachedFlexGrow;
+    if (cached != null) {
+      return cached.doubleValue();
+    }
+    double result = 0.0;
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.FlexGrow prop = nodeData == null ? null : nodeData.getProperty("flex-grow");
+    if (prop == CSSProperty.FlexGrow.INHERIT) {
+      result = this.prevRenderState != null ? this.prevRenderState.getFlexGrow() : 0.0;
+    } else if (prop == CSSProperty.FlexGrow.number && nodeData != null) {
+      final Term<?> val = nodeData.getValue(Term.class, "flex-grow");
+      if (val != null && val.getValue() instanceof Number) {
+        result = Math.max(0.0, ((Number) val.getValue()).doubleValue());
+      }
+    }
+    this.cachedFlexGrow = Double.valueOf(result);
+    return result;
+  }
+
+  @Override
+  public double getFlexShrink() {
+    Double cached = this.cachedFlexShrink;
+    if (cached != null) {
+      return cached.doubleValue();
+    }
+    double result = 1.0;
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.FlexShrink prop = nodeData == null ? null : nodeData.getProperty("flex-shrink");
+    if (prop == CSSProperty.FlexShrink.INHERIT) {
+      result = this.prevRenderState != null ? this.prevRenderState.getFlexShrink() : 1.0;
+    } else if (prop == CSSProperty.FlexShrink.number && nodeData != null) {
+      final Term<?> val = nodeData.getValue(Term.class, "flex-shrink");
+      if (val != null && val.getValue() instanceof Number) {
+        result = Math.max(0.0, ((Number) val.getValue()).doubleValue());
+      }
+    }
+    this.cachedFlexShrink = Double.valueOf(result);
+    return result;
+  }
+
+  @Override
+  public CSSProperty.FlexBasis getFlexBasisType() {
+    CSSProperty.FlexBasis cached = this.cachedFlexBasisType;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.FlexBasis prop = nodeData == null ? null : nodeData.getProperty("flex-basis");
+    if (prop == CSSProperty.FlexBasis.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getFlexBasisType() : CSSProperty.FlexBasis.AUTO;
+    } else if (prop == null || prop == CSSProperty.FlexBasis.INITIAL || prop == CSSProperty.FlexBasis.UNSET) {
+      cached = CSSProperty.FlexBasis.AUTO;
+    } else {
+      cached = prop;
+    }
+    this.cachedFlexBasisType = cached;
+    return cached;
+  }
+
+  @Override
+  public String getFlexBasisValue() {
+    final String cached = this.cachedFlexBasisValue;
+    if (cached != INVALID_FLEX_BASIS_VALUE) {
+      return cached;
+    }
+    String result = null;
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.FlexBasis rawProp = nodeData == null ? null : nodeData.getProperty("flex-basis");
+    if (rawProp == CSSProperty.FlexBasis.INHERIT) {
+      result = this.prevRenderState != null ? this.prevRenderState.getFlexBasisValue() : null;
+    } else {
+      final CSSProperty.FlexBasis basisType = getFlexBasisType();
+      if ((basisType == CSSProperty.FlexBasis.length || basisType == CSSProperty.FlexBasis.percentage) && nodeData != null) {
+        final Term<?> val = nodeData.getValue(Term.class, "flex-basis");
+        result = val == null ? null : val.toString();
+      }
+    }
+    this.cachedFlexBasisValue = result;
+    return result;
+  }
+
+  @Override
+  public int getOrder() {
+    Integer cached = this.cachedOrder;
+    if (cached != null) {
+      return cached.intValue();
+    }
+    int result = 0;
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.Order prop = nodeData == null ? null : nodeData.getProperty("order");
+    if (prop == CSSProperty.Order.INHERIT) {
+      result = this.prevRenderState != null ? this.prevRenderState.getOrder() : 0;
+    } else if (prop == CSSProperty.Order.integer && nodeData != null) {
+      final Term<?> val = nodeData.getValue(Term.class, "order");
+      if (val != null && val.getValue() instanceof Number) {
+        result = ((Number) val.getValue()).intValue();
+      }
+    }
+    this.cachedOrder = Integer.valueOf(result);
+    return result;
+  }
+
+  @Override
+  public CSSProperty.BoxSizing getBoxSizing() {
+    CSSProperty.BoxSizing cached = this.cachedBoxSizing;
+    if (cached != null) {
+      return cached;
+    }
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.BoxSizing prop = nodeData == null ? null : nodeData.getProperty("box-sizing");
+    if (prop == CSSProperty.BoxSizing.INHERIT) {
+      cached = this.prevRenderState != null ? this.prevRenderState.getBoxSizing() : CSSProperty.BoxSizing.CONTENT_BOX;
+    } else if (prop == null || prop == CSSProperty.BoxSizing.INITIAL || prop == CSSProperty.BoxSizing.UNSET) {
+      cached = CSSProperty.BoxSizing.CONTENT_BOX;
+    } else {
+      cached = prop;
+    }
+    this.cachedBoxSizing = cached;
+    return cached;
   }
 }

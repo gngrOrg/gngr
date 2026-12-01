@@ -61,6 +61,8 @@ import org.lobobrowser.util.gui.GUITasks;
 import org.w3c.dom.Node;
 import org.w3c.dom.css.CSS2Properties;
 
+import cz.vutbr.web.css.CSSProperty;
+
 abstract class BaseElementRenderable extends BaseRCollection implements RElement, RenderableContainer, java.awt.image.ImageObserver {
   protected static final Integer INVALID_SIZE = Integer.valueOf(Integer.MIN_VALUE);
 
@@ -99,6 +101,72 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   protected final UserAgentContext userAgentContext;
 
   final BorderOverrider borderOverrider = new BorderOverrider();
+
+  private Integer forcedContentWidth = null;
+  private Integer forcedContentHeight = null;
+  private boolean ignoreDeclaredWidth = false;
+  private boolean ignoreDeclaredHeight = false;
+  private boolean suppressAutoMargins = false;
+
+  void setFlexLayoutOverrides(final Integer forcedContentWidth, final Integer forcedContentHeight,
+      final boolean suppressAutoMargins) {
+    setFlexLayoutOverrides(forcedContentWidth, forcedContentHeight, false, false, suppressAutoMargins);
+  }
+
+  void setFlexLayoutOverrides(final Integer forcedContentWidth, final Integer forcedContentHeight,
+      final boolean ignoreDeclaredWidth, final boolean ignoreDeclaredHeight, final boolean suppressAutoMargins) {
+    this.forcedContentWidth = forcedContentWidth;
+    this.forcedContentHeight = forcedContentHeight;
+    this.ignoreDeclaredWidth = ignoreDeclaredWidth;
+    this.ignoreDeclaredHeight = ignoreDeclaredHeight;
+    this.suppressAutoMargins = suppressAutoMargins;
+  }
+
+  void clearFlexLayoutOverrides() {
+    this.forcedContentWidth = null;
+    this.forcedContentHeight = null;
+    this.ignoreDeclaredWidth = false;
+    this.ignoreDeclaredHeight = false;
+    this.suppressAutoMargins = false;
+  }
+
+  Integer getForcedContentWidth() {
+    return this.forcedContentWidth;
+  }
+
+  Integer getForcedContentHeight() {
+    return this.forcedContentHeight;
+  }
+
+  boolean isIgnoreDeclaredWidth() {
+    return this.ignoreDeclaredWidth;
+  }
+
+  boolean isIgnoreDeclaredHeight() {
+    return this.ignoreDeclaredHeight;
+  }
+
+  boolean isSuppressAutoMargins() {
+    return this.suppressAutoMargins;
+  }
+
+  protected int adjustWidthForBoxSizing(final RenderState rs, final int declaredPx) {
+    if (declaredPx < 0 || rs == null || rs.getBoxSizing() != CSSProperty.BoxSizing.BORDER_BOX) {
+      return declaredPx;
+    }
+    final Insets bi = this.borderInsets == null ? RBlockViewport.ZERO_INSETS : this.borderInsets;
+    final Insets pi = this.paddingInsets == null ? RBlockViewport.ZERO_INSETS : this.paddingInsets;
+    return Math.max(0, declaredPx - (bi.left + bi.right + pi.left + pi.right));
+  }
+
+  protected int adjustHeightForBoxSizing(final RenderState rs, final int declaredPx) {
+    if (declaredPx < 0 || rs == null || rs.getBoxSizing() != CSSProperty.BoxSizing.BORDER_BOX) {
+      return declaredPx;
+    }
+    final Insets bi = this.borderInsets == null ? RBlockViewport.ZERO_INSETS : this.borderInsets;
+    final Insets pi = this.paddingInsets == null ? RBlockViewport.ZERO_INSETS : this.paddingInsets;
+    return Math.max(0, declaredPx - (bi.top + bi.bottom + pi.top + pi.bottom));
+  }
 
   public BaseElementRenderable(final RenderableContainer container, final ModelNode modelNode, final UserAgentContext ucontext) {
     super(container, modelNode);

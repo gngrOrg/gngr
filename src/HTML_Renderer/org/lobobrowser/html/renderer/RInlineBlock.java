@@ -39,9 +39,14 @@ public class RInlineBlock extends BaseElementRenderable {
       final HtmlRendererContext rendererContext, final FrameContext frameContext) {
     super(container, modelNode, uacontext);
     final int display = modelNode.getRenderState().getDisplay();
-    final BaseBlockyRenderable child = display == RenderState.DISPLAY_INLINE_TABLE
-        ? new RTable(modelNode, userAgentContext, rendererContext, frameContext, this)
-        : new RBlock(modelNode, 0, userAgentContext, rendererContext, frameContext, this);
+    final BaseBlockyRenderable child;
+    if (display == RenderState.DISPLAY_INLINE_TABLE) {
+      child = new RTable(modelNode, userAgentContext, rendererContext, frameContext, this);
+    } else if (display == RenderState.DISPLAY_INLINE_FLEX) {
+      child = new RFlex(modelNode, 0, userAgentContext, rendererContext, frameContext, this);
+    } else {
+      child = new RBlock(modelNode, 0, userAgentContext, rendererContext, frameContext, this);
+    }
     child.setOriginalParent(this);
     child.setParent(this);
     this.child = child;

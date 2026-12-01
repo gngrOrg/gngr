@@ -512,8 +512,16 @@ public class RBlock extends BaseBlockyRenderable {
     int tentativeAvailWidth = availWidth - paddingTotalWidth - insetsTotalWidth;
     int tentativeAvailHeight = availHeight - paddingTotalHeight - insetsTotalHeight;
 
-    final Integer declaredMaxWidth = getDeclaredMaxWidth(renderState, tentativeAvailWidth);
-    final Integer declaredMaxHeight = getDeclaredMaxHeight(renderState, tentativeAvailHeight);
+    final Integer forcedW = this.getForcedContentWidth();
+    final Integer forcedH = this.getForcedContentHeight();
+    final boolean ignoreW = this.isIgnoreDeclaredWidth();
+    final boolean ignoreH = this.isIgnoreDeclaredHeight();
+    final boolean suppressAutoMargins = this.isSuppressAutoMargins();
+
+    final Integer rawMaxWidth = (forcedW != null || ignoreW) ? null : getDeclaredMaxWidth(renderState, tentativeAvailWidth);
+    final Integer declaredMaxWidth = rawMaxWidth == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMaxWidth));
+    final Integer rawMaxHeight = (forcedH != null || ignoreH) ? null : getDeclaredMaxHeight(renderState, tentativeAvailHeight);
+    final Integer declaredMaxHeight = rawMaxHeight == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMaxHeight));
     if (declaredMaxWidth != null) {
       tentativeAvailWidth = Math.min(tentativeAvailWidth, declaredMaxWidth);
     }
@@ -528,21 +536,49 @@ public class RBlock extends BaseBlockyRenderable {
     int actualAvailWidth = tentativeAvailWidth;
 
     final int actualAvailHeight = tentativeAvailHeight;
-    final Integer dw = this.getDeclaredWidth(renderState, actualAvailWidth);
-    // final Integer dw = isHtmlElem ? (Integer) actualAvailWidth : this.getDeclaredWidth(renderState, actualAvailWidth);
-    final Integer dh = this.getDeclaredHeight(renderState, actualAvailHeight);
-    // final Integer dh = isHtmlElem ? (Integer) actualAvailHeight : this.getDeclaredHeight(renderState, actualAvailHeight);
-    int declaredWidth = dw == null ? -1 : dw.intValue();
-    int declaredHeight = dh == null ? -1 : dh.intValue();
+    final Integer dw;
+    final Integer dh;
+    int declaredWidth;
+    int declaredHeight;
+    final Integer declaredMinWidth;
+    final Integer declaredMinHeight;
 
-    final Integer declaredMinWidth = getDeclaredMinWidth(renderState, tentativeAvailWidth);
-    if ((declaredMinWidth != null) && declaredMinWidth > 0) {
-      declaredWidth = dw == null ? declaredMinWidth : Math.max(declaredWidth, declaredMinWidth);
+    if (forcedW != null) {
+      dw = forcedW;
+      declaredWidth = forcedW.intValue();
+      declaredMinWidth = null;
+    } else if (ignoreW) {
+      dw = null;
+      declaredWidth = -1;
+      declaredMinWidth = null;
+    } else {
+      final Integer rawDw = this.getDeclaredWidth(renderState, actualAvailWidth);
+      dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
+      declaredWidth = dw == null ? -1 : dw.intValue();
+      final Integer rawMinW = getDeclaredMinWidth(renderState, tentativeAvailWidth);
+      declaredMinWidth = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
+      if ((declaredMinWidth != null) && declaredMinWidth > 0) {
+        declaredWidth = dw == null ? declaredMinWidth : Math.max(declaredWidth, declaredMinWidth);
+      }
     }
 
-    final Integer declaredMinHeight = getDeclaredMinHeight(renderState, tentativeAvailHeight);
-    if ((declaredMinHeight != null) && declaredMinHeight > 0) {
-      declaredHeight = dh == null ? declaredMinHeight : Math.max(declaredHeight, declaredMinHeight);
+    if (forcedH != null) {
+      dh = forcedH;
+      declaredHeight = forcedH.intValue();
+      declaredMinHeight = null;
+    } else if (ignoreH) {
+      dh = null;
+      declaredHeight = -1;
+      declaredMinHeight = null;
+    } else {
+      final Integer rawDh = this.getDeclaredHeight(renderState, actualAvailHeight);
+      dh = rawDh == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawDh.intValue()));
+      declaredHeight = dh == null ? -1 : dh.intValue();
+      final Integer rawMinH = getDeclaredMinHeight(renderState, tentativeAvailHeight);
+      declaredMinHeight = rawMinH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMinH.intValue()));
+      if ((declaredMinHeight != null) && declaredMinHeight > 0) {
+        declaredHeight = dh == null ? declaredMinHeight : Math.max(declaredHeight, declaredMinHeight);
+      }
     }
 
 
@@ -614,8 +650,14 @@ public class RBlock extends BaseBlockyRenderable {
       insets = this.getInsetsMarginBorder(hscroll, vscroll);
       insetsTotalWidth = insets.left + insets.right;
       actualAvailWidth = availWidth - paddingTotalWidth - insetsTotalWidth;
-      final Integer dwNew = this.getDeclaredWidth(renderState, actualAvailWidth);
-      declaredWidth = dwNew == null ? -1 : dwNew.intValue();
+      if (forcedW != null) {
+        declaredWidth = forcedW.intValue();
+      } else if (ignoreW) {
+        declaredWidth = -1;
+      } else {
+        final Integer dwNew = this.getDeclaredWidth(renderState, actualAvailWidth);
+        declaredWidth = dwNew == null ? -1 : adjustWidthForBoxSizing(rs, dwNew.intValue());
+      }
       desiredViewportWidth = tentativeWidth - insetsTotalWidth;
       if (blockFloatBounds != null) {
         viewportFloatBounds = new ShiftedFloatingBounds(blockFloatBounds, -insets.left, -insets.right, -insets.top);
@@ -632,7 +674,7 @@ public class RBlock extends BaseBlockyRenderable {
     final int bodyWidth = bodyLayout.width;
     final int bodyHeight = bodyLayout.height;
 
-    if ((declaredHeight == -1) && (bodyHeight == 0) && !(collapseTopMargin || collapseBottomMargin)) {
+    if (!suppressAutoMargins && (declaredHeight == -1) && (bodyHeight == 0) && !(collapseTopMargin || collapseBottomMargin)) {
       if ((paddingInsets.top == 0) && (paddingInsets.bottom == 0) && (borderInsets.top == 0) && (borderInsets.bottom == 0)) {
         final Insets mi = this.marginInsets;
         if (mi != null) {
@@ -735,7 +777,7 @@ public class RBlock extends BaseBlockyRenderable {
       resultingHeight = Math.min(resultingHeight, declaredMaxHeight + paddingTotalHeight + insetsTotalHeight - scrollHeight);
     }
 
-    if (renderState.getPosition() == RenderState.POSITION_STATIC || renderState.getPosition() == RenderState.POSITION_RELATIVE) {
+    if (!suppressAutoMargins && (renderState.getPosition() == RenderState.POSITION_STATIC || renderState.getPosition() == RenderState.POSITION_RELATIVE)) {
       final Dimension changes = this.applyAutoStyles(availWidth - resultingWidth, availHeight - resultingHeight);
       if (changes != null) {
         resultingWidth += changes.width;

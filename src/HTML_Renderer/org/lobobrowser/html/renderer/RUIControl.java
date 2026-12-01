@@ -211,13 +211,21 @@ class RUIControl extends BaseElementRenderable {
 
   @Override
   public void doLayout(final int availWidth, final int availHeight, final boolean sizeOnly) {
+    final Integer forcedW = this.getForcedContentWidth();
+    final Integer forcedH = this.getForcedContentHeight();
+    final boolean ignoreW = this.isIgnoreDeclaredWidth();
+    final boolean ignoreH = this.isIgnoreDeclaredHeight();
+    final boolean hasFlexOverrides = (forcedW != null) || (forcedH != null) || ignoreW || ignoreH;
+
     final Map<LayoutKey, LayoutValue> cachedLayout = this.cachedLayout;
     final RenderState rs = this.modelNode.getRenderState();
     final int whitespace = rs == null ? RenderState.WS_NORMAL : rs.getWhiteSpace();
     final Font font = rs == null ? null : rs.getFont();
     final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font);
     LayoutValue layoutValue;
-    if (sizeOnly) {
+    if (hasFlexOverrides) {
+      layoutValue = null;
+    } else if (sizeOnly) {
       layoutValue = cachedLayout.get(layoutKey);
     } else {
       if (java.util.Objects.equals(this.lastLayoutKey, layoutKey)) {
@@ -250,10 +258,27 @@ class RUIControl extends BaseElementRenderable {
           - marginInsets.left - marginInsets.right;
       final int actualAvailHeight = availHeight - paddingInsets.top - paddingInsets.bottom - borderInsets.top - borderInsets.bottom
           - marginInsets.top - marginInsets.bottom;
-      final Integer dw = this.getDeclaredWidth(renderState, actualAvailWidth);
-      final Integer dh = this.getDeclaredHeight(renderState, actualAvailHeight);
-      final int declaredWidth = dw == null ? -1 : dw.intValue();
-      final int declaredHeight = dh == null ? -1 : dh.intValue();
+
+      final int declaredWidth;
+      if (forcedW != null) {
+        declaredWidth = forcedW.intValue();
+      } else if (ignoreW) {
+        declaredWidth = -1;
+      } else {
+        final Integer dw = this.getDeclaredWidth(renderState, actualAvailWidth);
+        declaredWidth = dw == null ? -1 : adjustWidthForBoxSizing(renderState, dw.intValue());
+      }
+
+      final int declaredHeight;
+      if (forcedH != null) {
+        declaredHeight = forcedH.intValue();
+      } else if (ignoreH) {
+        declaredHeight = -1;
+      } else {
+        final Integer dh = this.getDeclaredHeight(renderState, actualAvailHeight);
+        declaredHeight = dh == null ? -1 : adjustHeightForBoxSizing(renderState, dh.intValue());
+      }
+
       this.declaredWidth = declaredWidth;
       this.declaredHeight = declaredHeight;
 
@@ -273,7 +298,7 @@ class RUIControl extends BaseElementRenderable {
         }
       }
 
-      {
+      if (forcedW == null && !ignoreW) {
         final Integer maxWidth = getDeclaredMaxWidth(renderState, actualAvailWidth);
         if (maxWidth != null) {
           if (finalWidth > maxWidth) {
@@ -282,7 +307,7 @@ class RUIControl extends BaseElementRenderable {
           }
         }
       }
-      {
+      if (forcedW == null && !ignoreW) {
         final Integer minWidth = getDeclaredMinWidth(renderState, actualAvailWidth);
         if (minWidth != null) {
           if (finalWidth < minWidth) {
@@ -292,7 +317,7 @@ class RUIControl extends BaseElementRenderable {
         }
       }
 
-      {
+      if (forcedH == null && !ignoreH) {
         final Integer maxHeight = getDeclaredMaxHeight(renderState, actualAvailHeight);
         if (maxHeight != null) {
           if (finalHeight > maxHeight) {
@@ -302,7 +327,7 @@ class RUIControl extends BaseElementRenderable {
         }
       }
 
-      {
+      if (forcedH == null && !ignoreH) {
         final Integer minHeight = getDeclaredMinHeight(renderState, actualAvailHeight);
         if (minHeight != null) {
           if (finalHeight < minHeight) {
@@ -313,17 +338,19 @@ class RUIControl extends BaseElementRenderable {
       }
 
       layoutValue = new LayoutValue(finalWidth, finalHeight);
-      if (sizeOnly) {
-        if (cachedLayout.size() > MAX_CACHE_SIZE) {
-          // Unlikely, but we should ensure it's bounded.
-          cachedLayout.clear();
+      if (!hasFlexOverrides) {
+        if (sizeOnly) {
+          if (cachedLayout.size() > MAX_CACHE_SIZE) {
+            // Unlikely, but we should ensure it's bounded.
+            cachedLayout.clear();
+          }
+          cachedLayout.put(layoutKey, layoutValue);
+          this.lastLayoutKey = null;
+          this.lastLayoutValue = null;
+        } else {
+          this.lastLayoutKey = layoutKey;
+          this.lastLayoutValue = layoutValue;
         }
-        cachedLayout.put(layoutKey, layoutValue);
-        this.lastLayoutKey = null;
-        this.lastLayoutValue = null;
-      } else {
-        this.lastLayoutKey = layoutKey;
-        this.lastLayoutValue = layoutValue;
       }
     }
     this.width = layoutValue.width;

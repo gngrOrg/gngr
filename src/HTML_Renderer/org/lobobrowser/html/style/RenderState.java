@@ -62,6 +62,8 @@ public interface RenderState {
   public static final int DISPLAY_TABLE_COLUMN_GROUP = 12;
   public static final int DISPLAY_TABLE_CAPTION = 13;
   public static final int DISPLAY_INLINE_TABLE = 14;
+  public static final int DISPLAY_FLEX = 15;
+  public static final int DISPLAY_INLINE_FLEX = 16;
 
   public static final int WS_NORMAL = 0;
   public static final int WS_PRE = 1;
@@ -163,4 +165,28 @@ public interface RenderState {
 
   // TODO: This should return a more abstract type that can represent values like length and percentage
   public CSSProperty.VerticalAlign getVerticalAlign();
+
+  public CSSProperty.FlexDirection getFlexDirection();
+
+  public CSSProperty.FlexWrap getFlexWrap();
+
+  public CSSProperty.JustifyContent getJustifyContent();
+
+  public CSSProperty.AlignItems getAlignItems();
+
+  public CSSProperty.AlignContent getAlignContent();
+
+  public CSSProperty.AlignSelf getAlignSelf();
+
+  public double getFlexGrow();
+
+  public double getFlexShrink();
+
+  public CSSProperty.FlexBasis getFlexBasisType();
+
+  public String getFlexBasisValue();
+
+  public int getOrder();
+
+  public CSSProperty.BoxSizing getBoxSizing();
 }

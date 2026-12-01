@@ -1,0 +1,952 @@
+/*
+    GNU LESSER GENERAL PUBLIC LICENSE
+    Copyright (C) 2026 The Lobo Project
+
+    This library is free software; you can redistribute it and/or
+    modify it under the terms of the GNU Lesser General Public
+    License as published by the Free Software Foundation; either
+    version 2.1 of the License, or (at your option) any later version.
+
+    This library is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    Lesser General Public License for more details.
+
+    You should have received a copy of the GNU Lesser General Public
+    License along with this library; if not, write to the Free Software
+    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ */
+package org.lobobrowser.html.renderer;
+
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Insets;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+import java.util.SortedSet;
+import java.util.TreeSet;
+
+import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.html.HtmlRendererContext;
+import org.lobobrowser.html.domimpl.AnonymousNodeImpl;
+import org.lobobrowser.html.domimpl.DocumentFragmentImpl;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
+import org.lobobrowser.html.domimpl.ModelNode;
+import org.lobobrowser.html.domimpl.NodeImpl;
+import org.lobobrowser.html.domimpl.TextImpl;
+import org.lobobrowser.html.domimpl.UINode;
+import org.lobobrowser.html.style.BackgroundInfo;
+import org.lobobrowser.html.style.BorderInfo;
+import org.lobobrowser.html.style.HtmlInsets;
+import org.lobobrowser.html.style.HtmlValues;
+import org.lobobrowser.html.style.JStyleProperties;
+import org.lobobrowser.html.style.RenderState;
+import org.lobobrowser.html.style.RenderStateDelegator;
+import org.lobobrowser.ua.UserAgentContext;
+import org.w3c.dom.Node;
+
+import cz.vutbr.web.css.CSSProperty;
+
+/**
+ * Renderable for CSS {@code display: flex} and {@code display: inline-flex} containers.
+ */
+class RFlex extends BaseBlockyRenderable {
+  private final int listNesting;
+  private final HtmlRendererContext rendererContext;
+  private final FrameContext frameContext;
+
+  private final List<@NonNull BaseElementRenderable> flexItems = new ArrayList<>();
+  private SortedSet<@NonNull PositionedRenderable> positionedRenderables;
+  private int otherOrdinal;
+
+  public RFlex(final HTMLElementImpl modelNode, final int listNesting, final UserAgentContext pcontext,
+      final HtmlRendererContext rcontext, final FrameContext frameContext, final RenderableContainer container) {
+    super(container, modelNode, pcontext);
+    this.listNesting = listNesting;
+    this.rendererContext = rcontext;
+    this.frameContext = frameContext;
+  }
+
+  private static final class AnonymousFlexItemNode extends AnonymousNodeImpl {
+    AnonymousFlexItemNode(final Node parentNode) {
+      super(parentNode);
+    }
+
+    @Override
+    protected @NonNull RenderState createRenderState(final RenderState prevRenderState) {
+      return new RenderStateDelegator(prevRenderState) {
+        @Override
+        public int getDisplay() {
+          return DISPLAY_BLOCK;
+        }
+
+        @Override
+        public HtmlInsets getMarginInsets() {
+          return null;
+        }
+
+        @Override
+        public HtmlInsets getPaddingInsets() {
+          return null;
+        }
+
+        @Override
+        public BorderInfo getBorderInfo() {
+          return null;
+        }
+
+        @Override
+        public BackgroundInfo getBackgroundInfo() {
+          return null;
+        }
+
+        @Override
+        public Color getBackgroundColor() {
+          return null;
+        }
+
+        @Override
+        public Color getTextBackgroundColor() {
+          return null;
+        }
+
+        @Override
+        public int getPosition() {
+          return POSITION_STATIC;
+        }
+
+        @Override
+        public int getFloat() {
+          return FLOAT_NONE;
+        }
+
+        @Override
+        public int getClear() {
+          return LineBreak.NONE;
+        }
+
+        @Override
+        public int getOverflowX() {
+          return OVERFLOW_VISIBLE;
+        }
+
+        @Override
+        public int getOverflowY() {
+          return OVERFLOW_VISIBLE;
+        }
+
+        @Override
+        public double getFlexGrow() {
+          return 0.0;
+        }
+
+        @Override
+        public double getFlexShrink() {
+          return 1.0;
+        }
+
+        @Override
+        public CSSProperty.FlexBasis getFlexBasisType() {
+          return CSSProperty.FlexBasis.AUTO;
+        }
+
+        @Override
+        public String getFlexBasisValue() {
+          return null;
+        }
+
+        @Override
+        public CSSProperty.AlignSelf getAlignSelf() {
+          return CSSProperty.AlignSelf.AUTO;
+        }
+
+        @Override
+        public int getOrder() {
+          return 0;
+        }
+
+        @Override
+        public CSSProperty.BoxSizing getBoxSizing() {
+          return CSSProperty.BoxSizing.CONTENT_BOX;
+        }
+      };
+    }
+  }
+
+  @Override
+  public void paintShifted(final Graphics g) {
+    final RenderState rs = this.modelNode.getRenderState();
+    if ((rs != null) && (rs.getVisibility() != RenderState.VISIBILITY_VISIBLE)) {
+      return;
+    }
+
+    this.prePaint(g);
+
+    final Insets insets = this.getInsetsMarginBorder(false, false);
+    final boolean xVisible = (this.overflowX == RenderState.OVERFLOW_NONE) || (this.overflowX == RenderState.OVERFLOW_VISIBLE);
+    final boolean yVisible = (this.overflowY == RenderState.OVERFLOW_NONE) || (this.overflowY == RenderState.OVERFLOW_VISIBLE);
+    final Graphics paintG;
+    if (xVisible && yVisible) {
+      paintG = g;
+    } else {
+      final int clipW = Math.max(0, this.width - insets.left - insets.right);
+      final int clipH = Math.max(0, this.height - insets.top - insets.bottom);
+      paintG = g.create(insets.left, insets.top, clipW, clipH);
+      paintG.translate(-insets.left, -insets.top);
+    }
+
+    try {
+      for (final BaseElementRenderable item : this.flexItems) {
+        if (!item.isDelegated()) {
+          item.paintTranslated(paintG);
+        }
+      }
+      final Collection<PositionedRenderable> prs = this.positionedRenderables;
+      if (prs != null) {
+        for (final PositionedRenderable pr : prs) {
+          pr.paint(paintG);
+        }
+      }
+    } finally {
+      if (paintG != g) {
+        paintG.dispose();
+      }
+    }
+  }
+
+  @Override
+  public void layout(final int availWidth, final int availHeight, final boolean expandWidth, final boolean expandHeight,
+      final FloatingBoundsSource source, final boolean sizeOnly) {
+    try {
+      this.doLayout(availWidth, availHeight, expandWidth, expandHeight, sizeOnly);
+    } finally {
+      this.layoutUpTreeCanBeInvalidated = true;
+      this.layoutDeepCanBeInvalidated = true;
+    }
+  }
+
+  @Override
+  protected void doLayout(final int availWidth, final int availHeight, final boolean sizeOnly) {
+    this.doLayout(availWidth, availHeight, true, false, sizeOnly);
+  }
+
+  private void doLayout(final int availWidth, final int availHeight, final boolean expandWidth,
+      final boolean expandHeight, final boolean sizeOnly) {
+    final Collection<PositionedRenderable> prs = this.positionedRenderables;
+    if (prs != null) {
+      prs.clear();
+    }
+    this.otherOrdinal = 0;
+    this.clearGUIComponents();
+    this.clearDelayedPairs();
+    this.flexItems.clear();
+
+    this.applyStyle(availWidth, availHeight);
+
+    final RenderState rs = this.modelNode.getRenderState();
+    Insets insets = this.getInsets(false, false);
+    int insetsW = insets.left + insets.right;
+    int insetsH = insets.top + insets.bottom;
+
+    final Integer forcedW = this.getForcedContentWidth();
+    final Integer forcedH = this.getForcedContentHeight();
+    final boolean ignoreW = this.isIgnoreDeclaredWidth();
+    final boolean ignoreH = this.isIgnoreDeclaredHeight();
+    final boolean suppressAutoMargins = this.isSuppressAutoMargins();
+
+    final int tentativeAvailW = Math.max(0, availWidth - insetsW);
+    final int tentativeAvailH = Math.max(0, availHeight - insetsH);
+
+    final Integer containerMinW;
+    final Integer containerMaxW;
+    final Integer definiteInnerW;
+    if (forcedW != null) {
+      definiteInnerW = forcedW;
+      containerMinW = null;
+      containerMaxW = null;
+    } else if (ignoreW) {
+      definiteInnerW = null;
+      containerMinW = null;
+      containerMaxW = null;
+    } else {
+      final Integer rawMaxW = getDeclaredMaxWidth(rs, tentativeAvailW);
+      containerMaxW = rawMaxW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMaxW.intValue()));
+      final Integer rawMinW = getDeclaredMinWidth(rs, tentativeAvailW);
+      containerMinW = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
+      final int actualAvailW = containerMaxW != null ? Math.min(tentativeAvailW, containerMaxW.intValue()) : tentativeAvailW;
+      final Integer rawDw = getDeclaredWidth(rs, Math.max(0, actualAvailW));
+      final Integer dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
+      if (dw != null) {
+        definiteInnerW = dw;
+      } else if (expandWidth) {
+        definiteInnerW = Integer.valueOf(Math.max(0, actualAvailW));
+      } else {
+        definiteInnerW = null;
+      }
+    }
+
+    final Integer containerMinH;
+    final Integer containerMaxH;
+    final Integer definiteInnerH;
+    if (forcedH != null) {
+      definiteInnerH = forcedH;
+      containerMinH = null;
+      containerMaxH = null;
+    } else if (ignoreH) {
+      definiteInnerH = null;
+      containerMinH = null;
+      containerMaxH = null;
+    } else {
+      final Integer rawMaxH = getDeclaredMaxHeight(rs, tentativeAvailH);
+      containerMaxH = rawMaxH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMaxH.intValue()));
+      final Integer rawMinH = getDeclaredMinHeight(rs, tentativeAvailH);
+      containerMinH = rawMinH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMinH.intValue()));
+      final int actualAvailH = containerMaxH != null ? Math.min(tentativeAvailH, containerMaxH.intValue()) : tentativeAvailH;
+      final Integer rawDh = getDeclaredHeight(rs, Math.max(0, actualAvailH));
+      final Integer dh = rawDh == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawDh.intValue()));
+      if (dh != null) {
+        definiteInnerH = dh;
+      } else if (expandHeight) {
+        definiteInnerH = Integer.valueOf(Math.max(0, actualAvailH));
+      } else {
+        definiteInnerH = null;
+      }
+    }
+
+    final int availItemW = definiteInnerW != null ? Math.max(0, definiteInnerW.intValue()) : tentativeAvailW;
+    final int availItemH = definiteInnerH != null ? Math.max(0, definiteInnerH.intValue()) : tentativeAvailH;
+
+    final CSSProperty.FlexDirection flexDir = rs.getFlexDirection();
+    final boolean isRow = (flexDir == CSSProperty.FlexDirection.ROW) || (flexDir == CSSProperty.FlexDirection.ROW_REVERSE);
+    final FlexLayoutSolver.JustifyContent justify = mapJustifyContent(rs.getJustifyContent());
+    final FlexLayoutSolver.AlignItems alignItems = mapAlignItems(rs.getAlignItems());
+
+    final NodeImpl rootNode = (NodeImpl) this.modelNode;
+    if (rootNode != null) {
+      collectChildren(rootNode, availItemW, availItemH, insets.left, insets.top, sizeOnly);
+    }
+
+    final Integer definiteMain = isRow ? definiteInnerW : definiteInnerH;
+    final Integer definiteCross = isRow ? definiteInnerH : definiteInnerW;
+    final Integer minMain = isRow ? containerMinW : containerMinH;
+    final Integer maxMain = isRow ? containerMaxW : containerMaxH;
+    final Integer minCross = isRow ? containerMinH : containerMinW;
+    final Integer maxCross = isRow ? containerMaxH : containerMaxW;
+
+    final FlexLayoutSolver.ContainerSpec containerSpec = new FlexLayoutSolver.ContainerSpec(
+        isRow, definiteMain, definiteCross, minMain, maxMain, minCross, maxCross, justify, alignItems);
+
+    final int count = this.flexItems.size();
+    final List<FlexLayoutSolver.ItemSpec> itemSpecs = new ArrayList<>(count);
+    final int[] itemInsetsW = new int[count];
+    final int[] itemInsetsH = new int[count];
+    final int[] initialMeasuredCross = new int[count];
+
+    for (int i = 0; i < count; i++) {
+      final BaseElementRenderable item = this.flexItems.get(i);
+      item.applyStyle(availItemW, availItemH);
+
+      final Insets mi = item.marginInsets != null ? item.marginInsets : RBlockViewport.ZERO_INSETS;
+      final Insets bi = item.borderInsets != null ? item.borderInsets : RBlockViewport.ZERO_INSETS;
+      final Insets pi = item.paddingInsets != null ? item.paddingInsets : RBlockViewport.ZERO_INSETS;
+
+      final int bpW = bi.left + bi.right + pi.left + pi.right;
+      final int bpH = bi.top + bi.bottom + pi.top + pi.bottom;
+      itemInsetsW[i] = bpW + mi.left + mi.right;
+      itemInsetsH[i] = bpH + mi.top + mi.bottom;
+
+      final ModelNode itemNode = item.getModelNode();
+      final RenderState itemRs = itemNode.getRenderState();
+      final boolean isBorderBox = itemRs.getBoxSizing() == CSSProperty.BoxSizing.BORDER_BOX;
+
+      Integer declW = null;
+      Integer declH = null;
+      Integer itemMinW = null;
+      Integer itemMaxW = null;
+      Integer itemMinH = null;
+      Integer itemMaxH = null;
+
+      if (itemNode instanceof HTMLElementImpl) {
+        final JStyleProperties props = ((HTMLElementImpl) itemNode).getCurrentStyle();
+        declW = resolveCssSize(props.getWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+        declH = resolveCssSize(props.getHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+        itemMinW = resolveCssSize(props.getMinWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+        itemMaxW = resolveCssSize(props.getMaxWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+        itemMinH = resolveCssSize(props.getMinHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+        itemMaxH = resolveCssSize(props.getMaxHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+      }
+
+      final int mainBp = isRow ? bpW : bpH;
+      final int crossBp = isRow ? bpH : bpW;
+      final Integer declMain = isRow ? declW : declH;
+      final Integer declCross = isRow ? declH : declW;
+      final Integer itemMinMain = isRow ? itemMinW : itemMinH;
+      final Integer itemMaxMain = isRow ? itemMaxW : itemMaxH;
+      final Integer itemMinCross = isRow ? itemMinH : itemMinW;
+      final Integer itemMaxCross = isRow ? itemMaxH : itemMaxW;
+
+      final FlexLayoutSolver.AlignSelf alignSelf = mapAlignSelf(itemRs.getAlignSelf());
+      final CSSProperty.FlexBasis basisType = itemRs.getFlexBasisType();
+      final String basisVal = itemRs.getFlexBasisValue();
+
+      Integer explicitBasis = null;
+      boolean forceIgnoreDeclaredMain = false;
+      if (basisType == CSSProperty.FlexBasis.length && basisVal != null) {
+        final int px = HtmlValues.getPixelSize(basisVal, itemRs, -1, 0);
+        if (px >= 0) {
+          explicitBasis = Integer.valueOf(adjustBoxSizing(px, mainBp, isBorderBox));
+        }
+      } else if (basisType == CSSProperty.FlexBasis.percentage && basisVal != null) {
+        if (definiteMain != null) {
+          final int px = HtmlValues.getPixelSize(basisVal, itemRs, -1, definiteMain.intValue());
+          if (px >= 0) {
+            explicitBasis = Integer.valueOf(adjustBoxSizing(px, mainBp, isBorderBox));
+          }
+        }
+      } else if (basisType == CSSProperty.FlexBasis.CONTENT) {
+        forceIgnoreDeclaredMain = true;
+      } else if (basisType == CSSProperty.FlexBasis.AUTO && declMain != null) {
+        explicitBasis = declMain;
+      }
+
+      final int flexBaseSize;
+      if (explicitBasis != null) {
+        flexBaseSize = Math.max(0, explicitBasis.intValue());
+        initialMeasuredCross[i] = declCross != null ? Math.max(0, declCross.intValue()) : 0;
+      } else {
+        if (isRow) {
+          measureItem(item, null, declH, forceIgnoreDeclaredMain, false, availItemW, availItemH);
+          flexBaseSize = Math.max(0, item.getWidth() - itemInsetsW[i]);
+          initialMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
+        } else {
+          final boolean stretchCross = (alignSelf == FlexLayoutSolver.AlignSelf.STRETCH
+              || (alignSelf == FlexLayoutSolver.AlignSelf.AUTO && alignItems == FlexLayoutSolver.AlignItems.STRETCH));
+          final Integer tentativeCrossW;
+          if (declW != null) {
+            tentativeCrossW = declW;
+          } else if (stretchCross && definiteInnerW != null) {
+            tentativeCrossW = Integer.valueOf(Math.max(0, definiteInnerW.intValue() - itemInsetsW[i]));
+          } else {
+            tentativeCrossW = null;
+          }
+          measureItem(item, tentativeCrossW, null, false, forceIgnoreDeclaredMain, availItemW, availItemH);
+          flexBaseSize = Math.max(0, item.getHeight() - itemInsetsH[i]);
+          initialMeasuredCross[i] = Math.max(0, item.getWidth() - itemInsetsW[i]);
+        }
+      }
+
+      final int mMainStart = isRow ? mi.left : mi.top;
+      final int mMainEnd = isRow ? mi.right : mi.bottom;
+      final int mCrossStart = isRow ? mi.top : mi.left;
+      final int mCrossEnd = isRow ? mi.bottom : mi.right;
+
+      itemSpecs.add(new FlexLayoutSolver.ItemSpec(
+          itemRs.getFlexGrow(),
+          itemRs.getFlexShrink(),
+          flexBaseSize,
+          itemMinMain,
+          itemMaxMain,
+          declCross,
+          initialMeasuredCross[i],
+          itemMinCross,
+          itemMaxCross,
+          mainBp,
+          crossBp,
+          mMainStart,
+          mMainEnd,
+          mCrossStart,
+          mCrossEnd,
+          alignSelf));
+    }
+
+    final FlexLayoutSolver.MainAxisResult mainResult = FlexLayoutSolver.resolveMainSizes(containerSpec, itemSpecs);
+
+    final int[] finalMeasuredCross = new int[count];
+    for (int i = 0; i < count; i++) {
+      final FlexLayoutSolver.ItemSpec spec = itemSpecs.get(i);
+      if (spec.definiteCrossSize != null) {
+        finalMeasuredCross[i] = spec.definiteCrossSize.intValue();
+      } else if (isRow) {
+        final BaseElementRenderable item = this.flexItems.get(i);
+        measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), null, false, false,
+            availItemW, availItemH);
+        finalMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
+      } else {
+        finalMeasuredCross[i] = initialMeasuredCross[i];
+      }
+    }
+
+    final FlexLayoutSolver.LayoutResult layoutResult =
+        FlexLayoutSolver.resolveCrossAndPositions(containerSpec, itemSpecs, mainResult, finalMeasuredCross);
+
+    this.width = layoutResult.containerInnerWidth + insetsW;
+    this.height = layoutResult.containerInnerHeight + insetsH;
+
+    if (!suppressAutoMargins
+        && (rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE)) {
+      final Dimension changes = this.applyAutoStyles(availWidth - this.width, availHeight - this.height);
+      if (changes != null) {
+        this.width += changes.width;
+        this.height += changes.height;
+      }
+      insets = this.getInsets(false, false);
+    }
+
+    final int contentOriginX = insets.left;
+    final int contentOriginY = insets.top;
+
+    for (int i = 0; i < count; i++) {
+      final BaseElementRenderable item = this.flexItems.get(i);
+      final FlexLayoutSolver.ItemPlacement placement = layoutResult.items.get(i);
+      final int outerW = placement.outerWidth;
+      final int outerH = placement.outerHeight;
+
+      try {
+        item.setFlexLayoutOverrides(Integer.valueOf(placement.contentWidth),
+            Integer.valueOf(placement.contentHeight), true);
+        if (item instanceof BaseBlockyRenderable) {
+          ((BaseBlockyRenderable) item).layout(outerW, outerH, false, false, null, sizeOnly);
+        } else {
+          item.layout(outerW, outerH, sizeOnly);
+        }
+      } finally {
+        item.clearFlexLayoutOverrides();
+      }
+
+      item.setOrigin(contentOriginX + placement.x, contentOriginY + placement.y);
+      if (item instanceof RUIControl) {
+        this.addComponent(((RUIControl) item).widget.getComponent());
+      }
+    }
+
+    final Collection<DelayedPair> pairs = this.delayedPairs;
+    if (pairs != null) {
+      for (final DelayedPair pair : pairs) {
+        if (pair.containingBlock == this) {
+          this.importDelayedPair(pair);
+        }
+      }
+    }
+
+    this.sendGUIComponentsToParent();
+    this.sendDelayedPairsToParent();
+  }
+
+  private void collectChildren(final NodeImpl node, final int availItemW, final int availItemH,
+      final int contentOriginX, final int contentOriginY, final boolean sizeOnly) {
+    final NodeImpl[] children = RBlockViewport.getAllNodeChildren(node);
+    if (children == null) {
+      return;
+    }
+    final List<NodeImpl> pendingText = new ArrayList<>();
+    for (final NodeImpl child : children) {
+      final short nodeType = child.getNodeType();
+      if (nodeType == Node.TEXT_NODE) {
+        pendingText.add(child);
+      } else if (nodeType == Node.DOCUMENT_FRAGMENT_NODE) {
+        flushPendingText(node, pendingText);
+        collectChildren(child, availItemW, availItemH, contentOriginX, contentOriginY, sizeOnly);
+      } else if (nodeType == Node.ELEMENT_NODE && child instanceof HTMLElementImpl) {
+        flushPendingText(node, pendingText);
+        processElementChild((HTMLElementImpl) child, availItemW, availItemH, contentOriginX, contentOriginY, sizeOnly);
+      }
+    }
+    flushPendingText(node, pendingText);
+  }
+
+  private void flushPendingText(final NodeImpl parentNode, final List<NodeImpl> pendingText) {
+    if (pendingText.isEmpty()) {
+      return;
+    }
+    boolean hasNonWhitespace = false;
+    for (final NodeImpl textNode : pendingText) {
+      if (textNode instanceof TextImpl) {
+        if (!((TextImpl) textNode).isElementContentWhitespace()) {
+          hasNonWhitespace = true;
+          break;
+        }
+      } else {
+        final String val = textNode.getNodeValue();
+        if (val != null && !val.trim().isEmpty()) {
+          hasNonWhitespace = true;
+          break;
+        }
+      }
+    }
+    if (hasNonWhitespace) {
+      final AnonymousFlexItemNode anonNode = new AnonymousFlexItemNode(parentNode);
+      for (final NodeImpl textNode : pendingText) {
+        anonNode.appendChildSilently(textNode);
+      }
+      final RBlock anonBlock = new RBlock(anonNode, this.listNesting, this.userAgentContext,
+          this.rendererContext, this.frameContext, this);
+      anonBlock.setParent(this);
+      anonBlock.setOriginalParent(this);
+      anonBlock.setCollapseTop(false);
+      anonBlock.setCollapseBottom(false);
+      this.flexItems.add(anonBlock);
+    }
+    pendingText.clear();
+  }
+
+  private void processElementChild(final HTMLElementImpl element, final int availItemW, final int availItemH,
+      final int contentOriginX, final int contentOriginY, final boolean sizeOnly) {
+    final String upperTag = element.getNodeName().toUpperCase();
+    if (RBlockViewport.isNonRenderedTag(upperTag, this.userAgentContext)) {
+      return;
+    }
+
+    final RenderState childRs = element.getRenderState();
+    final int display = childRs.getDisplay();
+    if (display == RenderState.DISPLAY_NONE) {
+      final UINode existing = element.getUINode();
+      if (existing instanceof BaseBoundableRenderable) {
+        ((BaseBoundableRenderable) existing).markLayoutValid();
+      }
+      return;
+    }
+
+    final BaseElementRenderable renderable = getOrCreateChildRenderable(element, upperTag, display);
+    if (renderable == null) {
+      return;
+    }
+    renderable.setOriginalParent(this);
+    renderable.setParent(this);
+
+    final int position = childRs.getPosition();
+    if (position == RenderState.POSITION_ABSOLUTE || position == RenderState.POSITION_FIXED) {
+      final JStyleProperties style = element.getCurrentStyle();
+      final boolean absolute = position == RenderState.POSITION_ABSOLUTE;
+      final RenderableContainer containingBlock = absolute
+          ? RBlockViewport.getPositionedAncestor(this)
+          : RBlockViewport.getRootContainer(this);
+      final DelayedPair pair = new DelayedPair(this, containingBlock, renderable,
+          style.getLeft(), style.getRight(), style.getTop(), style.getBottom(),
+          style.getWidth(), style.getHeight(), childRs, contentOriginX, contentOriginY, position);
+      this.addDelayedPair(pair);
+      if (renderable instanceof BaseBlockyRenderable) {
+        ((BaseBlockyRenderable) renderable).layout(availItemW, availItemH, false, false, null, sizeOnly);
+      } else {
+        renderable.layout(availItemW, availItemH, sizeOnly);
+      }
+      return;
+    }
+
+    if (renderable instanceof RBlock) {
+      final RBlock rb = (RBlock) renderable;
+      rb.setCollapseTop(false);
+      rb.setCollapseBottom(false);
+    }
+    this.flexItems.add(renderable);
+  }
+
+  private BaseElementRenderable getOrCreateChildRenderable(final HTMLElementImpl element,
+      final String upperTag, final int display) {
+    final UINode existing = element.getUINode();
+
+    if (RBlockViewport.isReplacedWidgetTag(upperTag)) {
+      if ((existing instanceof RUIControl) && (((RUIControl) existing).getParentContainer() == this)) {
+        return (RUIControl) existing;
+      }
+      final RElement created = RBlockViewport.createWidgetRenderable(element, this,
+          this.userAgentContext, this.rendererContext, this.frameContext);
+      if (created instanceof BaseElementRenderable) {
+        element.setUINode(created);
+        return (BaseElementRenderable) created;
+      }
+      if (!"OBJECT".equals(upperTag)) {
+        return null;
+      }
+      // Fall through to blockified container for <object> fallback content.
+    }
+
+    final BaseElementRenderable renderable;
+    switch (display) {
+    case RenderState.DISPLAY_TABLE:
+    case RenderState.DISPLAY_INLINE_TABLE:
+      if ((existing instanceof RTable) && (((RTable) existing).getParentContainer() == this)) {
+        return (RTable) existing;
+      }
+      renderable = new RTable(element, this.userAgentContext, this.rendererContext, this.frameContext, this);
+      break;
+    case RenderState.DISPLAY_FLEX:
+    case RenderState.DISPLAY_INLINE_FLEX:
+      if ((existing instanceof RFlex) && (((RFlex) existing).getParentContainer() == this)) {
+        return (RFlex) existing;
+      }
+      renderable = new RFlex(element, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext, this);
+      break;
+    case RenderState.DISPLAY_LIST_ITEM:
+      if ((existing instanceof RListItem) && (((RListItem) existing).getParentContainer() == this)) {
+        return (RListItem) existing;
+      }
+      renderable = new RListItem(element, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext, this, null);
+      break;
+    case RenderState.DISPLAY_BLOCK:
+      if ("UL".equals(upperTag) || "OL".equals(upperTag)) {
+        if ((existing instanceof RList) && (((RList) existing).getParentContainer() == this)) {
+          return (RList) existing;
+        }
+        renderable = new RList(element, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext, this, null);
+      } else {
+        renderable = getOrCreateRBlock(element, existing);
+      }
+      break;
+    default:
+      renderable = getOrCreateRBlock(element, existing);
+      break;
+    }
+
+    element.setUINode(renderable);
+    return renderable;
+  }
+
+  private RBlock getOrCreateRBlock(final HTMLElementImpl element, final UINode existing) {
+    if ((existing instanceof RBlock) && !(existing instanceof BaseRListElement)
+        && (((RBlock) existing).getParentContainer() == this)) {
+      return (RBlock) existing;
+    }
+    return new RBlock(element, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext, this);
+  }
+
+  private static void measureItem(final BaseElementRenderable item, final Integer forcedW, final Integer forcedH,
+      final boolean ignoreDeclaredW, final boolean ignoreDeclaredH, final int availW, final int availH) {
+    try {
+      item.setFlexLayoutOverrides(forcedW, forcedH, ignoreDeclaredW, ignoreDeclaredH, true);
+      if (item instanceof BaseBlockyRenderable) {
+        ((BaseBlockyRenderable) item).layout(availW, availH, false, false, null, true);
+      } else {
+        item.layout(availW, availH, true);
+      }
+    } finally {
+      item.clearFlexLayoutOverrides();
+    }
+  }
+
+  private static Integer resolveCssSize(final String rawVal, final RenderState itemRs,
+      final Integer definiteParentSize, final int borderPadding, final boolean isBorderBox) {
+    if (rawVal == null) {
+      return null;
+    }
+    final String trimmed = rawVal.trim();
+    if (trimmed.isEmpty() || "auto".equalsIgnoreCase(trimmed) || "none".equalsIgnoreCase(trimmed)) {
+      return null;
+    }
+    if (trimmed.endsWith("%") && definiteParentSize == null) {
+      return null;
+    }
+    final int availBase = definiteParentSize != null ? definiteParentSize.intValue() : 0;
+    final int px = HtmlValues.getPixelSize(trimmed, itemRs, -1, availBase);
+    if (px < 0) {
+      return null;
+    }
+    return Integer.valueOf(adjustBoxSizing(px, borderPadding, isBorderBox));
+  }
+
+  private static int adjustBoxSizing(final int px, final int borderPadding, final boolean isBorderBox) {
+    return isBorderBox ? Math.max(0, px - borderPadding) : px;
+  }
+
+  private static FlexLayoutSolver.JustifyContent mapJustifyContent(final CSSProperty.JustifyContent jc) {
+    if (jc == null) {
+      return FlexLayoutSolver.JustifyContent.FLEX_START;
+    }
+    switch (jc) {
+    case FLEX_END:
+      return FlexLayoutSolver.JustifyContent.FLEX_END;
+    case CENTER:
+      return FlexLayoutSolver.JustifyContent.CENTER;
+    case SPACE_BETWEEN:
+      return FlexLayoutSolver.JustifyContent.SPACE_BETWEEN;
+    case SPACE_AROUND:
+      return FlexLayoutSolver.JustifyContent.SPACE_AROUND;
+    case FLEX_START:
+    default:
+      return FlexLayoutSolver.JustifyContent.FLEX_START;
+    }
+  }
+
+  private static FlexLayoutSolver.AlignItems mapAlignItems(final CSSProperty.AlignItems ai) {
+    if (ai == null) {
+      return FlexLayoutSolver.AlignItems.STRETCH;
+    }
+    switch (ai) {
+    case FLEX_START:
+      return FlexLayoutSolver.AlignItems.FLEX_START;
+    case FLEX_END:
+      return FlexLayoutSolver.AlignItems.FLEX_END;
+    case CENTER:
+      return FlexLayoutSolver.AlignItems.CENTER;
+    case BASELINE:
+      return FlexLayoutSolver.AlignItems.BASELINE;
+    case STRETCH:
+    default:
+      return FlexLayoutSolver.AlignItems.STRETCH;
+    }
+  }
+
+  private static FlexLayoutSolver.AlignSelf mapAlignSelf(final CSSProperty.AlignSelf as) {
+    if (as == null) {
+      return FlexLayoutSolver.AlignSelf.AUTO;
+    }
+    switch (as) {
+    case FLEX_START:
+      return FlexLayoutSolver.AlignSelf.FLEX_START;
+    case FLEX_END:
+      return FlexLayoutSolver.AlignSelf.FLEX_END;
+    case CENTER:
+      return FlexLayoutSolver.AlignSelf.CENTER;
+    case BASELINE:
+      return FlexLayoutSolver.AlignSelf.BASELINE;
+    case STRETCH:
+      return FlexLayoutSolver.AlignSelf.STRETCH;
+    case AUTO:
+    default:
+      return FlexLayoutSolver.AlignSelf.AUTO;
+    }
+  }
+
+  private void addPositionedRenderable(final @NonNull BoundableRenderable renderable,
+      final boolean verticalAlignable, final boolean isFloat, final boolean isFixed) {
+    SortedSet<@NonNull PositionedRenderable> others = this.positionedRenderables;
+    if (others == null) {
+      others = new TreeSet<>(new ZIndexComparator());
+      this.positionedRenderables = others;
+    }
+    others.add(new PositionedRenderable(renderable, verticalAlignable, this.otherOrdinal++, isFloat, isFixed, false));
+    renderable.setParent(this);
+    if (renderable instanceof RUIControl) {
+      this.container.addComponent(((RUIControl) renderable).widget.getComponent());
+    }
+  }
+
+  private void importDelayedPair(final DelayedPair pair) {
+    final BoundableRenderable r = pair.positionPairChild();
+    this.addPositionedRenderable(r, false, false, pair.isFixed);
+  }
+
+  @Override
+  public void invalidateLayoutLocal() {
+    super.invalidateLayoutLocal();
+  }
+
+  @Override
+  public RenderableSpot getLowestRenderableSpot(final int x, final int y) {
+    final Collection<PositionedRenderable> prs = this.positionedRenderables;
+    if (prs != null) {
+      for (final PositionedRenderable pr : prs) {
+        final BoundableRenderable r = pr.renderable;
+        final RenderableSpot spot = r.getLowestRenderableSpot(x - r.getVisualX(), y - r.getVisualY());
+        if (spot != null) {
+          return spot;
+        }
+      }
+    }
+    for (int i = this.flexItems.size() - 1; i >= 0; i--) {
+      final BaseElementRenderable item = this.flexItems.get(i);
+      if (!item.isDelegated()) {
+        final RenderableSpot spot = item.getLowestRenderableSpot(x - item.getVisualX(), y - item.getVisualY());
+        if (spot != null) {
+          return spot;
+        }
+      }
+    }
+    return new RenderableSpot(this, x, y);
+  }
+
+  @Override
+  public RenderableSpot hitTest(final int x, final int y) {
+    final SortedSet<PositionedRenderable> prs = this.positionedRenderables;
+    final PositionedRenderable[] prArray = prs == null || prs.isEmpty() ? null : prs.toArray(PositionedRenderable.EMPTY_ARRAY);
+    int index = prArray == null ? -1 : prArray.length - 1;
+
+    if (prArray != null) {
+      for (; index >= 0; index--) {
+        final PositionedRenderable pr = prArray[index];
+        if (pr.renderable.getZIndex() < 0) {
+          break;
+        }
+        if (!pr.isDelegated()) {
+          final Rectangle vb = pr.getVisualBounds();
+          if (vb.contains(x, y)) {
+            final RenderableSpot spot = pr.renderable.hitTest(x - vb.x, y - vb.y);
+            if (spot != null) {
+              return spot;
+            }
+          }
+        }
+      }
+    }
+
+    for (int i = this.flexItems.size() - 1; i >= 0; i--) {
+      final BaseElementRenderable item = this.flexItems.get(i);
+      if (!item.isDelegated() && item.contains(x, y)) {
+        final RenderableSpot spot = item.hitTest(x - item.getVisualX(), y - item.getVisualY());
+        if (spot != null) {
+          return spot;
+        }
+      }
+    }
+
+    if (prArray != null) {
+      for (; index >= 0; index--) {
+        final PositionedRenderable pr = prArray[index];
+        if (!pr.isDelegated()) {
+          final Rectangle vb = pr.getVisualBounds();
+          if (vb.contains(x, y)) {
+            final RenderableSpot spot = pr.renderable.hitTest(x - vb.x, y - vb.y);
+            if (spot != null) {
+              return spot;
+            }
+          }
+        }
+      }
+    }
+
+    return new RenderableSpot(this, x, y);
+  }
+
+  @Override
+  public Iterator<@NonNull ? extends Renderable> getRenderables(final boolean topFirst) {
+    final Collection<PositionedRenderable> prs = this.positionedRenderables;
+    if (prs == null || prs.isEmpty()) {
+      if (!topFirst) {
+        return this.flexItems.iterator();
+      }
+      final List<@NonNull Renderable> list = new ArrayList<>(this.flexItems);
+      Collections.reverse(list);
+      return list.iterator();
+    }
+    final List<@NonNull Renderable> all = new ArrayList<>(this.flexItems.size() + prs.size());
+    for (final BaseElementRenderable item : this.flexItems) {
+      all.add(item);
+    }
+    for (final PositionedRenderable pr : prs) {
+      all.add(pr.renderable);
+    }
+    if (topFirst) {
+      Collections.reverse(all);
+    }
+    return all.iterator();
+  }
+
+  @Override
+  public void repaint(final ModelNode modelNode) {
+    // NOP
+  }
+
+  @Override
+  public Color getPaintedBackgroundColor() {
+    return this.backgroundColor;
+  }
+
+  @Override
+  public String toString() {
+    return "RFlex[this=" + System.identityHashCode(this) + ",node=" + this.modelNode + "]";
+  }
+}

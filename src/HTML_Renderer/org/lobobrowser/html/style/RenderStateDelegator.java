@@ -26,6 +26,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.util.Optional;
 
+import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.CSSProperty.VerticalAlign;
 
 public abstract class RenderStateDelegator implements RenderState {
@@ -195,5 +196,65 @@ public abstract class RenderStateDelegator implements RenderState {
   @Override
   public VerticalAlign getVerticalAlign() {
     return this.delegate.getVerticalAlign();
+  }
+
+  @Override
+  public CSSProperty.FlexDirection getFlexDirection() {
+    return this.delegate.getFlexDirection();
+  }
+
+  @Override
+  public CSSProperty.FlexWrap getFlexWrap() {
+    return this.delegate.getFlexWrap();
+  }
+
+  @Override
+  public CSSProperty.JustifyContent getJustifyContent() {
+    return this.delegate.getJustifyContent();
+  }
+
+  @Override
+  public CSSProperty.AlignItems getAlignItems() {
+    return this.delegate.getAlignItems();
+  }
+
+  @Override
+  public CSSProperty.AlignContent getAlignContent() {
+    return this.delegate.getAlignContent();
+  }
+
+  @Override
+  public CSSProperty.AlignSelf getAlignSelf() {
+    return this.delegate.getAlignSelf();
+  }
+
+  @Override
+  public double getFlexGrow() {
+    return this.delegate.getFlexGrow();
+  }
+
+  @Override
+  public double getFlexShrink() {
+    return this.delegate.getFlexShrink();
+  }
+
+  @Override
+  public CSSProperty.FlexBasis getFlexBasisType() {
+    return this.delegate.getFlexBasisType();
+  }
+
+  @Override
+  public String getFlexBasisValue() {
+    return this.delegate.getFlexBasisValue();
+  }
+
+  @Override
+  public int getOrder() {
+    return this.delegate.getOrder();
+  }
+
+  @Override
+  public CSSProperty.BoxSizing getBoxSizing() {
+    return this.delegate.getBoxSizing();
   }
 }

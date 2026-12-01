@@ -93,6 +93,11 @@ class RTable extends BaseBlockyRenderable {
 
   @Override
   public void doLayout(final int availWidth, final int availHeight, final boolean sizeOnly) {
+    final Integer forcedW = this.getForcedContentWidth();
+    final Integer forcedH = this.getForcedContentHeight();
+    final boolean hasFlexOverrides = (forcedW != null) || (forcedH != null)
+        || this.isIgnoreDeclaredWidth() || this.isIgnoreDeclaredHeight();
+
     final Map<LayoutKey, LayoutValue> cachedLayout = this.cachedLayout;
     final RenderState rs = this.modelNode.getRenderState();
     final int whitespace = rs == null ? RenderState.WS_NORMAL : rs.getWhiteSpace();
@@ -102,7 +107,9 @@ class RTable extends BaseBlockyRenderable {
     final boolean overrideNoWrap = RenderThreadState.getState().overrideNoWrap;
     final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font, overrideNoWrap);
     LayoutValue layoutValue;
-    if (sizeOnly) {
+    if (hasFlexOverrides) {
+      layoutValue = null;
+    } else if (sizeOnly) {
       layoutValue = cachedLayout.get(layoutKey);
     } else {
       if (java.util.Objects.equals(layoutKey, this.lastLayoutKey)) {
@@ -122,9 +129,11 @@ class RTable extends BaseBlockyRenderable {
       this.applyStyle(availWidth, availHeight);
       final TableMatrix tm = this.tableMatrix;
       final Insets insets = this.getInsets(false, false);
-      tm.reset(insets, availWidth, availHeight);
+      final int tableAvailWidth = forcedW != null ? (forcedW.intValue() + insets.left + insets.right) : availWidth;
+      final int tableAvailHeight = forcedH != null ? (forcedH.intValue() + insets.top + insets.bottom) : availHeight;
+      tm.reset(insets, tableAvailWidth, tableAvailHeight);
       // TODO: No scrollbars
-      tm.build(availWidth, availHeight, sizeOnly);
+      tm.build(tableAvailWidth, tableAvailHeight, sizeOnly);
       tm.doLayout(insets);
 
       // Import applicable delayed pairs.
@@ -139,18 +148,22 @@ class RTable extends BaseBlockyRenderable {
           }
         }
       }
-      layoutValue = new LayoutValue(tm.getTableWidth(), tm.getTableHeight());
-      if (sizeOnly) {
-        if (cachedLayout.size() > MAX_CACHE_SIZE) {
-          // Unlikely, but we should ensure it's bounded.
-          cachedLayout.clear();
+      final int resultWidth = forcedW != null ? (forcedW.intValue() + insets.left + insets.right) : tm.getTableWidth();
+      final int resultHeight = forcedH != null ? (forcedH.intValue() + insets.top + insets.bottom) : tm.getTableHeight();
+      layoutValue = new LayoutValue(resultWidth, resultHeight);
+      if (!hasFlexOverrides) {
+        if (sizeOnly) {
+          if (cachedLayout.size() > MAX_CACHE_SIZE) {
+            // Unlikely, but we should ensure it's bounded.
+            cachedLayout.clear();
+          }
+          cachedLayout.put(layoutKey, layoutValue);
+          this.lastLayoutKey = null;
+          this.lastLayoutValue = null;
+        } else {
+          this.lastLayoutKey = layoutKey;
+          this.lastLayoutValue = layoutValue;
         }
-        cachedLayout.put(layoutKey, layoutValue);
-        this.lastLayoutKey = null;
-        this.lastLayoutValue = null;
-      } else {
-        this.lastLayoutKey = layoutKey;
-        this.lastLayoutValue = layoutValue;
       }
     }
     this.width = layoutValue.width;

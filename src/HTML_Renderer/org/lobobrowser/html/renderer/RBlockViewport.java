@@ -605,7 +605,7 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
-  private NodeImpl[] getAllNodeChildren(final NodeImpl node) {
+  static NodeImpl[] getAllNodeChildren(final NodeImpl node) {
     final NodeImpl[] childrenArray = node.getChildrenArray();
     NodeImpl beforeNode = null;
     NodeImpl afterNode = null;
@@ -779,6 +779,21 @@ public class RBlockViewport extends BaseRCollection {
     this.positionRElement(markupElement, renderable, markupElement instanceof HTMLTableElementImpl, true, true);
   }
 
+  private final void layoutRFlex(final HTMLElementImpl markupElement) {
+    final UINode uiNode = markupElement.getUINode();
+    RFlex renderable = null;
+    if ((uiNode instanceof RFlex) && (((RFlex) uiNode).getParentContainer() == this.container)) {
+      renderable = (RFlex) uiNode;
+    }
+    if (renderable == null) {
+      renderable = new RFlex(markupElement, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext,
+          this.container);
+      markupElement.setUINode(renderable);
+    }
+    renderable.setOriginalParent(this);
+    this.positionRElement(markupElement, renderable, false, true, false);
+  }
+
   private final void layoutListItem(final HTMLElementImpl markupElement) {
     RListItem renderable = (RListItem) markupElement.getUINode();
     if (renderable == null) {
@@ -949,8 +964,8 @@ public class RBlockViewport extends BaseRCollection {
 
       if (layoutIfPositioned) {
         // Presumes the method will return true.
-        if (renderable instanceof RBlock) {
-          final RBlock block = (RBlock) renderable;
+        if (renderable instanceof BaseBlockyRenderable) {
+          final BaseBlockyRenderable block = (BaseBlockyRenderable) renderable;
           block.layout(this.availContentWidth, this.availContentHeight, false, false, null, this.sizeOnly);
         } else {
           renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
@@ -1683,8 +1698,8 @@ public class RBlockViewport extends BaseRCollection {
     if (layout) {
       final int availWidth = this.availContentWidth;
       final int availHeight = this.availContentHeight;
-      if (renderable instanceof RBlock) {
-        final RBlock block = (RBlock) renderable;
+      if (renderable instanceof BaseBlockyRenderable) {
+        final BaseBlockyRenderable block = (BaseBlockyRenderable) renderable;
         // Float boxes don't inherit float bounds?
         block.layout(availWidth, availHeight, false, false, null, this.sizeOnly);
       } else {
@@ -1714,7 +1729,7 @@ public class RBlockViewport extends BaseRCollection {
     this.container.addDelayedPair(pair);
   }
 
-  private static RenderableContainer getRootContainer(final RenderableContainer container) {
+  static RenderableContainer getRootContainer(final RenderableContainer container) {
     RenderableContainer c = container.getParentContainer();
     RenderableContainer prevC = container;
     for (;;) {
@@ -1731,7 +1746,7 @@ public class RBlockViewport extends BaseRCollection {
   /** Gets an ancestor which is "positioned" (that is whose position is not static).
    *  Stops searching when HTML element is encountered.
    */
-  private static RenderableContainer getPositionedAncestor(RenderableContainer containingBlock) {
+  static RenderableContainer getPositionedAncestor(RenderableContainer containingBlock) {
     for (;;) {
       if (containingBlock instanceof Renderable) {
         final ModelNode node = ((Renderable) containingBlock).getModelNode();
@@ -2072,6 +2087,63 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
+  static boolean isNonRenderedTag(final String upperTagName, final UserAgentContext ucontext) {
+    if ("SCRIPT".equals(upperTagName) || "HEAD".equals(upperTagName) || "TITLE".equals(upperTagName)
+        || "META".equals(upperTagName) || "STYLE".equals(upperTagName) || "LINK".equals(upperTagName)) {
+      return true;
+    }
+    if ("NOSCRIPT".equals(upperTagName)) {
+      return ucontext != null && ucontext.isScriptingEnabled();
+    }
+    return false;
+  }
+
+  static boolean isReplacedWidgetTag(final String upperTagName) {
+    return "IMG".equals(upperTagName) || "INPUT".equals(upperTagName) || "TEXTAREA".equals(upperTagName)
+        || "SELECT".equals(upperTagName) || "HR".equals(upperTagName) || "OBJECT".equals(upperTagName)
+        || "APPLET".equals(upperTagName) || "EMBED".equals(upperTagName) || "IFRAME".equals(upperTagName)
+        || "CANVAS".equals(upperTagName);
+  }
+
+  static RElement createWidgetRenderable(final HTMLElementImpl element, final RenderableContainer container,
+      final UserAgentContext ucontext, final HtmlRendererContext rcontext, final FrameContext frameContext) {
+    final String upperTag = element.getNodeName().toUpperCase();
+    if ("IMG".equals(upperTag)) {
+      return new RImgControl(element, new ImgControl((HTMLImageElementImpl) element), container, frameContext, ucontext);
+    } else if ("CANVAS".equals(upperTag)) {
+      return new RUIControl(element, new CanvasLayout.CanvasControl((HTMLCanvasElementImpl) element), container, frameContext, ucontext);
+    } else if ("INPUT".equals(upperTag)) {
+      final HTMLBaseInputElement bie = (HTMLBaseInputElement) element;
+      final BaseInputControl uiControl = createInputControl(bie);
+      if (uiControl == null) {
+        return null;
+      }
+      bie.setInputContext(uiControl);
+      return new RUIControl(element, uiControl, container, frameContext, ucontext);
+    } else if ("SELECT".equals(upperTag)) {
+      final HTMLBaseInputElement bie = (HTMLBaseInputElement) element;
+      final BaseInputControl uiControl = new InputSelectControl(bie);
+      bie.setInputContext(uiControl);
+      return new RUIControl(element, uiControl, container, frameContext, ucontext);
+    } else if ("TEXTAREA".equals(upperTag)) {
+      final HTMLBaseInputElement bie = (HTMLBaseInputElement) element;
+      final BaseInputControl control = new InputTextAreaControl(bie);
+      bie.setInputContext(control);
+      return new RUIControl(element, control, container, frameContext, ucontext);
+    } else if ("IFRAME".equals(upperTag)) {
+      final BrowserFrame frame = rcontext.createBrowserFrame();
+      ((HTMLIFrameElementImpl) element).setBrowserFrame(frame);
+      final UIControl control = new BrowserFrameUIControl(element, frame);
+      return new RUIControl(element, control, container, frameContext, ucontext);
+    } else if ("HR".equals(upperTag)) {
+      return new RUIControl(element, new HrControl(element), container, frameContext, ucontext);
+    } else if ("OBJECT".equals(upperTag) || "APPLET".equals(upperTag) || "EMBED".equals(upperTag)) {
+      final HtmlObject ho = rcontext.getHtmlObject(element);
+      return ho == null ? null : new RUIControl(element, new UIControlWrapper(ho), container, frameContext, ucontext);
+    }
+    return null;
+  }
+
   private static class ImgLayout extends CommonWidgetLayout {
     public ImgLayout() {
       super(ADD_INLINE, true);
@@ -2079,8 +2151,8 @@ public class RBlockViewport extends BaseRCollection {
 
     @Override
     protected RElement createRenderable(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
-      final ImgControl control = new ImgControl((HTMLImageElementImpl) markupElement);
-      return new RImgControl(markupElement, control, bodyLayout.container, bodyLayout.frameContext, bodyLayout.userAgentContext);
+      return createWidgetRenderable(markupElement, bodyLayout.container, bodyLayout.userAgentContext,
+          bodyLayout.rendererContext, bodyLayout.frameContext);
     }
   }
 
@@ -2252,16 +2324,17 @@ public class RBlockViewport extends BaseRCollection {
     public void layoutMarkup(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       final RenderState rs = markupElement.getRenderState();
       int display = rs.getDisplay();
-      if (display == RenderState.DISPLAY_INLINE || display == RenderState.DISPLAY_INLINE_BLOCK || display == RenderState.DISPLAY_INLINE_TABLE) {
+      if (display == RenderState.DISPLAY_INLINE || display == RenderState.DISPLAY_INLINE_BLOCK
+          || display == RenderState.DISPLAY_INLINE_TABLE || display == RenderState.DISPLAY_INLINE_FLEX) {
         // Inline elements with absolute or fixed positions need to be treated as blocks.
         // TODO: ^^Verify; is that an internal hack or a spec requirement?
         final int position = rs.getPosition();
         if ((position == RenderState.POSITION_ABSOLUTE) || (position == RenderState.POSITION_FIXED)) {
-          display = RenderState.DISPLAY_BLOCK;
+          display = (display == RenderState.DISPLAY_INLINE_FLEX) ? RenderState.DISPLAY_FLEX : RenderState.DISPLAY_BLOCK;
         } else {
           final int boxFloat = rs.getFloat();
           if (boxFloat != RenderState.FLOAT_NONE) {
-            display = RenderState.DISPLAY_BLOCK;
+            display = (display == RenderState.DISPLAY_INLINE_FLEX) ? RenderState.DISPLAY_FLEX : RenderState.DISPLAY_BLOCK;
           }
         }
       }
@@ -2296,6 +2369,12 @@ public class RBlockViewport extends BaseRCollection {
         bodyLayout.layoutRInlineBlock(markupElement);
         break;
       case RenderState.DISPLAY_INLINE_BLOCK:
+        bodyLayout.layoutRInlineBlock(markupElement);
+        break;
+      case RenderState.DISPLAY_FLEX:
+        bodyLayout.layoutRFlex(markupElement);
+        break;
+      case RenderState.DISPLAY_INLINE_FLEX:
         bodyLayout.layoutRInlineBlock(markupElement);
         break;
       default:
