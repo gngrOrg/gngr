@@ -6,6 +6,7 @@ import java.util.List;
 
 import org.lobobrowser.harness.HarnessUserAgentContext;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.parser.DocumentBuilderImpl;
 import org.w3c.dom.Document;
 import org.xml.sax.InputSource;
@@ -30,6 +31,7 @@ public class ParseForEndTagTest {
   public static void main(final String[] args) throws Exception {
     htmlMode();
     xmlMode();
+    innerHtml();
     ioErrors();
     System.out.println(checks + " checks, " + failures.size() + " failed");
     failures.forEach(f -> System.out.println("FAIL " + f));
@@ -75,6 +77,21 @@ public class ParseForEndTagTest {
     expectStyle("xml: '<![' prefix", XHTML, "<style><![x</style><p>after</p>", "<![x");
     expectStyle("xml: non-matching end tag keeps '>'", XHTML, "<style>a</div>b</style><p>after</p>", "a</div>b");
     expectStyle("xml: '</x' does not swallow the real end tag", XHTML, "<style>/*</x</style><p>after</p>", "/*</x");
+  }
+
+  private static void innerHtml() throws Exception {
+    final String fragment = "<style><![CDATA[p { color: red }]]></style><p>after</p>";
+    expectInnerHtml("html: setInnerHTML keeps CDATA", HTML, fragment, "<![CDATA[p { color: red }]]>");
+    expectInnerHtml("xml: setInnerHTML unwraps CDATA", XHTML, fragment, "p { color: red }");
+  }
+
+  private static void expectInnerHtml(final String name, final String contentType, final String fragment, final String expected)
+      throws Exception {
+    final Document doc = load(new StringReader("<div id=\"target\"></div>"), contentType);
+    final var target = (HTMLElementImpl) doc.getElementsByTagName("div").item(0);
+    target.setInnerHTML(fragment);
+    check(name, expected, target.getElementsByTagName("style").item(0).getTextContent());
+    check(name + " (node after the style element)", "after", target.getElementsByTagName("p").item(0).getTextContent());
   }
 
   private static void ioErrors() {
