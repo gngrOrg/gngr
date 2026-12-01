@@ -65,6 +65,8 @@ public class HtmlParser {
 
   // TODO: The quirks mode should go
   private static final boolean QUIRKS_MODE = true;
+  private static final String CDATA_START = "[CDATA[";
+  private static final int NO_PENDING_CHAR = -2;
   private Node lastRootElement = null;
   private Node lastHeadElement = null;
   private Node lastBodyElement = null;
@@ -1024,8 +1026,10 @@ public class HtmlParser {
       throws IOException, SAXException {
     final Document doc = this.document;
     int intCh;
+    int pendingCh = NO_PENDING_CHAR;
     StringBuffer sb = new StringBuffer();
-    while ((intCh = reader.read()) != -1) {
+    while ((intCh = (pendingCh != NO_PENDING_CHAR) ? pendingCh : reader.read()) != -1) {
+      pendingCh = NO_PENDING_CHAR;
       char ch = (char) intCh;
       if (ch == '<') {
         intCh = reader.read();
@@ -1063,14 +1067,21 @@ public class HtmlParser {
             sb.append("</");
             sb.append(tempBuffer);
           } else if (ch == '!') {
-            final String nextSeven = readN(reader, 7);
-            if ("[CDATA[".equals(nextSeven)) {
+            int matched = 0;
+            int next = -1;
+            while (matched < CDATA_START.length()) {
+              next = reader.read();
+              if (next != CDATA_START.charAt(matched)) {
+                break;
+              }
+              matched++;
+            }
+            if (matched == CDATA_START.length()) {
               readCData(reader, sb);
             } else {
-              sb.append('!');
-              if (nextSeven != null) {
-                sb.append(nextSeven);
-              }
+              sb.append("<!");
+              sb.append(CDATA_START, 0, matched);
+              pendingCh = next;
             }
           } else {
             sb.append('<');
