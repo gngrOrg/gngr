@@ -23,8 +23,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Pure, Swing-free CSS Flexbox single-line layout solver implementing
- * CSS Flexbox Level 1 §9 sizing and alignment math.
+ * Pure, Swing-free CSS Flexbox layout solver implementing
+ * CSS Flexbox Level 1 §9 multi-line sizing, alignment, reversal, and auto margins.
  */
 final class FlexLayoutSolver {
 
@@ -38,12 +38,19 @@ final class FlexLayoutSolver {
     STRETCH, FLEX_START, FLEX_END, CENTER, BASELINE
   }
 
+  enum AlignContent {
+    STRETCH, FLEX_START, FLEX_END, CENTER, SPACE_BETWEEN, SPACE_AROUND
+  }
+
   enum AlignSelf {
     AUTO, STRETCH, FLEX_START, FLEX_END, CENTER, BASELINE
   }
 
   static final class ContainerSpec {
     final boolean isRow;
+    final boolean mainReverse;
+    final boolean wrap;
+    final boolean crossReverse;
     final Integer definiteInnerMainSize;
     final Integer definiteInnerCrossSize;
     final Integer minInnerMainSize;
@@ -52,6 +59,7 @@ final class FlexLayoutSolver {
     final Integer maxInnerCrossSize;
     final JustifyContent justifyContent;
     final AlignItems alignItems;
+    final AlignContent alignContent;
 
     ContainerSpec(final boolean isRow,
         final Integer definiteInnerMainSize,
@@ -62,7 +70,28 @@ final class FlexLayoutSolver {
         final Integer maxInnerCrossSize,
         final JustifyContent justifyContent,
         final AlignItems alignItems) {
+      this(isRow, false, false, false, definiteInnerMainSize, definiteInnerCrossSize,
+          minInnerMainSize, maxInnerMainSize, minInnerCrossSize, maxInnerCrossSize,
+          justifyContent, alignItems, AlignContent.STRETCH);
+    }
+
+    ContainerSpec(final boolean isRow,
+        final boolean mainReverse,
+        final boolean wrap,
+        final boolean crossReverse,
+        final Integer definiteInnerMainSize,
+        final Integer definiteInnerCrossSize,
+        final Integer minInnerMainSize,
+        final Integer maxInnerMainSize,
+        final Integer minInnerCrossSize,
+        final Integer maxInnerCrossSize,
+        final JustifyContent justifyContent,
+        final AlignItems alignItems,
+        final AlignContent alignContent) {
       this.isRow = isRow;
+      this.mainReverse = mainReverse;
+      this.wrap = wrap;
+      this.crossReverse = crossReverse;
       this.definiteInnerMainSize = definiteInnerMainSize;
       this.definiteInnerCrossSize = definiteInnerCrossSize;
       this.minInnerMainSize = minInnerMainSize;
@@ -71,6 +100,7 @@ final class FlexLayoutSolver {
       this.maxInnerCrossSize = maxInnerCrossSize;
       this.justifyContent = justifyContent == null ? JustifyContent.FLEX_START : justifyContent;
       this.alignItems = alignItems == null ? AlignItems.STRETCH : alignItems;
+      this.alignContent = alignContent == null ? AlignContent.STRETCH : alignContent;
     }
   }
 
@@ -91,6 +121,10 @@ final class FlexLayoutSolver {
     final int marginCrossStart;
     final int marginCrossEnd;
     final AlignSelf alignSelf;
+    final boolean marginMainStartAuto;
+    final boolean marginMainEndAuto;
+    final boolean marginCrossStartAuto;
+    final boolean marginCrossEndAuto;
 
     ItemSpec(final double flexGrow,
         final double flexShrink,
@@ -108,6 +142,32 @@ final class FlexLayoutSolver {
         final int marginCrossStart,
         final int marginCrossEnd,
         final AlignSelf alignSelf) {
+      this(flexGrow, flexShrink, flexBaseSize, minMainSize, maxMainSize, definiteCrossSize, measuredCrossSize,
+          minCrossSize, maxCrossSize, mainBorderPadding, crossBorderPadding,
+          marginMainStart, marginMainEnd, marginCrossStart, marginCrossEnd, alignSelf,
+          false, false, false, false);
+    }
+
+    ItemSpec(final double flexGrow,
+        final double flexShrink,
+        final int flexBaseSize,
+        final Integer minMainSize,
+        final Integer maxMainSize,
+        final Integer definiteCrossSize,
+        final int measuredCrossSize,
+        final Integer minCrossSize,
+        final Integer maxCrossSize,
+        final int mainBorderPadding,
+        final int crossBorderPadding,
+        final int marginMainStart,
+        final int marginMainEnd,
+        final int marginCrossStart,
+        final int marginCrossEnd,
+        final AlignSelf alignSelf,
+        final boolean marginMainStartAuto,
+        final boolean marginMainEndAuto,
+        final boolean marginCrossStartAuto,
+        final boolean marginCrossEndAuto) {
       this.flexGrow = Math.max(0.0, flexGrow);
       this.flexShrink = Math.max(0.0, flexShrink);
       this.flexBaseSize = Math.max(0, flexBaseSize);
@@ -124,6 +184,10 @@ final class FlexLayoutSolver {
       this.marginCrossStart = marginCrossStart;
       this.marginCrossEnd = marginCrossEnd;
       this.alignSelf = alignSelf == null ? AlignSelf.AUTO : alignSelf;
+      this.marginMainStartAuto = marginMainStartAuto;
+      this.marginMainEndAuto = marginMainEndAuto;
+      this.marginCrossStartAuto = marginCrossStartAuto;
+      this.marginCrossEndAuto = marginCrossEndAuto;
     }
 
     int outerExtraMain() {
@@ -135,13 +199,29 @@ final class FlexLayoutSolver {
     }
   }
 
+  static final class FlexLine {
+    final int startIndex;
+    final int endIndex;
+
+    FlexLine(final int startIndex, final int endIndex) {
+      this.startIndex = startIndex;
+      this.endIndex = endIndex;
+    }
+
+    int size() {
+      return this.endIndex - this.startIndex;
+    }
+  }
+
   static final class MainAxisResult {
     final int containerInnerMainSize;
     final int[] contentMainSizes;
+    final List<FlexLine> lines;
 
-    MainAxisResult(final int containerInnerMainSize, final int[] contentMainSizes) {
+    MainAxisResult(final int containerInnerMainSize, final int[] contentMainSizes, final List<FlexLine> lines) {
       this.containerInnerMainSize = containerInnerMainSize;
       this.contentMainSizes = contentMainSizes;
+      this.lines = Collections.unmodifiableList(lines);
     }
   }
 
@@ -194,14 +274,14 @@ final class FlexLayoutSolver {
       final int emptyMain = clampContainerSize(
           container.definiteInnerMainSize != null ? container.definiteInnerMainSize.intValue() : 0,
           container.minInnerMainSize, container.maxInnerMainSize);
-      return new MainAxisResult(emptyMain, new int[0]);
+      return new MainAxisResult(emptyMain, new int[0], Collections.emptyList());
     }
 
     final int[] minMain = new int[n];
     final int[] maxMain = new int[n];
     final int[] hypotheticalMain = new int[n];
     final int[] outerExtraMain = new int[n];
-    int sumHypotheticalOuter = 0;
+    final int[] outerHypotheticalMain = new int[n];
 
     for (int i = 0; i < n; i++) {
       final ItemSpec item = items.get(i);
@@ -209,48 +289,109 @@ final class FlexLayoutSolver {
       maxMain[i] = item.maxMainSize == null ? Integer.MAX_VALUE : Math.max(minMain[i], item.maxMainSize.intValue());
       hypotheticalMain[i] = clampInt(item.flexBaseSize, minMain[i], maxMain[i]);
       outerExtraMain[i] = item.outerExtraMain();
+      outerHypotheticalMain[i] = hypotheticalMain[i] + outerExtraMain[i];
+    }
+
+    // CSS Flexbox §9.3: Collect flex items into flex lines.
+    final List<FlexLine> lines = new ArrayList<>();
+    if (!container.wrap) {
+      lines.add(new FlexLine(0, n));
+    } else if (container.definiteInnerMainSize != null || container.maxInnerMainSize != null) {
+      final int wrapBase = container.definiteInnerMainSize != null
+          ? container.definiteInnerMainSize.intValue()
+          : container.maxInnerMainSize.intValue();
+      final int wrapLimit = clampContainerSize(wrapBase, container.minInnerMainSize, container.maxInnerMainSize);
+      int lineStart = 0;
+      int lineUsed = outerHypotheticalMain[0];
+      for (int i = 1; i < n; i++) {
+        if (lineUsed + outerHypotheticalMain[i] > wrapLimit) {
+          lines.add(new FlexLine(lineStart, i));
+          lineStart = i;
+          lineUsed = outerHypotheticalMain[i];
+        } else {
+          lineUsed += outerHypotheticalMain[i];
+        }
+      }
+      lines.add(new FlexLine(lineStart, n));
+    } else {
+      lines.add(new FlexLine(0, n));
+    }
+
+    final int rawContainerMain;
+    if (container.definiteInnerMainSize != null) {
+      rawContainerMain = container.definiteInnerMainSize.intValue();
+    } else {
+      int maxLineOuter = 0;
+      for (final FlexLine line : lines) {
+        int lineSum = 0;
+        for (int i = line.startIndex; i < line.endIndex; i++) {
+          lineSum += outerHypotheticalMain[i];
+        }
+        maxLineOuter = Math.max(maxLineOuter, lineSum);
+      }
+      rawContainerMain = maxLineOuter;
+    }
+    final int containerMain = clampContainerSize(rawContainerMain, container.minInnerMainSize, container.maxInnerMainSize);
+
+    final int[] resolved = new int[n];
+    for (final FlexLine line : lines) {
+      resolveLineMainSizes(items, line.startIndex, line.endIndex, containerMain,
+          minMain, maxMain, hypotheticalMain, outerExtraMain, resolved);
+    }
+
+    return new MainAxisResult(containerMain, resolved, lines);
+  }
+
+  private static void resolveLineMainSizes(final List<ItemSpec> items, final int start, final int end,
+      final int containerMain, final int[] minMain, final int[] maxMain, final int[] hypotheticalMain,
+      final int[] outerExtraMain, final int[] resolvedOut) {
+    final int count = end - start;
+    if (count <= 0) {
+      return;
+    }
+
+    int sumHypotheticalOuter = 0;
+    for (int i = start; i < end; i++) {
       sumHypotheticalOuter += hypotheticalMain[i] + outerExtraMain[i];
     }
 
-    final int rawContainerMain = container.definiteInnerMainSize != null
-        ? container.definiteInnerMainSize.intValue()
-        : sumHypotheticalOuter;
-    final int containerMain = clampContainerSize(rawContainerMain, container.minInnerMainSize, container.maxInnerMainSize);
-
     final boolean growing = sumHypotheticalOuter < containerMain;
-    final boolean[] frozen = new boolean[n];
-    final double[] target = new double[n];
+    final boolean[] frozen = new boolean[count];
+    final double[] target = new double[count];
     int unfrozenCount = 0;
 
-    for (int i = 0; i < n; i++) {
+    for (int k = 0; k < count; k++) {
+      final int i = start + k;
       final ItemSpec item = items.get(i);
       final double factor = growing ? item.flexGrow : item.flexShrink;
       final boolean baseViolation = growing
           ? item.flexBaseSize > hypotheticalMain[i]
           : item.flexBaseSize < hypotheticalMain[i];
       if (factor <= 0.0 || baseViolation) {
-        frozen[i] = true;
-        target[i] = hypotheticalMain[i];
+        frozen[k] = true;
+        target[k] = hypotheticalMain[i];
       } else {
-        target[i] = item.flexBaseSize;
+        target[k] = item.flexBaseSize;
         unfrozenCount++;
       }
     }
 
     double initialUsed = 0.0;
-    for (int i = 0; i < n; i++) {
-      final double mainVal = frozen[i] ? target[i] : items.get(i).flexBaseSize;
+    for (int k = 0; k < count; k++) {
+      final int i = start + k;
+      final double mainVal = frozen[k] ? target[k] : items.get(i).flexBaseSize;
       initialUsed += mainVal + outerExtraMain[i];
     }
     final double initialFreeSpace = containerMain - initialUsed;
 
-    final double[] clamped = new double[n];
+    final double[] clamped = new double[count];
     while (unfrozenCount > 0) {
       double usedSpace = 0.0;
       double sumFlexFactors = 0.0;
-      for (int i = 0; i < n; i++) {
-        if (frozen[i]) {
-          usedSpace += target[i] + outerExtraMain[i];
+      for (int k = 0; k < count; k++) {
+        final int i = start + k;
+        if (frozen[k]) {
+          usedSpace += target[k] + outerExtraMain[i];
         } else {
           final ItemSpec item = items.get(i);
           usedSpace += item.flexBaseSize + outerExtraMain[i];
@@ -268,85 +409,86 @@ final class FlexLayoutSolver {
 
       if (Math.abs(remainingFreeSpace) > EPSILON && sumFlexFactors > 0.0) {
         if (growing) {
-          for (int i = 0; i < n; i++) {
-            if (!frozen[i]) {
-              final ItemSpec item = items.get(i);
-              target[i] = item.flexBaseSize + remainingFreeSpace * (item.flexGrow / sumFlexFactors);
+          for (int k = 0; k < count; k++) {
+            if (!frozen[k]) {
+              final ItemSpec item = items.get(start + k);
+              target[k] = item.flexBaseSize + remainingFreeSpace * (item.flexGrow / sumFlexFactors);
             }
           }
         } else {
           double sumScaledShrink = 0.0;
-          for (int i = 0; i < n; i++) {
-            if (!frozen[i]) {
-              final ItemSpec item = items.get(i);
+          for (int k = 0; k < count; k++) {
+            if (!frozen[k]) {
+              final ItemSpec item = items.get(start + k);
               sumScaledShrink += item.flexShrink * item.flexBaseSize;
             }
           }
           if (sumScaledShrink > 0.0) {
-            for (int i = 0; i < n; i++) {
-              if (!frozen[i]) {
-                final ItemSpec item = items.get(i);
+            for (int k = 0; k < count; k++) {
+              if (!frozen[k]) {
+                final ItemSpec item = items.get(start + k);
                 final double scaledShrink = item.flexShrink * item.flexBaseSize;
-                target[i] = item.flexBaseSize + remainingFreeSpace * (scaledShrink / sumScaledShrink);
+                target[k] = item.flexBaseSize + remainingFreeSpace * (scaledShrink / sumScaledShrink);
               }
             }
           } else {
-            for (int i = 0; i < n; i++) {
-              if (!frozen[i]) {
-                target[i] = items.get(i).flexBaseSize;
+            for (int k = 0; k < count; k++) {
+              if (!frozen[k]) {
+                target[k] = items.get(start + k).flexBaseSize;
               }
             }
           }
         }
       } else {
-        for (int i = 0; i < n; i++) {
-          if (!frozen[i]) {
-            target[i] = items.get(i).flexBaseSize;
+        for (int k = 0; k < count; k++) {
+          if (!frozen[k]) {
+            target[k] = items.get(start + k).flexBaseSize;
           }
         }
       }
 
       double totalViolation = 0.0;
-      for (int i = 0; i < n; i++) {
-        if (!frozen[i]) {
-          clamped[i] = clampDouble(target[i], minMain[i], maxMain[i]);
-          totalViolation += clamped[i] - target[i];
+      for (int k = 0; k < count; k++) {
+        if (!frozen[k]) {
+          final int i = start + k;
+          clamped[k] = clampDouble(target[k], minMain[i], maxMain[i]);
+          totalViolation += clamped[k] - target[k];
         }
       }
 
       int newlyFrozen = 0;
       if (Math.abs(totalViolation) < EPSILON) {
-        for (int i = 0; i < n; i++) {
-          if (!frozen[i]) {
-            target[i] = clamped[i];
-            frozen[i] = true;
+        for (int k = 0; k < count; k++) {
+          if (!frozen[k]) {
+            target[k] = clamped[k];
+            frozen[k] = true;
             newlyFrozen++;
           }
         }
         break;
       } else if (totalViolation > 0.0) {
-        for (int i = 0; i < n; i++) {
-          if (!frozen[i] && (clamped[i] - target[i]) > EPSILON) {
-            target[i] = clamped[i];
-            frozen[i] = true;
+        for (int k = 0; k < count; k++) {
+          if (!frozen[k] && (clamped[k] - target[k]) > EPSILON) {
+            target[k] = clamped[k];
+            frozen[k] = true;
             newlyFrozen++;
           }
         }
       } else {
-        for (int i = 0; i < n; i++) {
-          if (!frozen[i] && (clamped[i] - target[i]) < -EPSILON) {
-            target[i] = clamped[i];
-            frozen[i] = true;
+        for (int k = 0; k < count; k++) {
+          if (!frozen[k] && (clamped[k] - target[k]) < -EPSILON) {
+            target[k] = clamped[k];
+            frozen[k] = true;
             newlyFrozen++;
           }
         }
       }
 
       if (newlyFrozen == 0) {
-        for (int i = 0; i < n; i++) {
-          if (!frozen[i]) {
-            target[i] = clamped[i];
-            frozen[i] = true;
+        for (int k = 0; k < count; k++) {
+          if (!frozen[k]) {
+            target[k] = clamped[k];
+            frozen[k] = true;
           }
         }
         break;
@@ -354,8 +496,7 @@ final class FlexLayoutSolver {
       unfrozenCount -= newlyFrozen;
     }
 
-    final int[] resolved = roundWithLargestRemainder(target, minMain, maxMain);
-    return new MainAxisResult(containerMain, resolved);
+    roundWithLargestRemainder(target, minMain, maxMain, start, resolvedOut);
   }
 
   static LayoutResult resolveCrossAndPositions(final ContainerSpec container,
@@ -380,7 +521,6 @@ final class FlexLayoutSolver {
     final int[] outerExtraMain = new int[n];
     final int[] outerExtraCross = new int[n];
     final int[] hypotheticalCross = new int[n];
-    int maxOuterCross = 0;
 
     for (int i = 0; i < n; i++) {
       final ItemSpec item = items.get(i);
@@ -392,67 +532,190 @@ final class FlexLayoutSolver {
           ? Math.max(0, item.definiteCrossSize.intValue())
           : Math.max(0, measuredContentCrossSizes[i]);
       hypotheticalCross[i] = clampInt(baseCross, minCross[i], maxCross[i]);
-      maxOuterCross = Math.max(maxOuterCross, hypotheticalCross[i] + outerExtraCross[i]);
+    }
+
+    final List<FlexLine> lines = mainResult.lines;
+    final int lineCount = lines.size();
+    final int[] lineCross = new int[lineCount];
+
+    if (!container.wrap && container.definiteInnerCrossSize != null) {
+      lineCross[0] = clampContainerSize(container.definiteInnerCrossSize.intValue(),
+          container.minInnerCrossSize, container.maxInnerCrossSize);
+    } else {
+      for (int l = 0; l < lineCount; l++) {
+        final FlexLine line = lines.get(l);
+        int maxOuterCross = 0;
+        for (int i = line.startIndex; i < line.endIndex; i++) {
+          maxOuterCross = Math.max(maxOuterCross, hypotheticalCross[i] + outerExtraCross[i]);
+        }
+        lineCross[l] = maxOuterCross;
+      }
+      if (!container.wrap && lineCount > 0) {
+        lineCross[0] = clampContainerSize(lineCross[0], container.minInnerCrossSize, container.maxInnerCrossSize);
+      }
+    }
+
+    int sumLineCross = 0;
+    for (int l = 0; l < lineCount; l++) {
+      sumLineCross += lineCross[l];
     }
 
     final int rawContainerCross = container.definiteInnerCrossSize != null
         ? container.definiteInnerCrossSize.intValue()
-        : maxOuterCross;
-    final int lineCross = clampContainerSize(rawContainerCross, container.minInnerCrossSize, container.maxInnerCrossSize);
+        : sumLineCross;
+    final int containerCross = clampContainerSize(rawContainerCross,
+        container.minInnerCrossSize, container.maxInnerCrossSize);
 
-    final int[] finalCross = new int[n];
-    final AlignSelf[] effectiveAlign = new AlignSelf[n];
-    int totalOuterMain = 0;
-    for (int i = 0; i < n; i++) {
-      final ItemSpec item = items.get(i);
-      effectiveAlign[i] = resolveEffectiveAlign(item.alignSelf, container.alignItems);
-      if (effectiveAlign[i] == AlignSelf.STRETCH && item.definiteCrossSize == null) {
-        finalCross[i] = clampInt(Math.max(0, lineCross - outerExtraCross[i]), minCross[i], maxCross[i]);
-      } else {
-        finalCross[i] = hypotheticalCross[i];
+    // CSS Flexbox §9.4 step 9: align-content: stretch on multi-line containers.
+    if (container.wrap && container.alignContent == AlignContent.STRETCH && lineCount > 0) {
+      final int freeCross = containerCross - sumLineCross;
+      if (freeCross > 0) {
+        final int baseAdd = freeCross / lineCount;
+        final int rem = freeCross % lineCount;
+        for (int l = 0; l < lineCount; l++) {
+          lineCross[l] += baseAdd + (l < rem ? 1 : 0);
+        }
+        sumLineCross = containerCross;
       }
-      totalOuterMain += resolvedMain[i] + outerExtraMain[i];
     }
 
-    final int remainingMain = containerMain - totalOuterMain;
+    final int[] lineCrossPos = new int[lineCount];
+    if (!container.wrap) {
+      if (lineCount > 0) {
+        lineCrossPos[0] = 0;
+      }
+    } else {
+      final int remainingCross = containerCross - sumLineCross;
+      int runningCross = 0;
+      for (int l = 0; l < lineCount; l++) {
+        final int offset = computeAlignContentOffset(container.alignContent, l, lineCount, remainingCross);
+        lineCrossPos[l] = runningCross + offset;
+        runningCross += lineCross[l];
+      }
+    }
+
     final List<ItemPlacement> placements = new ArrayList<>(n);
-    int runningMain = 0;
-
-    for (int i = 0; i < n; i++) {
-      final int outerMain = resolvedMain[i] + outerExtraMain[i];
-      final int outerCross = finalCross[i] + outerExtraCross[i];
-
-      final int mainOffset = computeJustifyOffset(container.justifyContent, i, n, remainingMain);
-      final int mainPos = runningMain + mainOffset;
-      runningMain += outerMain;
-
-      final int crossFree = lineCross - outerCross;
-      final int crossPos;
-      switch (effectiveAlign[i]) {
-      case FLEX_END:
-        crossPos = crossFree;
-        break;
-      case CENTER:
-        crossPos = crossFree / 2;
-        break;
-      case FLEX_START:
-      case STRETCH:
-      case BASELINE:
-      default:
-        crossPos = 0;
-        break;
+    for (int l = 0; l < lineCount; l++) {
+      final FlexLine line = lines.get(l);
+      int lineTotalOuterMain = 0;
+      int mainAutoCount = 0;
+      for (int i = line.startIndex; i < line.endIndex; i++) {
+        final ItemSpec item = items.get(i);
+        lineTotalOuterMain += resolvedMain[i] + outerExtraMain[i];
+        if (item.marginMainStartAuto) {
+          mainAutoCount++;
+        }
+        if (item.marginMainEndAuto) {
+          mainAutoCount++;
+        }
       }
 
-      if (container.isRow) {
-        placements.add(new ItemPlacement(mainPos, crossPos, resolvedMain[i], finalCross[i], outerMain, outerCross));
-      } else {
-        placements.add(new ItemPlacement(crossPos, mainPos, finalCross[i], resolvedMain[i], outerCross, outerMain));
+      final int remainingMain = containerMain - lineTotalOuterMain;
+      final boolean useMainAuto = remainingMain > 0 && mainAutoCount > 0;
+      final int baseAuto = useMainAuto ? (remainingMain / mainAutoCount) : 0;
+      final int remAuto = useMainAuto ? (remainingMain % mainAutoCount) : 0;
+      int autoIdx = 0;
+      int runningMain = 0;
+
+      for (int i = line.startIndex; i < line.endIndex; i++) {
+        final ItemSpec item = items.get(i);
+        final AlignSelf effectiveAlign = resolveEffectiveAlign(item.alignSelf, container.alignItems);
+        final boolean hasCrossAuto = item.marginCrossStartAuto || item.marginCrossEndAuto;
+
+        final int finalCross;
+        if (effectiveAlign == AlignSelf.STRETCH && item.definiteCrossSize == null && !hasCrossAuto) {
+          finalCross = clampInt(Math.max(0, lineCross[l] - outerExtraCross[i]), minCross[i], maxCross[i]);
+        } else {
+          finalCross = hypotheticalCross[i];
+        }
+
+        final int outerMain = resolvedMain[i] + outerExtraMain[i];
+        final int outerCross = finalCross + outerExtraCross[i];
+
+        final int flowMainPos;
+        if (useMainAuto) {
+          final int addStart = item.marginMainStartAuto ? (baseAuto + (autoIdx++ < remAuto ? 1 : 0)) : 0;
+          final int addEnd = item.marginMainEndAuto ? (baseAuto + (autoIdx++ < remAuto ? 1 : 0)) : 0;
+          flowMainPos = runningMain + addStart;
+          runningMain += addStart + outerMain + addEnd;
+        } else {
+          final int mainOffset = computeJustifyOffset(container.justifyContent, i - line.startIndex, line.size(),
+              remainingMain);
+          flowMainPos = runningMain + mainOffset;
+          runningMain += outerMain;
+        }
+
+        final int crossFree = lineCross[l] - outerCross;
+        final int itemCrossOffset;
+        if (hasCrossAuto) {
+          if (crossFree > 0) {
+            if (item.marginCrossStartAuto && item.marginCrossEndAuto) {
+              itemCrossOffset = crossFree / 2;
+            } else if (item.marginCrossStartAuto) {
+              itemCrossOffset = crossFree;
+            } else {
+              itemCrossOffset = 0;
+            }
+          } else {
+            itemCrossOffset = container.crossReverse ? crossFree : 0;
+          }
+        } else {
+          switch (effectiveAlign) {
+          case FLEX_END:
+            itemCrossOffset = crossFree;
+            break;
+          case CENTER:
+            itemCrossOffset = crossFree / 2;
+            break;
+          case FLEX_START:
+          case STRETCH:
+          case BASELINE:
+          default:
+            itemCrossOffset = 0;
+            break;
+          }
+        }
+        final int flowCrossPos = lineCrossPos[l] + itemCrossOffset;
+
+        final int physMainPos = container.mainReverse ? (containerMain - (flowMainPos + outerMain)) : flowMainPos;
+        final int physCrossPos = container.crossReverse ? (containerCross - (flowCrossPos + outerCross)) : flowCrossPos;
+
+        if (container.isRow) {
+          placements.add(new ItemPlacement(physMainPos, physCrossPos, resolvedMain[i], finalCross, outerMain, outerCross));
+        } else {
+          placements.add(new ItemPlacement(physCrossPos, physMainPos, finalCross, resolvedMain[i], outerCross, outerMain));
+        }
       }
     }
 
     return container.isRow
-        ? new LayoutResult(containerMain, lineCross, placements)
-        : new LayoutResult(lineCross, containerMain, placements);
+        ? new LayoutResult(containerMain, containerCross, placements)
+        : new LayoutResult(containerCross, containerMain, placements);
+  }
+
+  private static int computeAlignContentOffset(final AlignContent alignContent, final int index, final int count,
+      final int remainingCross) {
+    final JustifyContent mapped;
+    switch (alignContent) {
+    case FLEX_END:
+      mapped = JustifyContent.FLEX_END;
+      break;
+    case CENTER:
+      mapped = JustifyContent.CENTER;
+      break;
+    case SPACE_BETWEEN:
+      mapped = JustifyContent.SPACE_BETWEEN;
+      break;
+    case SPACE_AROUND:
+      mapped = JustifyContent.SPACE_AROUND;
+      break;
+    case STRETCH:
+    case FLEX_START:
+    default:
+      mapped = JustifyContent.FLEX_START;
+      break;
+    }
+    return computeJustifyOffset(mapped, index, count, remainingCross);
   }
 
   private static int computeJustifyOffset(final JustifyContent justify, final int index, final int count,
@@ -497,37 +760,38 @@ final class FlexLayoutSolver {
     }
   }
 
-  private static int[] roundWithLargestRemainder(final double[] target, final int[] minMain, final int[] maxMain) {
-    final int n = target.length;
-    final int[] resolved = new int[n];
+  private static void roundWithLargestRemainder(final double[] target, final int[] minMain, final int[] maxMain,
+      final int start, final int[] resolvedOut) {
+    final int count = target.length;
     double exactSum = 0.0;
     int floorSum = 0;
-    for (int i = 0; i < n; i++) {
-      exactSum += target[i];
-      resolved[i] = clampInt((int) Math.floor(target[i] + EPSILON), minMain[i], maxMain[i]);
-      floorSum += resolved[i];
+    for (int k = 0; k < count; k++) {
+      final int i = start + k;
+      exactSum += target[k];
+      resolvedOut[i] = clampInt((int) Math.floor(target[k] + EPSILON), minMain[i], maxMain[i]);
+      floorSum += resolvedOut[i];
     }
 
     int remainder = (int) Math.round(exactSum) - floorSum;
     while (remainder > 0) {
-      int bestIdx = -1;
+      int bestK = -1;
       double bestFrac = -1.0;
-      for (int i = 0; i < n; i++) {
-        if (resolved[i] < maxMain[i]) {
-          final double frac = target[i] - resolved[i];
+      for (int k = 0; k < count; k++) {
+        final int i = start + k;
+        if (resolvedOut[i] < maxMain[i]) {
+          final double frac = target[k] - resolvedOut[i];
           if (frac > bestFrac + EPSILON) {
             bestFrac = frac;
-            bestIdx = i;
+            bestK = k;
           }
         }
       }
-      if (bestIdx < 0) {
+      if (bestK < 0) {
         break;
       }
-      resolved[bestIdx]++;
+      resolvedOut[start + bestK]++;
       remainder--;
     }
-    return resolved;
   }
 
   private static int clampContainerSize(final int size, final Integer minVal, final Integer maxVal) {

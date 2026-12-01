@@ -43,6 +43,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
+import org.lobobrowser.html.domimpl.UINode;
 import org.lobobrowser.html.style.BackgroundInfo;
 import org.lobobrowser.html.style.BorderInfo;
 import org.lobobrowser.html.style.HtmlInsets;
@@ -107,6 +108,21 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   private boolean ignoreDeclaredWidth = false;
   private boolean ignoreDeclaredHeight = false;
   private boolean suppressAutoMargins = false;
+  private boolean activeDefiniteContentWidth = false;
+  private boolean activeDefiniteContentHeight = false;
+
+  void setActiveDefiniteContentSize(final boolean definiteWidth, final boolean definiteHeight) {
+    this.activeDefiniteContentWidth = definiteWidth;
+    this.activeDefiniteContentHeight = definiteHeight;
+  }
+
+  boolean hasDefiniteContentWidth() {
+    return (this.forcedContentWidth != null) || this.activeDefiniteContentWidth;
+  }
+
+  boolean hasDefiniteContentHeight() {
+    return (this.forcedContentHeight != null) || this.activeDefiniteContentHeight;
+  }
 
   void setFlexLayoutOverrides(final Integer forcedContentWidth, final Integer forcedContentHeight,
       final boolean suppressAutoMargins) {
@@ -248,6 +264,16 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     final ModelNode parentNode = getModelNode().getParentModelNode();
     if (parentNode instanceof HTMLElementImpl) {
       final HTMLElementImpl element = (HTMLElementImpl) parentNode;
+      final UINode uiNode = element.getUINode();
+      if (uiNode instanceof BaseElementRenderable) {
+        final BaseElementRenderable parentRenderable = (BaseElementRenderable) uiNode;
+        if (parentRenderable.hasDefiniteContentHeight()) {
+          return true;
+        }
+        if (parentRenderable.isIgnoreDeclaredHeight()) {
+          return false;
+        }
+      }
       final CSS2Properties props = element.getCurrentStyle();
       final String decHeight = props.getHeight();
       return !(Strings.isBlank(decHeight) || "auto".equals(decHeight));
@@ -259,6 +285,16 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     final ModelNode parentNode = getModelNode().getParentModelNode();
     if (parentNode instanceof HTMLElementImpl) {
       final HTMLElementImpl element = (HTMLElementImpl) parentNode;
+      final UINode uiNode = element.getUINode();
+      if (uiNode instanceof BaseElementRenderable) {
+        final BaseElementRenderable parentRenderable = (BaseElementRenderable) uiNode;
+        if (parentRenderable.hasDefiniteContentWidth()) {
+          return true;
+        }
+        if (parentRenderable.isIgnoreDeclaredWidth()) {
+          return false;
+        }
+      }
       final CSS2Properties props = element.getCurrentStyle();
       final String decWidth = props.getWidth();
       return !(Strings.isBlank(decWidth) || "auto".equals(decWidth));

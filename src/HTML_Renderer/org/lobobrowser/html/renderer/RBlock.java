@@ -518,6 +518,7 @@ public class RBlock extends BaseBlockyRenderable {
     final boolean ignoreH = this.isIgnoreDeclaredHeight();
     final boolean suppressAutoMargins = this.isSuppressAutoMargins();
 
+    final int origTentativeAvailWidth = tentativeAvailWidth;
     final Integer rawMaxWidth = (forcedW != null || ignoreW) ? null : getDeclaredMaxWidth(renderState, tentativeAvailWidth);
     final Integer declaredMaxWidth = rawMaxWidth == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMaxWidth));
     final Integer rawMaxHeight = (forcedH != null || ignoreH) ? null : getDeclaredMaxHeight(renderState, tentativeAvailHeight);
@@ -552,10 +553,10 @@ public class RBlock extends BaseBlockyRenderable {
       declaredWidth = -1;
       declaredMinWidth = null;
     } else {
-      final Integer rawDw = this.getDeclaredWidth(renderState, actualAvailWidth);
+      final Integer rawDw = this.getDeclaredWidth(renderState, origTentativeAvailWidth);
       dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
       declaredWidth = dw == null ? -1 : dw.intValue();
-      final Integer rawMinW = getDeclaredMinWidth(renderState, tentativeAvailWidth);
+      final Integer rawMinW = getDeclaredMinWidth(renderState, origTentativeAvailWidth);
       declaredMinWidth = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
       if ((declaredMinWidth != null) && declaredMinWidth > 0) {
         declaredWidth = dw == null ? declaredMinWidth : Math.max(declaredWidth, declaredMinWidth);

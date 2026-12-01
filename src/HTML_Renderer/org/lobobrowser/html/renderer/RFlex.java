@@ -47,6 +47,7 @@ import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.html.style.JStyleProperties;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.RenderStateDelegator;
+import org.lobobrowser.html.style.RenderThreadState;
 import org.lobobrowser.ua.UserAgentContext;
 import org.w3c.dom.Node;
 
@@ -261,6 +262,7 @@ class RFlex extends BaseBlockyRenderable {
 
     final int tentativeAvailW = Math.max(0, availWidth - insetsW);
     final int tentativeAvailH = Math.max(0, availHeight - insetsH);
+    final boolean overrideNoWrap = RenderThreadState.getState().overrideNoWrap;
 
     final Integer containerMinW;
     final Integer containerMaxW;
@@ -279,11 +281,11 @@ class RFlex extends BaseBlockyRenderable {
       final Integer rawMinW = getDeclaredMinWidth(rs, tentativeAvailW);
       containerMinW = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
       final int actualAvailW = containerMaxW != null ? Math.min(tentativeAvailW, containerMaxW.intValue()) : tentativeAvailW;
-      final Integer rawDw = getDeclaredWidth(rs, Math.max(0, actualAvailW));
+      final Integer rawDw = getDeclaredWidth(rs, Math.max(0, tentativeAvailW));
       final Integer dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
       if (dw != null) {
         definiteInnerW = dw;
-      } else if (expandWidth) {
+      } else if (expandWidth && !overrideNoWrap) {
         definiteInnerW = Integer.valueOf(Math.max(0, actualAvailW));
       } else {
         definiteInnerW = null;
@@ -307,7 +309,7 @@ class RFlex extends BaseBlockyRenderable {
       final Integer rawMinH = getDeclaredMinHeight(rs, tentativeAvailH);
       containerMinH = rawMinH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMinH.intValue()));
       final int actualAvailH = containerMaxH != null ? Math.min(tentativeAvailH, containerMaxH.intValue()) : tentativeAvailH;
-      final Integer rawDh = getDeclaredHeight(rs, Math.max(0, actualAvailH));
+      final Integer rawDh = getDeclaredHeight(rs, Math.max(0, tentativeAvailH));
       final Integer dh = rawDh == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawDh.intValue()));
       if (dh != null) {
         definiteInnerH = dh;
@@ -322,206 +324,275 @@ class RFlex extends BaseBlockyRenderable {
     final int availItemH = definiteInnerH != null ? Math.max(0, definiteInnerH.intValue()) : tentativeAvailH;
 
     final CSSProperty.FlexDirection flexDir = rs.getFlexDirection();
-    final boolean isRow = (flexDir == CSSProperty.FlexDirection.ROW) || (flexDir == CSSProperty.FlexDirection.ROW_REVERSE);
+    final boolean isRow = (flexDir == CSSProperty.FlexDirection.ROW)
+        || (flexDir == CSSProperty.FlexDirection.ROW_REVERSE);
+    final boolean mainReverse = (flexDir == CSSProperty.FlexDirection.ROW_REVERSE)
+        || (flexDir == CSSProperty.FlexDirection.COLUMN_REVERSE);
+    final CSSProperty.FlexWrap flexWrap = rs.getFlexWrap();
+    final boolean wrap = (flexWrap == CSSProperty.FlexWrap.WRAP)
+        || (flexWrap == CSSProperty.FlexWrap.WRAP_REVERSE);
+    final boolean crossReverse = (flexWrap == CSSProperty.FlexWrap.WRAP_REVERSE);
     final FlexLayoutSolver.JustifyContent justify = mapJustifyContent(rs.getJustifyContent());
     final FlexLayoutSolver.AlignItems alignItems = mapAlignItems(rs.getAlignItems());
+    final FlexLayoutSolver.AlignContent alignContent = mapAlignContent(rs.getAlignContent());
 
-    final NodeImpl rootNode = (NodeImpl) this.modelNode;
-    if (rootNode != null) {
-      collectChildren(rootNode, availItemW, availItemH, insets.left, insets.top, sizeOnly);
-    }
-
-    final Integer definiteMain = isRow ? definiteInnerW : definiteInnerH;
-    final Integer definiteCross = isRow ? definiteInnerH : definiteInnerW;
-    final Integer minMain = isRow ? containerMinW : containerMinH;
-    final Integer maxMain = isRow ? containerMaxW : containerMaxH;
-    final Integer minCross = isRow ? containerMinH : containerMinW;
-    final Integer maxCross = isRow ? containerMaxH : containerMaxW;
-
-    final FlexLayoutSolver.ContainerSpec containerSpec = new FlexLayoutSolver.ContainerSpec(
-        isRow, definiteMain, definiteCross, minMain, maxMain, minCross, maxCross, justify, alignItems);
-
-    final int count = this.flexItems.size();
-    final List<FlexLayoutSolver.ItemSpec> itemSpecs = new ArrayList<>(count);
-    final int[] itemInsetsW = new int[count];
-    final int[] itemInsetsH = new int[count];
-    final int[] initialMeasuredCross = new int[count];
-
-    for (int i = 0; i < count; i++) {
-      final BaseElementRenderable item = this.flexItems.get(i);
-      item.applyStyle(availItemW, availItemH);
-
-      final Insets mi = item.marginInsets != null ? item.marginInsets : RBlockViewport.ZERO_INSETS;
-      final Insets bi = item.borderInsets != null ? item.borderInsets : RBlockViewport.ZERO_INSETS;
-      final Insets pi = item.paddingInsets != null ? item.paddingInsets : RBlockViewport.ZERO_INSETS;
-
-      final int bpW = bi.left + bi.right + pi.left + pi.right;
-      final int bpH = bi.top + bi.bottom + pi.top + pi.bottom;
-      itemInsetsW[i] = bpW + mi.left + mi.right;
-      itemInsetsH[i] = bpH + mi.top + mi.bottom;
-
-      final ModelNode itemNode = item.getModelNode();
-      final RenderState itemRs = itemNode.getRenderState();
-      final boolean isBorderBox = itemRs.getBoxSizing() == CSSProperty.BoxSizing.BORDER_BOX;
-
-      Integer declW = null;
-      Integer declH = null;
-      Integer itemMinW = null;
-      Integer itemMaxW = null;
-      Integer itemMinH = null;
-      Integer itemMaxH = null;
-
-      if (itemNode instanceof HTMLElementImpl) {
-        final JStyleProperties props = ((HTMLElementImpl) itemNode).getCurrentStyle();
-        declW = resolveCssSize(props.getWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
-        declH = resolveCssSize(props.getHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
-        itemMinW = resolveCssSize(props.getMinWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
-        itemMaxW = resolveCssSize(props.getMaxWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
-        itemMinH = resolveCssSize(props.getMinHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
-        itemMaxH = resolveCssSize(props.getMaxHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+    final FlexLayoutSolver.LayoutResult layoutResult;
+    final int count;
+    this.setActiveDefiniteContentSize(definiteInnerW != null, definiteInnerH != null);
+    try {
+      final NodeImpl rootNode = (NodeImpl) this.modelNode;
+      if (rootNode != null) {
+        collectChildren(rootNode, availItemW, availItemH, insets.left, insets.top, sizeOnly);
       }
+      // CSS Flexbox §5.4: Visual/layout order follows `order`, stable on DOM order.
+      this.flexItems.sort((a, b) -> Integer.compare(
+          a.getModelNode().getRenderState().getOrder(),
+          b.getModelNode().getRenderState().getOrder()));
 
-      final int mainBp = isRow ? bpW : bpH;
-      final int crossBp = isRow ? bpH : bpW;
-      final Integer declMain = isRow ? declW : declH;
-      final Integer declCross = isRow ? declH : declW;
-      final Integer itemMinMain = isRow ? itemMinW : itemMinH;
-      final Integer itemMaxMain = isRow ? itemMaxW : itemMaxH;
-      final Integer itemMinCross = isRow ? itemMinH : itemMinW;
-      final Integer itemMaxCross = isRow ? itemMaxH : itemMaxW;
+      final Integer definiteMain = isRow ? definiteInnerW : definiteInnerH;
+      final Integer definiteCross = isRow ? definiteInnerH : definiteInnerW;
+      final Integer minMain = isRow ? containerMinW : containerMinH;
+      final Integer maxMain = isRow ? containerMaxW : containerMaxH;
+      final Integer minCross = isRow ? containerMinH : containerMinW;
+      final Integer maxCross = isRow ? containerMaxH : containerMaxW;
 
-      final FlexLayoutSolver.AlignSelf alignSelf = mapAlignSelf(itemRs.getAlignSelf());
-      final CSSProperty.FlexBasis basisType = itemRs.getFlexBasisType();
-      final String basisVal = itemRs.getFlexBasisValue();
+      final FlexLayoutSolver.ContainerSpec containerSpec = new FlexLayoutSolver.ContainerSpec(
+          isRow, mainReverse, wrap, crossReverse,
+          definiteMain, definiteCross, minMain, maxMain, minCross, maxCross,
+          justify, alignItems, alignContent);
 
-      Integer explicitBasis = null;
-      boolean forceIgnoreDeclaredMain = false;
-      if (basisType == CSSProperty.FlexBasis.length && basisVal != null) {
-        final int px = HtmlValues.getPixelSize(basisVal, itemRs, -1, 0);
-        if (px >= 0) {
-          explicitBasis = Integer.valueOf(adjustBoxSizing(px, mainBp, isBorderBox));
+      count = this.flexItems.size();
+      final List<FlexLayoutSolver.ItemSpec> itemSpecs = new ArrayList<>(count);
+      final int[] itemInsetsW = new int[count];
+      final int[] itemInsetsH = new int[count];
+      final int[] initialMeasuredCross = new int[count];
+      final boolean[] measuredDuringBasis = new boolean[count];
+      final boolean[] measuredAtStretchedCross = new boolean[count];
+
+      for (int i = 0; i < count; i++) {
+        final BaseElementRenderable item = this.flexItems.get(i);
+        item.applyStyle(availItemW, availItemH);
+
+        final Insets mi = item.marginInsets != null ? item.marginInsets : RBlockViewport.ZERO_INSETS;
+        final Insets bi = item.borderInsets != null ? item.borderInsets : RBlockViewport.ZERO_INSETS;
+        final Insets pi = item.paddingInsets != null ? item.paddingInsets : RBlockViewport.ZERO_INSETS;
+
+        final int bpW = bi.left + bi.right + pi.left + pi.right;
+        final int bpH = bi.top + bi.bottom + pi.top + pi.bottom;
+
+        final ModelNode itemNode = item.getModelNode();
+        final RenderState itemRs = itemNode.getRenderState();
+        final HtmlInsets rawMargins = itemRs.getMarginInsets();
+        final boolean mLeftAuto = (rawMargins != null) && (rawMargins.leftType == HtmlInsets.TYPE_AUTO);
+        final boolean mRightAuto = (rawMargins != null) && (rawMargins.rightType == HtmlInsets.TYPE_AUTO);
+        final boolean mTopAuto = (rawMargins != null) && (rawMargins.topType == HtmlInsets.TYPE_AUTO);
+        final boolean mBottomAuto = (rawMargins != null) && (rawMargins.bottomType == HtmlInsets.TYPE_AUTO);
+
+        final int mLeft = mLeftAuto ? 0 : mi.left;
+        final int mRight = mRightAuto ? 0 : mi.right;
+        final int mTop = mTopAuto ? 0 : mi.top;
+        final int mBottom = mBottomAuto ? 0 : mi.bottom;
+
+        itemInsetsW[i] = bpW + mLeft + mRight;
+        itemInsetsH[i] = bpH + mTop + mBottom;
+
+        final boolean isBorderBox = itemRs.getBoxSizing() == CSSProperty.BoxSizing.BORDER_BOX;
+
+        Integer declW = null;
+        Integer declH = null;
+        Integer itemMinW = null;
+        Integer itemMaxW = null;
+        Integer itemMinH = null;
+        Integer itemMaxH = null;
+
+        if (itemNode instanceof HTMLElementImpl) {
+          final JStyleProperties props = ((HTMLElementImpl) itemNode).getCurrentStyle();
+          declW = resolveCssSize(props.getWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+          declH = resolveCssSize(props.getHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+          itemMinW = resolveCssSize(props.getMinWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+          itemMaxW = resolveCssSize(props.getMaxWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+          itemMinH = resolveCssSize(props.getMinHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+          itemMaxH = resolveCssSize(props.getMaxHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
         }
-      } else if (basisType == CSSProperty.FlexBasis.percentage && basisVal != null) {
-        if (definiteMain != null) {
-          final int px = HtmlValues.getPixelSize(basisVal, itemRs, -1, definiteMain.intValue());
+
+        final int mainBp = isRow ? bpW : bpH;
+        final int crossBp = isRow ? bpH : bpW;
+        final Integer declMain = isRow ? declW : declH;
+        final Integer declCross = isRow ? declH : declW;
+        final Integer itemMinMain = isRow ? itemMinW : itemMinH;
+        final Integer itemMaxMain = isRow ? itemMaxW : itemMaxH;
+        final Integer itemMinCross = isRow ? itemMinH : itemMinW;
+        final Integer itemMaxCross = isRow ? itemMaxH : itemMaxW;
+
+        final FlexLayoutSolver.AlignSelf alignSelf = mapAlignSelf(itemRs.getAlignSelf());
+        final CSSProperty.FlexBasis basisType = itemRs.getFlexBasisType();
+        final String basisVal = itemRs.getFlexBasisValue();
+
+        Integer explicitBasis = null;
+        boolean forceIgnoreDeclaredMain = false;
+        if (basisType == CSSProperty.FlexBasis.length && basisVal != null) {
+          final int px = HtmlValues.getPixelSize(basisVal, itemRs, -1, 0);
           if (px >= 0) {
             explicitBasis = Integer.valueOf(adjustBoxSizing(px, mainBp, isBorderBox));
           }
-        }
-      } else if (basisType == CSSProperty.FlexBasis.CONTENT) {
-        forceIgnoreDeclaredMain = true;
-      } else if (basisType == CSSProperty.FlexBasis.AUTO && declMain != null) {
-        explicitBasis = declMain;
-      }
-
-      final int flexBaseSize;
-      if (explicitBasis != null) {
-        flexBaseSize = Math.max(0, explicitBasis.intValue());
-        initialMeasuredCross[i] = declCross != null ? Math.max(0, declCross.intValue()) : 0;
-      } else {
-        if (isRow) {
-          measureItem(item, null, declH, forceIgnoreDeclaredMain, false, availItemW, availItemH);
-          flexBaseSize = Math.max(0, item.getWidth() - itemInsetsW[i]);
-          initialMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
-        } else {
-          final boolean stretchCross = (alignSelf == FlexLayoutSolver.AlignSelf.STRETCH
-              || (alignSelf == FlexLayoutSolver.AlignSelf.AUTO && alignItems == FlexLayoutSolver.AlignItems.STRETCH));
-          final Integer tentativeCrossW;
-          if (declW != null) {
-            tentativeCrossW = declW;
-          } else if (stretchCross && definiteInnerW != null) {
-            tentativeCrossW = Integer.valueOf(Math.max(0, definiteInnerW.intValue() - itemInsetsW[i]));
-          } else {
-            tentativeCrossW = null;
+        } else if (basisType == CSSProperty.FlexBasis.percentage && basisVal != null) {
+          if (definiteMain != null) {
+            final int px = HtmlValues.getPixelSize(basisVal, itemRs, -1, definiteMain.intValue());
+            if (px >= 0) {
+              explicitBasis = Integer.valueOf(adjustBoxSizing(px, mainBp, isBorderBox));
+            }
           }
-          measureItem(item, tentativeCrossW, null, false, forceIgnoreDeclaredMain, availItemW, availItemH);
-          flexBaseSize = Math.max(0, item.getHeight() - itemInsetsH[i]);
-          initialMeasuredCross[i] = Math.max(0, item.getWidth() - itemInsetsW[i]);
+        } else if (basisType == CSSProperty.FlexBasis.CONTENT) {
+          forceIgnoreDeclaredMain = true;
+        } else if (basisType == CSSProperty.FlexBasis.AUTO && declMain != null) {
+          explicitBasis = declMain;
         }
-      }
 
-      final int mMainStart = isRow ? mi.left : mi.top;
-      final int mMainEnd = isRow ? mi.right : mi.bottom;
-      final int mCrossStart = isRow ? mi.top : mi.left;
-      final int mCrossEnd = isRow ? mi.bottom : mi.right;
-
-      itemSpecs.add(new FlexLayoutSolver.ItemSpec(
-          itemRs.getFlexGrow(),
-          itemRs.getFlexShrink(),
-          flexBaseSize,
-          itemMinMain,
-          itemMaxMain,
-          declCross,
-          initialMeasuredCross[i],
-          itemMinCross,
-          itemMaxCross,
-          mainBp,
-          crossBp,
-          mMainStart,
-          mMainEnd,
-          mCrossStart,
-          mCrossEnd,
-          alignSelf));
-    }
-
-    final FlexLayoutSolver.MainAxisResult mainResult = FlexLayoutSolver.resolveMainSizes(containerSpec, itemSpecs);
-
-    final int[] finalMeasuredCross = new int[count];
-    for (int i = 0; i < count; i++) {
-      final FlexLayoutSolver.ItemSpec spec = itemSpecs.get(i);
-      if (spec.definiteCrossSize != null) {
-        finalMeasuredCross[i] = spec.definiteCrossSize.intValue();
-      } else if (isRow) {
-        final BaseElementRenderable item = this.flexItems.get(i);
-        measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), null, false, false,
-            availItemW, availItemH);
-        finalMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
-      } else {
-        finalMeasuredCross[i] = initialMeasuredCross[i];
-      }
-    }
-
-    final FlexLayoutSolver.LayoutResult layoutResult =
-        FlexLayoutSolver.resolveCrossAndPositions(containerSpec, itemSpecs, mainResult, finalMeasuredCross);
-
-    this.width = layoutResult.containerInnerWidth + insetsW;
-    this.height = layoutResult.containerInnerHeight + insetsH;
-
-    if (!suppressAutoMargins
-        && (rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE)) {
-      final Dimension changes = this.applyAutoStyles(availWidth - this.width, availHeight - this.height);
-      if (changes != null) {
-        this.width += changes.width;
-        this.height += changes.height;
-      }
-      insets = this.getInsets(false, false);
-    }
-
-    final int contentOriginX = insets.left;
-    final int contentOriginY = insets.top;
-
-    for (int i = 0; i < count; i++) {
-      final BaseElementRenderable item = this.flexItems.get(i);
-      final FlexLayoutSolver.ItemPlacement placement = layoutResult.items.get(i);
-      final int outerW = placement.outerWidth;
-      final int outerH = placement.outerHeight;
-
-      try {
-        item.setFlexLayoutOverrides(Integer.valueOf(placement.contentWidth),
-            Integer.valueOf(placement.contentHeight), true);
-        if (item instanceof BaseBlockyRenderable) {
-          ((BaseBlockyRenderable) item).layout(outerW, outerH, false, false, null, sizeOnly);
+        final int flexBaseSize;
+        if (explicitBasis != null) {
+          flexBaseSize = Math.max(0, explicitBasis.intValue());
+          initialMeasuredCross[i] = declCross != null ? Math.max(0, declCross.intValue()) : 0;
         } else {
-          item.layout(outerW, outerH, sizeOnly);
+          if (isRow) {
+            measureItem(item, null, declH, forceIgnoreDeclaredMain, false, availItemW, availItemH);
+            flexBaseSize = Math.max(0, item.getWidth() - itemInsetsW[i]);
+            initialMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
+            measuredDuringBasis[i] = true;
+          } else {
+            final boolean hasCrossAuto = mLeftAuto || mRightAuto;
+            final boolean stretchCross = !hasCrossAuto && (alignSelf == FlexLayoutSolver.AlignSelf.STRETCH
+                || (alignSelf == FlexLayoutSolver.AlignSelf.AUTO && alignItems == FlexLayoutSolver.AlignItems.STRETCH));
+            final Integer tentativeCrossW;
+            if (declW != null) {
+              tentativeCrossW = declW;
+            } else if (stretchCross && !wrap && definiteInnerW != null) {
+              tentativeCrossW = Integer.valueOf(Math.max(0, definiteInnerW.intValue() - itemInsetsW[i]));
+            } else {
+              tentativeCrossW = null;
+            }
+            measureItem(item, tentativeCrossW, null, false, forceIgnoreDeclaredMain, availItemW, availItemH);
+            flexBaseSize = Math.max(0, item.getHeight() - itemInsetsH[i]);
+            initialMeasuredCross[i] = Math.max(0, item.getWidth() - itemInsetsW[i]);
+            measuredDuringBasis[i] = true;
+            measuredAtStretchedCross[i] = (declW == null) && (tentativeCrossW != null);
+          }
         }
-      } finally {
-        item.clearFlexLayoutOverrides();
+
+        final int mMainStart;
+        final int mMainEnd;
+        final int mCrossStart;
+        final int mCrossEnd;
+        final boolean autoMainStart;
+        final boolean autoMainEnd;
+        final boolean autoCrossStart;
+        final boolean autoCrossEnd;
+        if (isRow) {
+          mMainStart = mainReverse ? mRight : mLeft;
+          mMainEnd = mainReverse ? mLeft : mRight;
+          autoMainStart = mainReverse ? mRightAuto : mLeftAuto;
+          autoMainEnd = mainReverse ? mLeftAuto : mRightAuto;
+          mCrossStart = crossReverse ? mBottom : mTop;
+          mCrossEnd = crossReverse ? mTop : mBottom;
+          autoCrossStart = crossReverse ? mBottomAuto : mTopAuto;
+          autoCrossEnd = crossReverse ? mTopAuto : mBottomAuto;
+        } else {
+          mMainStart = mainReverse ? mBottom : mTop;
+          mMainEnd = mainReverse ? mTop : mBottom;
+          autoMainStart = mainReverse ? mBottomAuto : mTopAuto;
+          autoMainEnd = mainReverse ? mTopAuto : mBottomAuto;
+          mCrossStart = crossReverse ? mRight : mLeft;
+          mCrossEnd = crossReverse ? mLeft : mRight;
+          autoCrossStart = crossReverse ? mRightAuto : mLeftAuto;
+          autoCrossEnd = crossReverse ? mLeftAuto : mRightAuto;
+        }
+
+        itemSpecs.add(new FlexLayoutSolver.ItemSpec(
+            itemRs.getFlexGrow(),
+            itemRs.getFlexShrink(),
+            flexBaseSize,
+            itemMinMain,
+            itemMaxMain,
+            declCross,
+            initialMeasuredCross[i],
+            itemMinCross,
+            itemMaxCross,
+            mainBp,
+            crossBp,
+            mMainStart,
+            mMainEnd,
+            mCrossStart,
+            mCrossEnd,
+            alignSelf,
+            autoMainStart,
+            autoMainEnd,
+            autoCrossStart,
+            autoCrossEnd));
       }
 
-      item.setOrigin(contentOriginX + placement.x, contentOriginY + placement.y);
-      if (item instanceof RUIControl) {
-        this.addComponent(((RUIControl) item).widget.getComponent());
+      final FlexLayoutSolver.MainAxisResult mainResult = FlexLayoutSolver.resolveMainSizes(containerSpec, itemSpecs);
+
+      final int[] finalMeasuredCross = new int[count];
+      for (int i = 0; i < count; i++) {
+        final FlexLayoutSolver.ItemSpec spec = itemSpecs.get(i);
+        if (spec.definiteCrossSize != null) {
+          finalMeasuredCross[i] = spec.definiteCrossSize.intValue();
+        } else if (isRow) {
+          final BaseElementRenderable item = this.flexItems.get(i);
+          measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), null, false, false,
+              availItemW, availItemH);
+          finalMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
+        } else if (!measuredDuringBasis[i]
+            || (!measuredAtStretchedCross[i] && mainResult.contentMainSizes[i] != spec.flexBaseSize)) {
+          final BaseElementRenderable item = this.flexItems.get(i);
+          measureItem(item, null, Integer.valueOf(mainResult.contentMainSizes[i]), false, false,
+              availItemW, availItemH);
+          finalMeasuredCross[i] = Math.max(0, item.getWidth() - itemInsetsW[i]);
+        } else {
+          finalMeasuredCross[i] = initialMeasuredCross[i];
+        }
       }
+
+      layoutResult = FlexLayoutSolver.resolveCrossAndPositions(containerSpec, itemSpecs, mainResult, finalMeasuredCross);
+
+      this.width = layoutResult.containerInnerWidth + insetsW;
+      this.height = layoutResult.containerInnerHeight + insetsH;
+
+      if (!suppressAutoMargins
+          && (rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE)) {
+        final Dimension changes = this.applyAutoStyles(availWidth - this.width, availHeight - this.height);
+        if (changes != null) {
+          this.width += changes.width;
+          this.height += changes.height;
+        }
+        insets = this.getInsets(false, false);
+      }
+
+      final int contentOriginX = insets.left;
+      final int contentOriginY = insets.top;
+
+      for (int i = 0; i < count; i++) {
+        final BaseElementRenderable item = this.flexItems.get(i);
+        final FlexLayoutSolver.ItemPlacement placement = layoutResult.items.get(i);
+
+        try {
+          item.setFlexLayoutOverrides(Integer.valueOf(placement.contentWidth),
+              Integer.valueOf(placement.contentHeight), true);
+          if (item instanceof BaseBlockyRenderable) {
+            ((BaseBlockyRenderable) item).layout(availItemW, availItemH, false, false, null, sizeOnly);
+          } else {
+            item.layout(availItemW, availItemH, sizeOnly);
+          }
+        } finally {
+          item.clearFlexLayoutOverrides();
+        }
+
+        item.setOrigin(contentOriginX + placement.x, contentOriginY + placement.y);
+        if (item instanceof RUIControl) {
+          this.addComponent(((RUIControl) item).widget.getComponent());
+        }
+      }
+    } finally {
+      this.setActiveDefiniteContentSize(false, false);
     }
 
     final Collection<DelayedPair> pairs = this.delayedPairs;
@@ -787,6 +858,27 @@ class RFlex extends BaseBlockyRenderable {
     case STRETCH:
     default:
       return FlexLayoutSolver.AlignItems.STRETCH;
+    }
+  }
+
+  private static FlexLayoutSolver.AlignContent mapAlignContent(final CSSProperty.AlignContent ac) {
+    if (ac == null) {
+      return FlexLayoutSolver.AlignContent.STRETCH;
+    }
+    switch (ac) {
+    case FLEX_START:
+      return FlexLayoutSolver.AlignContent.FLEX_START;
+    case FLEX_END:
+      return FlexLayoutSolver.AlignContent.FLEX_END;
+    case CENTER:
+      return FlexLayoutSolver.AlignContent.CENTER;
+    case SPACE_BETWEEN:
+      return FlexLayoutSolver.AlignContent.SPACE_BETWEEN;
+    case SPACE_AROUND:
+      return FlexLayoutSolver.AlignContent.SPACE_AROUND;
+    case STRETCH:
+    default:
+      return FlexLayoutSolver.AlignContent.STRETCH;
     }
   }
 

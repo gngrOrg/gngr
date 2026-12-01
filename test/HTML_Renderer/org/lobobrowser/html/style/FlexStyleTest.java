@@ -137,4 +137,60 @@ class FlexStyleTest {
     assertEquals(CSSProperty.JustifyContent.CENTER, rs.getJustifyContent());
     assertEquals(3.0, rs.getFlexGrow(), 1e-6);
   }
+
+  @Test
+  void phase2FlexFlowReverseAlignContentOrderAndAutoMargins() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml(
+        "<html><head><style>"
+        + "#rr { display: flex; flex-flow: row-reverse wrap-reverse; align-content: flex-start; }"
+        + "#cr { display: flex; flex-direction: column-reverse; align-content: flex-end; }"
+        + "#acCenter { display: flex; align-content: center; }"
+        + "#acBetween { display: flex; align-content: space-between; }"
+        + "#acAround { display: flex; align-content: space-around; }"
+        + "#acStretch { display: flex; align-content: stretch; }"
+        + "#mAll { margin: auto; order: 4; }"
+        + "#mLeft { margin-left: auto; margin-top: 10px; order: 0; }"
+        + "#mTop { margin-top: auto; order: 7; }"
+        + "</style></head><body>"
+        + "<div id='rr'><div id='mAll'></div><div id='mLeft'></div><div id='mTop'></div></div>"
+        + "<div id='cr'></div><div id='acCenter'></div><div id='acBetween'></div>"
+        + "<div id='acAround'></div><div id='acStretch'></div>"
+        + "</body></html>");
+
+    final RenderState rrRs = byId(doc, "rr").getRenderState();
+    assertEquals(CSSProperty.FlexDirection.ROW_REVERSE, rrRs.getFlexDirection());
+    assertEquals(CSSProperty.FlexWrap.WRAP_REVERSE, rrRs.getFlexWrap());
+    assertEquals(CSSProperty.AlignContent.FLEX_START, rrRs.getAlignContent());
+
+    final RenderState crRs = byId(doc, "cr").getRenderState();
+    assertEquals(CSSProperty.FlexDirection.COLUMN_REVERSE, crRs.getFlexDirection());
+    assertEquals(CSSProperty.AlignContent.FLEX_END, crRs.getAlignContent());
+
+    assertEquals(CSSProperty.AlignContent.CENTER, byId(doc, "acCenter").getRenderState().getAlignContent());
+    assertEquals(CSSProperty.AlignContent.SPACE_BETWEEN, byId(doc, "acBetween").getRenderState().getAlignContent());
+    assertEquals(CSSProperty.AlignContent.SPACE_AROUND, byId(doc, "acAround").getRenderState().getAlignContent());
+    assertEquals(CSSProperty.AlignContent.STRETCH, byId(doc, "acStretch").getRenderState().getAlignContent());
+
+    final RenderState mAllRs = byId(doc, "mAll").getRenderState();
+    final HtmlInsets mAll = mAllRs.getMarginInsets();
+    assertNotNull(mAll);
+    assertEquals(HtmlInsets.TYPE_AUTO, mAll.topType);
+    assertEquals(HtmlInsets.TYPE_AUTO, mAll.rightType);
+    assertEquals(HtmlInsets.TYPE_AUTO, mAll.bottomType);
+    assertEquals(HtmlInsets.TYPE_AUTO, mAll.leftType);
+    assertEquals(4, mAllRs.getOrder());
+
+    final RenderState mLeftRs = byId(doc, "mLeft").getRenderState();
+    final HtmlInsets mLeft = mLeftRs.getMarginInsets();
+    assertNotNull(mLeft);
+    assertEquals(HtmlInsets.TYPE_AUTO, mLeft.leftType);
+    assertEquals(HtmlInsets.TYPE_PIXELS, mLeft.topType);
+    assertEquals(0, mLeftRs.getOrder());
+
+    final RenderState mTopRs = byId(doc, "mTop").getRenderState();
+    final HtmlInsets mTop = mTopRs.getMarginInsets();
+    assertNotNull(mTop);
+    assertEquals(HtmlInsets.TYPE_AUTO, mTop.topType);
+    assertEquals(7, mTopRs.getOrder());
+  }
 }
