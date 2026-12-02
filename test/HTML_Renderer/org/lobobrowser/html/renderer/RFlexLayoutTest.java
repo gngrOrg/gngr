@@ -3,6 +3,7 @@ package org.lobobrowser.html.renderer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Component;
@@ -367,5 +368,197 @@ class RFlexLayoutTest {
     assertEquals(px(40), inTable.getHeight());
     assertEquals(0, renderable(doc, "ta").getX());
     assertEquals(px(80), renderable(doc, "tb").getX());
+  }
+
+  @Test
+  void rowAutomaticMinWidthPreventsTextCollapseUnlessOverridden() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div id='wordOnly' style='display:inline-block; white-space:nowrap;'>SuperLongUnbreakableWord</div>"
+        + "<div id='fullPhrase' style='display:inline-block; white-space:nowrap;'>Hi SuperLongUnbreakableWord</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='autoMin' style='flex:1;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='minZero' style='flex:1; min-width:0;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='ovHidden' style='flex:1; overflow:hidden;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='ovAuto' style='flex:1; overflow:auto;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='ovScroll' style='flex:1; overflow:scroll;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='ovXHidden' style='flex:1; overflow-x:hidden;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:200px;'>"
+        + "  <div style='width:180px; height:20px;'></div>"
+        + "  <div id='ovYAuto' style='flex:1; overflow-y:auto;'>Hi SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "</body></html>", 800, 600);
+
+    final int wordW = renderable(doc, "wordOnly").getWidth();
+    final int fullW = renderable(doc, "fullPhrase").getWidth();
+    assertTrue(wordW > px(20), "Longest word width should exceed remaining 20px");
+    assertTrue(fullW > wordW, "Full phrase should be wider than single unbreakable word");
+
+    final int autoMinW = renderable(doc, "autoMin").getWidth();
+    assertEquals(wordW, autoMinW, "Auto min-width should floor at longest unbreakable word, not max-content");
+    assertTrue(autoMinW < fullW);
+
+    assertEquals(px(20), renderable(doc, "minZero").getWidth());
+    assertEquals(px(20), renderable(doc, "ovHidden").getWidth());
+    assertEquals(px(20), renderable(doc, "ovAuto").getWidth());
+    assertEquals(px(20), renderable(doc, "ovScroll").getWidth());
+    assertEquals(px(20), renderable(doc, "ovXHidden").getWidth());
+    assertEquals(px(20), renderable(doc, "ovYAuto").getWidth());
+  }
+
+  @Test
+  void rowAutomaticMinWidthClampedBySpecifiedWidthMaxWidthAndBorderBox() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div style='display:flex; width:100px;'>"
+        + "  <div style='width:80px; height:20px;'></div>"
+        + "  <div id='specSmaller' style='flex:0 1 auto; width:40px;'>SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:100px;'>"
+        + "  <div style='flex:0 0 50px; height:20px;'></div>"
+        + "  <div id='specLarger' style='flex:0 1 auto; width:200px;'><div style='width:30px; height:10px;'></div></div>"
+        + "</div>"
+        + "<div style='display:flex; width:100px;'>"
+        + "  <div style='width:80px; height:20px;'></div>"
+        + "  <div id='maxClamped' style='flex:1; max-width:50px;'>SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "<div style='display:flex; width:100px;'>"
+        + "  <div style='width:80px; height:20px;'></div>"
+        + "  <div id='borderBox' style='flex:0 1 auto; box-sizing:border-box; width:50px; padding:0 10px;'>SuperLongUnbreakableWord</div>"
+        + "</div>"
+        + "</body></html>", 400, 400);
+
+    // width: 40px < min-content word width -> specified size suggestion clamps auto min to 40px
+    assertEquals(px(40), renderable(doc, "specSmaller").getWidth());
+    // width: 200px > min-content (30px) -> auto min is 30px, shrinks to fit remaining (100px - 50px)
+    assertEquals(px(100) - px(50), renderable(doc, "specLarger").getWidth());
+    // max-width: 50px caps content size suggestion
+    assertEquals(px(50), renderable(doc, "maxClamped").getWidth());
+    // border-box width: 50px with 20px horizontal padding -> outer width floors at 50px
+    assertEquals(px(50), renderable(doc, "borderBox").getWidth());
+  }
+
+  @Test
+  void rowAutomaticMinWidthProtectsWidgetsAnonymousTextTablesAndNestedFlex() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div id='refWord' style='display:inline-block; white-space:nowrap;'>UnbreakableAnonToken</div>"
+        + "<div style='display:flex; width:120px;'>"
+        + "  <div style='width:100px; height:20px;'></div>"
+        + "  <input id='inpAuto' type='text' style='flex:1;'>"
+        + "</div>"
+        + "<div style='display:flex; width:120px;'>"
+        + "  <div style='width:100px; height:20px;'></div>"
+        + "  <input id='inpZero' type='text' style='flex:1; min-width:0;'>"
+        + "</div>"
+        + "<div id='anonContainer' style='display:flex; width:120px;'>"
+        + "  <div style='width:100px; height:20px;'></div>"
+        + "  Hi UnbreakableAnonToken"
+        + "</div>"
+        + "<div style='display:flex; width:100px;'>"
+        + "  <div style='flex:0 0 60px; height:20px;'></div>"
+        + "  <div id='nestedNowrap' style='display:flex; flex:1;'>"
+        + "    <div><div style='width:50px; height:10px;'></div></div>"
+        + "    <div><div style='width:35px; height:10px;'></div></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div style='display:flex; width:100px;'>"
+        + "  <div style='flex:0 0 60px; height:20px;'></div>"
+        + "  <div id='nestedWrap' style='display:flex; flex-wrap:wrap; flex:1;'>"
+        + "    <div><div style='width:50px; height:10px;'></div></div>"
+        + "    <div><div style='width:35px; height:10px;'></div></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div style='display:flex; width:120px;'>"
+        + "  <div style='flex:0 0 80px; height:20px;'></div>"
+        + "  <table id='tbl' cellpadding='0' cellspacing='0' border='0' style='flex:0 1 auto; width:200px;'>"
+        + "    <tr><td><div style='width:30px; height:10px;'></div></td></tr>"
+        + "  </table>"
+        + "</div>"
+        + "</body></html>", 600, 600);
+
+    // Input preferred width is 100px unless min-width: 0 is set
+    assertTrue(renderable(doc, "inpAuto").getWidth() >= px(90));
+    assertEquals(px(20), renderable(doc, "inpZero").getWidth());
+
+    // Anonymous text flex item is item index 1 in #anonContainer
+    final RFlex anonFlex = assertInstanceOf(RFlex.class, renderable(doc, "anonContainer"));
+    final List<Renderable> anonChildren = new ArrayList<>();
+    anonFlex.getRenderables(false).forEachRemaining(anonChildren::add);
+    assertEquals(2, anonChildren.size());
+    final int refWordW = renderable(doc, "refWord").getWidth();
+    assertEquals(refWordW, ((BoundableRenderable) anonChildren.get(1)).getWidth());
+
+    // Nested nowrap sums item min-contents: 50 + 35 = 85; nested wrap takes max: 50
+    assertEquals(px(85), renderable(doc, "nestedNowrap").getWidth());
+    assertEquals(px(50), renderable(doc, "nestedWrap").getWidth());
+
+    // Table with width:200px but 30px content shrinks to 40px remaining space instead of staying at 200px
+    assertEquals(px(40), renderable(doc, "tbl").getWidth());
+  }
+
+  @Test
+  void columnAutomaticMinHeightFloorsAtContentHeightUnlessOverridden() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div style='display:flex; flex-direction:column; width:100px; height:60px;'>"
+        + "  <div id='c1' style='flex:1;'><div style='width:20px; height:50px;'></div></div>"
+        + "  <div id='c2' style='flex:1;'><div style='width:20px; height:30px;'></div></div>"
+        + "</div>"
+        + "<div style='display:flex; flex-direction:column; width:100px; height:80px;'>"
+        + "  <div id='z1' style='flex:1; min-height:0;'><div style='width:20px; height:60px;'></div></div>"
+        + "  <div id='z2' style='flex:1; overflow:hidden;'><div style='width:20px; height:30px;'></div></div>"
+        + "</div>"
+        + "<div style='display:flex; flex-direction:column; width:100px; height:60px;'>"
+        + "  <div id='s1' style='flex:0 1 auto; height:20px;'><div style='width:20px; height:50px;'></div></div>"
+        + "  <div id='s2' style='flex:0 1 auto; height:50px;'><div style='width:20px; height:10px;'></div></div>"
+        + "</div>"
+        + "</body></html>", 300, 300);
+
+    assertEquals(px(50), renderable(doc, "c1").getHeight());
+    assertEquals(px(30), renderable(doc, "c2").getHeight());
+
+    assertEquals(px(40), renderable(doc, "z1").getHeight());
+    assertEquals(px(40), renderable(doc, "z2").getHeight());
+
+    // s1 has height:20px so auto min-height is 20px (<= 60); s2 has height:50px with 10px content so auto min-height is 10px.
+    // Shrink total overflow is (20+50)-60 = 10px; shrink weights are 20 vs 50 -> s1 shrinks ~3, s2 shrinks ~7 -> 17? Wait:
+    // Wait: s1 min-height is 20px! So s1 clamps at 20px and s2 takes the full 10px shrink -> 20 and 40!
+    assertEquals(px(20), renderable(doc, "s1").getHeight());
+    assertEquals(px(40), renderable(doc, "s2").getHeight());
+  }
+
+  @Test
+  void rowFlexWrapUsesAutomaticMinWidthToBreakLines() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div style='display:flex; flex-wrap:wrap; width:120px;'>"
+        + "  <div id='w1' style='flex:1;'><div style='width:80px; height:20px;'></div></div>"
+        + "  <div id='w2' style='flex:1;'><div style='width:80px; height:20px;'></div></div>"
+        + "</div></body></html>", 300, 300);
+
+    final BaseElementRenderable w1 = renderable(doc, "w1");
+    final BaseElementRenderable w2 = renderable(doc, "w2");
+    assertEquals(0, w1.getY());
+    assertEquals(px(120), w1.getWidth());
+    assertEquals(px(20), w2.getY());
+    assertEquals(px(120), w2.getWidth());
   }
 }

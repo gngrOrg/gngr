@@ -342,6 +342,51 @@ final class FlexLayoutSolver {
     return new MainAxisResult(containerMain, resolved, lines);
   }
 
+  /**
+   * Resolves the CSS Flexbox §4.5 automatic minimum main size for a non-scroll-container flex item.
+   */
+  static int resolveAutomaticMinMainSize(final int minContentMainSize,
+      final Integer specifiedMainSize,
+      final Integer maxMainSize) {
+    int contentSuggestion = Math.max(0, minContentMainSize);
+    if (maxMainSize != null) {
+      contentSuggestion = Math.min(contentSuggestion, Math.max(0, maxMainSize.intValue()));
+    }
+    if (specifiedMainSize != null) {
+      int specifiedSuggestion = Math.max(0, specifiedMainSize.intValue());
+      if (maxMainSize != null) {
+        specifiedSuggestion = Math.min(specifiedSuggestion, Math.max(0, maxMainSize.intValue()));
+      }
+      return Math.min(contentSuggestion, specifiedSuggestion);
+    }
+    return contentSuggestion;
+  }
+
+  /**
+   * Computes the CSS Flexbox §9.9.1 min-content main size of a flex container.
+   */
+  static int resolveMinContentMainSize(final ContainerSpec container, final List<ItemSpec> items) {
+    final int n = items.size();
+    if (n == 0) {
+      return clampContainerSize(0, container.minInnerMainSize, container.maxInnerMainSize);
+    }
+    int rawMain = 0;
+    for (int i = 0; i < n; i++) {
+      final ItemSpec item = items.get(i);
+      final int minMain = item.minMainSize == null ? 0 : Math.max(0, item.minMainSize.intValue());
+      final int maxMain = item.maxMainSize == null ? Integer.MAX_VALUE : Math.max(minMain, item.maxMainSize.intValue());
+      final int hypoMain = clampInt(item.flexBaseSize, minMain, maxMain);
+      final int contentContribution = item.flexShrink > 0.0 ? minMain : hypoMain;
+      final int outerContribution = Math.max(0, contentContribution + item.outerExtraMain());
+      if (container.wrap) {
+        rawMain = Math.max(rawMain, outerContribution);
+      } else {
+        rawMain += outerContribution;
+      }
+    }
+    return clampContainerSize(rawMain, container.minInnerMainSize, container.maxInnerMainSize);
+  }
+
   private static void resolveLineMainSizes(final List<ItemSpec> items, final int start, final int end,
       final int containerMain, final int[] minMain, final int[] maxMain, final int[] hypotheticalMain,
       final int[] outerExtraMain, final int[] resolvedOut) {

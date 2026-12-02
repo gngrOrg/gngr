@@ -117,6 +117,10 @@ final class TableMatrix {
    * Called on every relayout. Element children might have changed.
    */
   public void reset(final Insets insets, final int availWidth, final int availHeight) {
+    reset(insets, availWidth, availHeight, false);
+  }
+
+  public void reset(final Insets insets, final int availWidth, final int availHeight, final boolean ignoreDeclaredWidth) {
     // TODO: Incorporate into build() and calculate
     // sizes properly based on parameters.
     ROW_GROUPS.clear();
@@ -130,7 +134,7 @@ final class TableMatrix {
     this.cellSpacingX = cellSpacing;
     this.cellSpacingY = cellSpacing;
 
-    this.tableWidthLength = TableMatrix.getWidthLength(this.tableElement, availWidth);
+    this.tableWidthLength = ignoreDeclaredWidth ? null : TableMatrix.getWidthLength(this.tableElement, availWidth);
 
     this.populateRows();
     this.adjustForCellSpans();

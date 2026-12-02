@@ -516,4 +516,86 @@ class FlexLayoutSolverTest {
         List.of(autoMarginItem(50, null, 80, false, false, true, true, AlignSelf.AUTO)));
     assertEquals(0, wrapRevOverflow.items.get(0).y);
   }
+
+  @Test
+  void automaticMinMainSizeFollowsSpecClampingRules() {
+    // Content suggestion only (specifiedMainSize == null)
+    assertEquals(80, FlexLayoutSolver.resolveAutomaticMinMainSize(80, null, null));
+    assertEquals(0, FlexLayoutSolver.resolveAutomaticMinMainSize(-10, null, null));
+
+    // Clamped by maxMainSize when specifiedMainSize == null
+    assertEquals(50, FlexLayoutSolver.resolveAutomaticMinMainSize(80, null, 50));
+
+    // SpecifiedMainSize smaller than min-content clamps down
+    assertEquals(40, FlexLayoutSolver.resolveAutomaticMinMainSize(80, 40, null));
+    // SpecifiedMainSize larger than min-content keeps min-content
+    assertEquals(80, FlexLayoutSolver.resolveAutomaticMinMainSize(80, 200, null));
+
+    // Combined specifiedMainSize and maxMainSize: min(content, specified, max)
+    assertEquals(30, FlexLayoutSolver.resolveAutomaticMinMainSize(80, 50, 30));
+    assertEquals(50, FlexLayoutSolver.resolveAutomaticMinMainSize(80, 50, 70));
+    assertEquals(40, FlexLayoutSolver.resolveAutomaticMinMainSize(40, 80, 60));
+
+    // End-to-end resolveMainSizes with automatic min size (flex: 1 -> flexBaseSize = 0):
+    // 1. Growing: item 0 has auto min 80, item 1 has auto min 20 in 120px -> 80 and 40?
+    // Wait: during grow, base=0, target starts at 60 each; item 0 violates min=80 so freezes at 80, item 1 gets remaining 40.
+    final ItemSpec flexGrowFloored = new ItemSpec(1, 1, 0,
+        FlexLayoutSolver.resolveAutomaticMinMainSize(80, null, null), null,
+        null, 20, null, null, 0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final ItemSpec flexGrowSmall = new ItemSpec(1, 1, 0,
+        FlexLayoutSolver.resolveAutomaticMinMainSize(20, null, null), null,
+        null, 20, null, null, 0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final MainAxisResult growRes = FlexLayoutSolver.resolveMainSizes(
+        rowContainer(120, 40, JustifyContent.FLEX_START, AlignItems.STRETCH),
+        List.of(flexGrowFloored, flexGrowSmall));
+    assertArrayEquals(new int[] { 80, 40 }, growRes.contentMainSizes);
+
+    // 2. Shrinking: two 100px base items in 120px container, first floored at 90 -> [90, 30]
+    final ItemSpec shrinkFloored = new ItemSpec(0, 1, 100,
+        FlexLayoutSolver.resolveAutomaticMinMainSize(90, null, null), null,
+        null, 20, null, null, 0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final ItemSpec shrinkFree = new ItemSpec(0, 1, 100, 0, null,
+        null, 20, null, null, 0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final MainAxisResult shrinkRes = FlexLayoutSolver.resolveMainSizes(
+        rowContainer(120, 40, JustifyContent.FLEX_START, AlignItems.STRETCH),
+        List.of(shrinkFloored, shrinkFree));
+    assertArrayEquals(new int[] { 90, 30 }, shrinkRes.contentMainSizes);
+
+    // 3. Wrapping: hypotheticalMain = clamp(0, minMain=80, max) = 80 -> two 80px items wrap in 120px container
+    final MainAxisResult wrapRes = FlexLayoutSolver.resolveMainSizes(
+        wrappedContainer(true, false, false, 120, null, JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.FLEX_START),
+        List.of(flexGrowFloored, flexGrowFloored));
+    assertEquals(2, wrapRes.lines.size());
+    assertArrayEquals(new int[] { 120, 120 }, wrapRes.contentMainSizes);
+  }
+
+  @Test
+  void minContentMainSizeOfFlexContainerRespectsWrapAndFlexShrink() {
+    assertEquals(0, FlexLayoutSolver.resolveMinContentMainSize(
+        rowContainer(null, null, JustifyContent.FLEX_START, AlignItems.STRETCH),
+        Collections.emptyList()));
+    assertEquals(50, FlexLayoutSolver.resolveMinContentMainSize(
+        new ContainerSpec(true, null, null, 50, 100, null, null, JustifyContent.FLEX_START, AlignItems.STRETCH),
+        Collections.emptyList()));
+
+    // nowrap: shrinkable item uses minMain (40), non-shrinkable item uses hypotheticalMain (100) + outer extras
+    final ItemSpec shrinkable = new ItemSpec(1, 1, 120, 40, null, null, 20, null, null,
+        6, 0, 4, 0, 0, 0, AlignSelf.AUTO); // outerExtra = 10 -> 40 + 10 = 50
+    final ItemSpec nonShrinkable = new ItemSpec(0, 0, 100, 20, null, null, 20, null, null,
+        0, 0, 5, 5, 0, 0, AlignSelf.AUTO); // outerExtra = 10 -> 100 + 10 = 110
+    assertEquals(160, FlexLayoutSolver.resolveMinContentMainSize(
+        rowContainer(null, null, JustifyContent.FLEX_START, AlignItems.STRETCH),
+        List.of(shrinkable, nonShrinkable)));
+
+    // wrap: takes max contribution across items
+    assertEquals(110, FlexLayoutSolver.resolveMinContentMainSize(
+        wrappedContainer(true, false, false, null, null, JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.FLEX_START),
+        List.of(shrinkable, nonShrinkable)));
+
+    // container min/max clamping
+    assertEquals(120, FlexLayoutSolver.resolveMinContentMainSize(
+        new ContainerSpec(true, false, false, false, null, null, 80, 120, null, null,
+            JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH),
+        List.of(shrinkable, nonShrinkable)));
+  }
 }
