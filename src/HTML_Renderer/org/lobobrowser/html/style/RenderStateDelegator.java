@@ -57,6 +57,14 @@ public abstract class RenderStateDelegator implements RenderState {
     return delegate.getFont();
   }
 
+  public float getComputedFontSize() {
+    return delegate.getComputedFontSize();
+  }
+
+  public float getRootFontSize() {
+    return delegate.getRootFontSize();
+  }
+
   public int getFontBase() {
     return delegate.getFontBase();
   }

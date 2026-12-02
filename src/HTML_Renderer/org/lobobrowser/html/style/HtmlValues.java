@@ -213,7 +213,7 @@ public class HtmlValues {
     } else if (sizeText.endsWith("%")) {
       updater.updateType(insets, HtmlInsets.TYPE_PERCENT);
       try {
-        updater.updateValue(insets, Integer.parseInt(sizeText.substring(0, sizeText.length() - 1)));
+        updater.updateValue(insets, (int) Math.round(Double.parseDouble(sizeText.substring(0, sizeText.length() - 1))));
       } catch (final NumberFormatException nfe) {
         updater.updateValue(insets, 0);
       }
@@ -362,21 +362,33 @@ public class HtmlValues {
     }
   }
 
-  public static final float getFontSize(final String spec, final RenderState parentRenderState) {
-    final float specifiedFontSize = getFontSizeImpl(spec, parentRenderState);
+  public static final float clampFontSize(final float specifiedFontSize) {
     if (specifiedFontSize == 0f) {
-      return specifiedFontSize;
+      return 0f;
     }
     return Math.max(MINIMUM_FONT_SIZE_PIXELS, specifiedFontSize);
   }
 
-  private static final float getFontSizeImpl(final String spec, final RenderState parentRenderState) {
-    final String specTL = spec.toLowerCase();
-    if (specTL.endsWith("em")) {
+  public static final float getFontSize(final String spec, final RenderState parentRenderState) {
+    return clampFontSize(getUnclampedFontSize(spec, parentRenderState));
+  }
+
+  public static final float getUnclampedFontSize(final String spec, final RenderState parentRenderState) {
+    final String specTL = spec.trim().toLowerCase();
+    if (specTL.endsWith("rem")) {
+      final float rootFontSize = parentRenderState == null ? DEFAULT_FONT_SIZE : parentRenderState.getRootFontSize();
+      final String valText = specTL.substring(0, specTL.length() - 3);
+      try {
+        final double value = Double.parseDouble(valText);
+        return (float) (rootFontSize * value);
+      } catch (final NumberFormatException nfe) {
+        return DEFAULT_FONT_SIZE;
+      }
+    } else if (specTL.endsWith("em")) {
       if (parentRenderState == null) {
         return DEFAULT_FONT_SIZE;
       }
-      final Font font = parentRenderState.getFont();
+      final float parentFontSize = parentRenderState.getComputedFontSize();
       final String pxText = specTL.substring(0, specTL.length() - 2);
       double value;
       try {
@@ -384,9 +396,9 @@ public class HtmlValues {
       } catch (final NumberFormatException nfe) {
         return DEFAULT_FONT_SIZE;
       }
-      return (int) Math.round(font.getSize() * value);
-    } else if (specTL.endsWith("px") || specTL.endsWith("pt") || specTL.endsWith("cm") || specTL.endsWith("pc") || specTL.endsWith("cm")
-        || specTL.endsWith("mm") || specTL.endsWith("ex")) {
+      return (float) (parentFontSize * value);
+    } else if (specTL.endsWith("px") || specTL.endsWith("pt") || specTL.endsWith("cm") || specTL.endsWith("pc")
+        || specTL.endsWith("mm") || specTL.endsWith("in") || specTL.endsWith("ex")) {
       final int pixelSize = getPixelSize(spec, parentRenderState, DEFAULT_FONT_SIZE_INT);
 
       /* Disabling for GH-185
@@ -400,7 +412,7 @@ public class HtmlValues {
       final String value = specTL.substring(0, specTL.length() - 1);
       try {
         final double valued = Double.parseDouble(value);
-        final double parentFontSize = parentRenderState == null ? 14.0 : parentRenderState.getFont().getSize();
+        final double parentFontSize = parentRenderState == null ? DEFAULT_FONT_SIZE : parentRenderState.getComputedFontSize();
         return (float) ((parentFontSize * valued) / 100.0);
       } catch (final NumberFormatException nfe) {
         return DEFAULT_FONT_SIZE;
@@ -431,8 +443,12 @@ public class HtmlValues {
   }
 
   public static final int getPixelSize(final String spec, final RenderState renderState, final int errorValue, final int availSize) {
-    if (spec.endsWith("%")) {
-      final String perText = spec.substring(0, spec.length() - 1);
+    if (spec == null) {
+      return errorValue;
+    }
+    final String trimmed = spec.trim();
+    if (trimmed.endsWith("%")) {
+      final String perText = trimmed.substring(0, trimmed.length() - 1);
       try {
         final double val = Double.parseDouble(perText);
         return (int) Math.round((availSize * val) / 100.0);
@@ -440,12 +456,15 @@ public class HtmlValues {
         return errorValue;
       }
     } else {
-      return getPixelSize(spec, renderState, errorValue);
+      return getPixelSize(trimmed, renderState, errorValue);
     }
   }
 
   public static final int getPixelSize(final String spec, final RenderState renderState, final int errorValue) {
-    final String lcSpec = spec.toLowerCase();
+    if (spec == null) {
+      return errorValue;
+    }
+    final String lcSpec = spec.trim().toLowerCase();
     if (lcSpec.endsWith("px")) {
       final String pxText = lcSpec.substring(0, lcSpec.length() - 2);
       try {
@@ -456,13 +475,20 @@ public class HtmlValues {
       } catch (final NumberFormatException nfe) {
         return errorValue;
       }
+    } else if (lcSpec.endsWith("rem")) {
+      final String valText = lcSpec.substring(0, lcSpec.length() - 3);
+      try {
+        final double val = Double.parseDouble(valText);
+        final float rootFontSize = renderState == null ? DEFAULT_FONT_SIZE : renderState.getRootFontSize();
+        return (int) Math.round(rootFontSize * val);
+      } catch (final NumberFormatException nfe) {
+        return errorValue;
+      }
     } else if (lcSpec.endsWith("em") && (renderState != null)) {
-      final Font f = renderState.getFont();
+      final float fontSizePt = renderState.getComputedFontSize();
       final String valText = lcSpec.substring(0, lcSpec.length() - 2);
       try {
         final double val = Double.parseDouble(valText);
-        // Get fontSize in points (1/72 of an inch).
-        final float fontSizePt = f.getSize2D();
         /* Formula: fontSize in CSS pixels = (fontSizePt / 72.0) * 96.0;
          *          fontSize in device pixels = (font size in css pixels * dpi) / 96.0
          *                                    = (fontSizePt / 72.0) * dpi
@@ -712,12 +738,14 @@ public class HtmlValues {
   */
 
   public static boolean isLength(final String token) {
-    if (token.endsWith("px") || token.endsWith("pt") || token.endsWith("pc") || token.endsWith("cm") || token.endsWith("mm")
-        || token.endsWith("ex") || token.endsWith("em")) {
+    final String lcToken = token.trim().toLowerCase();
+    if (lcToken.endsWith("px") || lcToken.endsWith("pt") || lcToken.endsWith("pc") || lcToken.endsWith("cm")
+        || lcToken.endsWith("mm") || lcToken.endsWith("in") || lcToken.endsWith("ex")
+        || lcToken.endsWith("rem") || lcToken.endsWith("em")) {
       return true;
     }
     try {
-      Double.parseDouble(token);
+      Double.parseDouble(lcToken);
       return true;
     } catch (final NumberFormatException nfe) {
       return false;

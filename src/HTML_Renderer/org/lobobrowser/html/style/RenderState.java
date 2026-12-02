@@ -98,6 +98,10 @@ public interface RenderState {
 
   public Font getFont();
 
+  public float getComputedFontSize();
+
+  public float getRootFontSize();
+
   public int getFontBase();
 
   public WordInfo getWordInfo(String word);

@@ -42,6 +42,7 @@ import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.renderer.LineBreak;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.FontFactory;
+import org.w3c.dom.Element;
 import org.w3c.dom.css.CSS2Properties;
 import org.w3c.dom.html.HTMLElement;
 
@@ -69,6 +70,7 @@ public class StyleSheetRenderState implements RenderState {
   protected final RenderState prevRenderState;
 
   private Font iFont;
+  private float iComputedFontSize = -1f;
   private FontMetrics iFontMetrics;
   private Color iColor;
   private Color iBackgroundColor = INVALID_COLOR;
@@ -177,6 +179,7 @@ public class StyleSheetRenderState implements RenderState {
       map.clear();
     }
     this.iFont = null;
+    this.iComputedFontSize = -1f;
     this.iFontMetrics = null;
     this.iColor = null;
     this.iTextDecoration = -1;
@@ -207,6 +210,47 @@ public class StyleSheetRenderState implements RenderState {
     this.cachedOrder = null;
     this.cachedBoxSizing = null;
     // Should NOT invalidate parent render state.
+  }
+
+  public float getComputedFontSize() {
+    if (this.iComputedFontSize >= 0f) {
+      return this.iComputedFontSize;
+    }
+    final JStyleProperties style = this.getCssProperties();
+    final RenderState prs = this.prevRenderState;
+    final String newFontSize = style == null ? null : style.getFontSize();
+    float fs;
+    if (newFontSize != null) {
+      if ("inherit".equalsIgnoreCase(newFontSize.trim())) {
+        fs = prs != null ? prs.getComputedFontSize() : HtmlValues.DEFAULT_FONT_SIZE;
+      } else {
+        try {
+          fs = HtmlValues.getUnclampedFontSize(newFontSize, prs);
+        } catch (final Exception err) {
+          fs = HtmlValues.DEFAULT_FONT_SIZE;
+        }
+      }
+    } else if (prs != null) {
+      fs = prs.getComputedFontSize();
+    } else {
+      fs = HtmlValues.DEFAULT_FONT_SIZE;
+    }
+    if (fs < 0f) {
+      fs = HtmlValues.DEFAULT_FONT_SIZE;
+    }
+    this.iComputedFontSize = fs;
+    return fs;
+  }
+
+  public float getRootFontSize() {
+    if (this.element == null || this.document == null) {
+      return HtmlValues.DEFAULT_FONT_SIZE;
+    }
+    final Element root = this.document.getDocumentElement();
+    if (root instanceof HTMLElementImpl) {
+      return ((HTMLElementImpl) root).getRenderState().getComputedFontSize();
+    }
+    return HtmlValues.DEFAULT_FONT_SIZE;
   }
 
   public Font getFont() {
@@ -250,19 +294,7 @@ public class StyleSheetRenderState implements RenderState {
         }
       }
     }
-    if (newFontSize != null) {
-      try {
-        fontSize = Float.valueOf(HtmlValues.getFontSize(newFontSize, prs));
-      } catch (final Exception err) {
-        fontSize = HtmlValues.DEFAULT_FONT_SIZE_BOX;
-      }
-    } else {
-      if (prs != null) {
-        fontSize = Float.valueOf(prs.getFont().getSize());
-      } else {
-        fontSize = HtmlValues.DEFAULT_FONT_SIZE_BOX;
-      }
-    }
+    fontSize = Float.valueOf(HtmlValues.clampFontSize(this.getComputedFontSize()));
     if (newFontFamily != null) {
       fontFamily = newFontFamily;
     }
