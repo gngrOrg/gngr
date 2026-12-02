@@ -598,4 +598,59 @@ class FlexLayoutSolverTest {
             JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH),
         List.of(shrinkable, nonShrinkable)));
   }
+
+  @Test
+  void maxContentAndShrinkToFitMainSizeFollowIntrinsicSizingRules() {
+    // Empty container with and without min/max constraints
+    final ContainerSpec emptyNoBounds = rowContainer(null, null, JustifyContent.FLEX_START, AlignItems.STRETCH);
+    assertEquals(0, FlexLayoutSolver.resolveMaxContentMainSize(emptyNoBounds, Collections.emptyList()));
+    assertEquals(0, FlexLayoutSolver.resolveShrinkToFitMainSize(emptyNoBounds, Collections.emptyList(), 200));
+
+    final ContainerSpec emptyWithMinMax = new ContainerSpec(true, false, false, false, null, null,
+        60, 120, null, null, JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH);
+    assertEquals(60, FlexLayoutSolver.resolveMaxContentMainSize(emptyWithMinMax, Collections.emptyList()));
+    assertEquals(60, FlexLayoutSolver.resolveShrinkToFitMainSize(emptyWithMinMax, Collections.emptyList(), 200));
+
+    // resolveMaxContentMainSize sums all items even when wrap=true (does not break lines)
+    final ItemSpec a = new ItemSpec(0, 1, 80, 30, null, null, 20, null, null,
+        4, 0, 6, 0, 0, 0, AlignSelf.AUTO); // outerExtra=10, hypo=80 -> 90, min=40
+    final ItemSpec b = new ItemSpec(0, 1, 60, 40, null, null, 20, null, null,
+        0, 0, 5, 5, 0, 0, AlignSelf.AUTO); // outerExtra=10, hypo=60 -> 70, min=50
+    final ContainerSpec nowrapSpec = rowContainer(null, null, JustifyContent.FLEX_START, AlignItems.STRETCH);
+    final ContainerSpec wrapSpec = wrappedContainer(true, false, false, null, null,
+        JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.FLEX_START);
+    assertEquals(160, FlexLayoutSolver.resolveMaxContentMainSize(nowrapSpec, List.of(a, b)));
+    assertEquals(160, FlexLayoutSolver.resolveMaxContentMainSize(wrapSpec, List.of(a, b)));
+
+    // itemMaxContentMainSizes with equal flex-grow=1 (base=0, content=[90, 40]): max fraction = 90 -> 90 + 90 = 180
+    final ItemSpec g1 = item(1, 1, 0, null, 20);
+    final ItemSpec g2 = item(1, 1, 0, null, 20);
+    assertEquals(180, FlexLayoutSolver.resolveMaxContentMainSize(nowrapSpec, List.of(g1, g2), new int[] { 90, 40 }));
+
+    // Weighted flex-grow 2:1 (base=0, content=[80, 50]): fractions 40 vs 50 -> maxFraction = 50 -> 100 + 50 = 150
+    final ItemSpec w1 = item(2, 1, 0, null, 20);
+    final ItemSpec w2 = item(1, 1, 0, null, 20);
+    assertEquals(150, FlexLayoutSolver.resolveMaxContentMainSize(nowrapSpec, List.of(w1, w2), new int[] { 80, 50 }));
+
+    // Clamped by maxMainSize (fraction=60/1=60 -> 60 + 60) and non-growing flexGrow=0 (base=30) -> 150
+    final ItemSpec cappedGrow = new ItemSpec(1, 1, 0, null, 60, null, 20, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final ItemSpec nonGrow = item(0, 1, 30, null, 20);
+    assertEquals(150, FlexLayoutSolver.resolveMaxContentMainSize(
+        nowrapSpec, List.of(cappedGrow, g2, nonGrow), new int[] { 100, 40, 80 }));
+
+    // resolveShrinkToFitSize across all three regimes and min/max clamping (including min > max)
+    assertEquals(160, FlexLayoutSolver.resolveShrinkToFitSize(90, 160, 300, null, null)); // max <= avail
+    assertEquals(120, FlexLayoutSolver.resolveShrinkToFitSize(90, 160, 120, null, null)); // min <= avail < max
+    assertEquals(90, FlexLayoutSolver.resolveShrinkToFitSize(90, 160, 50, null, null));   // avail < min
+    assertEquals(140, FlexLayoutSolver.resolveShrinkToFitSize(90, 160, 300, 100, 140));
+    assertEquals(130, FlexLayoutSolver.resolveShrinkToFitSize(90, 160, 50, 130, 110));    // min > max -> min wins
+
+    // resolveShrinkToFitMainSize for nowrap vs wrap (minContent differs: 90 vs max(40,50)=50? Wait: 30+10=40, 40+10=50 -> nowrap min=90, wrap min=50)
+    assertEquals(160, FlexLayoutSolver.resolveShrinkToFitMainSize(nowrapSpec, List.of(a, b), 300));
+    assertEquals(110, FlexLayoutSolver.resolveShrinkToFitMainSize(nowrapSpec, List.of(a, b), 110));
+    assertEquals(90, FlexLayoutSolver.resolveShrinkToFitMainSize(nowrapSpec, List.of(a, b), 60));
+    assertEquals(60, FlexLayoutSolver.resolveShrinkToFitMainSize(wrapSpec, List.of(a, b), 60));
+    assertEquals(50, FlexLayoutSolver.resolveShrinkToFitMainSize(wrapSpec, List.of(a, b), 30));
+  }
 }

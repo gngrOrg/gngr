@@ -387,6 +387,91 @@ final class FlexLayoutSolver {
     return clampContainerSize(rawMain, container.minInnerMainSize, container.maxInnerMainSize);
   }
 
+  /**
+   * Computes the CSS Flexbox §9.9.1 max-content main size of a flex container.
+   */
+  static int resolveMaxContentMainSize(final ContainerSpec container, final List<ItemSpec> items) {
+    return resolveMaxContentMainSize(container, items, null);
+  }
+
+  /**
+   * Computes the CSS Flexbox §9.9.1 max-content main size of a flex container,
+   * expanding items proportionally to their {@code flex-grow} factor when an
+   * item's max-content contribution exceeds its {@code flex-basis}.
+   */
+  static int resolveMaxContentMainSize(final ContainerSpec container, final List<ItemSpec> items,
+      final int[] itemMaxContentMainSizes) {
+    final int n = items.size();
+    if (n == 0) {
+      return clampContainerSize(0, container.minInnerMainSize, container.maxInnerMainSize);
+    }
+
+    final int[] minMain = new int[n];
+    final int[] maxMain = new int[n];
+    final int[] hypoMain = new int[n];
+    double maxFlexFraction = 0.0;
+
+    for (int i = 0; i < n; i++) {
+      final ItemSpec item = items.get(i);
+      minMain[i] = item.minMainSize == null ? 0 : Math.max(0, item.minMainSize.intValue());
+      maxMain[i] = item.maxMainSize == null ? Integer.MAX_VALUE : Math.max(minMain[i], item.maxMainSize.intValue());
+      hypoMain[i] = clampInt(item.flexBaseSize, minMain[i], maxMain[i]);
+
+      if (itemMaxContentMainSizes != null && item.flexGrow > 0.0) {
+        final int contrib = clampInt(Math.max(item.flexBaseSize, itemMaxContentMainSizes[i]), minMain[i], maxMain[i]);
+        if (contrib > item.flexBaseSize) {
+          maxFlexFraction = Math.max(maxFlexFraction, (contrib - item.flexBaseSize) / item.flexGrow);
+        }
+      }
+    }
+
+    int rawMain = 0;
+    for (int i = 0; i < n; i++) {
+      final ItemSpec item = items.get(i);
+      final int mainContribution;
+      if (maxFlexFraction > 0.0 && item.flexGrow > 0.0) {
+        mainContribution = (int) Math.round(clampDouble(item.flexBaseSize + maxFlexFraction * item.flexGrow,
+            minMain[i], maxMain[i]));
+      } else {
+        mainContribution = hypoMain[i];
+      }
+      rawMain += Math.max(0, mainContribution + item.outerExtraMain());
+    }
+    return clampContainerSize(rawMain, container.minInnerMainSize, container.maxInnerMainSize);
+  }
+
+  /**
+   * Resolves a CSS 2.1 §10.3.5 / CSS Sizing shrink-to-fit size:
+   * {@code min(maxContent, max(minContent, available))}, clamped by container min/max bounds.
+   */
+  static int resolveShrinkToFitSize(final int minContentSize, final int maxContentSize, final int availableSize,
+      final Integer minSize, final Integer maxSize) {
+    final int minC = Math.max(0, minContentSize);
+    final int maxC = Math.max(minC, maxContentSize);
+    final int avail = Math.max(0, availableSize);
+    final int fit = Math.min(maxC, Math.max(minC, avail));
+    return clampContainerSize(fit, minSize, maxSize);
+  }
+
+  /**
+   * Resolves the shrink-to-fit main size of a flex container using its min-content and max-content main sizes.
+   */
+  static int resolveShrinkToFitMainSize(final ContainerSpec container, final List<ItemSpec> items,
+      final int availableMainSize) {
+    return resolveShrinkToFitMainSize(container, items, null, availableMainSize);
+  }
+
+  /**
+   * Resolves the shrink-to-fit main size of a flex container with explicit item max-content contributions.
+   */
+  static int resolveShrinkToFitMainSize(final ContainerSpec container, final List<ItemSpec> items,
+      final int[] itemMaxContentMainSizes, final int availableMainSize) {
+    final int minContent = resolveMinContentMainSize(container, items);
+    final int maxContent = resolveMaxContentMainSize(container, items, itemMaxContentMainSizes);
+    return resolveShrinkToFitSize(minContent, maxContent, availableMainSize,
+        container.minInnerMainSize, container.maxInnerMainSize);
+  }
+
   private static void resolveLineMainSizes(final List<ItemSpec> items, final int start, final int end,
       final int containerMain, final int[] minMain, final int[] maxMain, final int[] hypotheticalMain,
       final int[] outerExtraMain, final int[] resolvedOut) {
@@ -839,7 +924,7 @@ final class FlexLayoutSolver {
     }
   }
 
-  private static int clampContainerSize(final int size, final Integer minVal, final Integer maxVal) {
+  static int clampContainerSize(final int size, final Integer minVal, final Integer maxVal) {
     final int min = minVal == null ? 0 : Math.max(0, minVal.intValue());
     final int max = maxVal == null ? Integer.MAX_VALUE : Math.max(min, maxVal.intValue());
     return clampInt(Math.max(0, size), min, max);

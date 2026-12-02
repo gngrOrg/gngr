@@ -272,11 +272,14 @@ class RFlex extends BaseBlockyRenderable {
     final Integer containerMinW;
     final Integer containerMaxW;
     final Integer definiteInnerW;
+    final Integer dw;
     if (forcedW != null) {
+      dw = null;
       definiteInnerW = forcedW;
       containerMinW = null;
       containerMaxW = null;
     } else if (ignoreW) {
+      dw = null;
       definiteInnerW = null;
       containerMinW = null;
       containerMaxW = null;
@@ -285,17 +288,21 @@ class RFlex extends BaseBlockyRenderable {
       containerMaxW = rawMaxW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMaxW.intValue()));
       final Integer rawMinW = getDeclaredMinWidth(rs, tentativeAvailW);
       containerMinW = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
-      final int actualAvailW = containerMaxW != null ? Math.min(tentativeAvailW, containerMaxW.intValue()) : tentativeAvailW;
       final Integer rawDw = getDeclaredWidth(rs, Math.max(0, tentativeAvailW));
-      final Integer dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
+      dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
       if (dw != null) {
         definiteInnerW = dw;
       } else if (expandWidth && !overrideNoWrap && !minContentWidthPass) {
-        definiteInnerW = Integer.valueOf(Math.max(0, actualAvailW));
+        definiteInnerW = Integer.valueOf(FlexLayoutSolver.clampContainerSize(tentativeAvailW, containerMinW, containerMaxW));
       } else {
         definiteInnerW = null;
       }
     }
+
+    final boolean autoWidth = (forcedW == null) && !ignoreW && (dw == null);
+    final boolean shrinkToFitWidth = autoWidth && !expandWidth && !overrideNoWrap && !minContentWidthPass;
+    final boolean tableCellAutoWidth = autoWidth && expandWidth && !overrideNoWrap && !minContentWidthPass
+        && isInsideUnconstrainedTableCell();
 
     final Integer containerMinH;
     final Integer containerMaxH;
@@ -325,8 +332,17 @@ class RFlex extends BaseBlockyRenderable {
       }
     }
 
-    final int availItemW = definiteInnerW != null ? Math.max(0, definiteInnerW.intValue()) : tentativeAvailW;
-    final int availItemH = definiteInnerH != null ? Math.max(0, definiteInnerH.intValue()) : tentativeAvailH;
+    final int availItemW;
+    if (definiteInnerW != null) {
+      availItemW = Math.max(0, FlexLayoutSolver.clampContainerSize(definiteInnerW.intValue(), containerMinW, containerMaxW));
+    } else if (overrideNoWrap || minContentWidthPass) {
+      availItemW = 0;
+    } else {
+      availItemW = FlexLayoutSolver.clampContainerSize(tentativeAvailW, containerMinW, containerMaxW);
+    }
+    final int availItemH = definiteInnerH != null
+        ? Math.max(0, FlexLayoutSolver.clampContainerSize(definiteInnerH.intValue(), containerMinH, containerMaxH))
+        : tentativeAvailH;
 
     final CSSProperty.FlexDirection flexDir = rs.getFlexDirection();
     final boolean isRow = (flexDir == CSSProperty.FlexDirection.ROW)
@@ -354,8 +370,19 @@ class RFlex extends BaseBlockyRenderable {
           a.getModelNode().getRenderState().getOrder(),
           b.getModelNode().getRenderState().getOrder()));
 
-      final Integer definiteMain = isRow ? definiteInnerW : definiteInnerH;
-      final Integer definiteCross = isRow ? definiteInnerH : definiteInnerW;
+      count = this.flexItems.size();
+      Integer effectiveInnerW = definiteInnerW;
+      int effectiveAvailItemW = availItemW;
+      if (!isRow && !wrap && (shrinkToFitWidth || tableCellAutoWidth)) {
+        final int resolvedColW = resolveColumnIntrinsicCrossWidth(count, availItemW, availItemH,
+            tentativeAvailW, definiteInnerH, containerMinW, containerMaxW, definiteInnerW, shrinkToFitWidth);
+        effectiveInnerW = Integer.valueOf(resolvedColW);
+        effectiveAvailItemW = Math.max(0, resolvedColW);
+        this.setActiveDefiniteContentSize(true, definiteInnerH != null);
+      }
+
+      final Integer definiteMain = isRow ? effectiveInnerW : definiteInnerH;
+      final Integer definiteCross = isRow ? definiteInnerH : effectiveInnerW;
       final Integer minMain = isRow ? containerMinW : containerMinH;
       final Integer maxMain = isRow ? containerMaxW : containerMaxH;
       final Integer minCross = isRow ? containerMinH : containerMinW;
@@ -366,17 +393,17 @@ class RFlex extends BaseBlockyRenderable {
           definiteMain, definiteCross, minMain, maxMain, minCross, maxCross,
           justify, alignItems, alignContent);
 
-      count = this.flexItems.size();
       final List<FlexLayoutSolver.ItemSpec> itemSpecs = new ArrayList<>(count);
       final int[] itemInsetsW = new int[count];
       final int[] itemInsetsH = new int[count];
       final int[] initialMeasuredCross = new int[count];
       final boolean[] measuredDuringBasis = new boolean[count];
       final boolean[] measuredAtStretchedCross = new boolean[count];
+      int[] itemMaxContentMainSizes = null;
 
       for (int i = 0; i < count; i++) {
         final BaseElementRenderable item = this.flexItems.get(i);
-        item.applyStyle(availItemW, availItemH);
+        item.applyStyle(effectiveAvailItemW, availItemH);
 
         final Insets mi = item.marginInsets != null ? item.marginInsets : RBlockViewport.ZERO_INSETS;
         final Insets bi = item.borderInsets != null ? item.borderInsets : RBlockViewport.ZERO_INSETS;
@@ -412,10 +439,10 @@ class RFlex extends BaseBlockyRenderable {
 
         if (itemNode instanceof HTMLElementImpl) {
           final JStyleProperties props = ((HTMLElementImpl) itemNode).getCurrentStyle();
-          declW = resolveCssSize(props.getWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+          declW = resolveCssSize(props.getWidth(), itemRs, effectiveInnerW, bpW, isBorderBox);
           declH = resolveCssSize(props.getHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
-          itemMinW = resolveCssSize(props.getMinWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
-          itemMaxW = resolveCssSize(props.getMaxWidth(), itemRs, definiteInnerW, bpW, isBorderBox);
+          itemMinW = resolveCssSize(props.getMinWidth(), itemRs, effectiveInnerW, bpW, isBorderBox);
+          itemMaxW = resolveCssSize(props.getMaxWidth(), itemRs, effectiveInnerW, bpW, isBorderBox);
           itemMinH = resolveCssSize(props.getMinHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
           itemMaxH = resolveCssSize(props.getMaxHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
         }
@@ -460,8 +487,8 @@ class RFlex extends BaseBlockyRenderable {
               || (alignSelf == FlexLayoutSolver.AlignSelf.AUTO && alignItems == FlexLayoutSolver.AlignItems.STRETCH));
           if (declW != null) {
             tentativeCrossW = declW;
-          } else if (stretchCross && !wrap && definiteInnerW != null) {
-            int stretchedW = Math.max(0, definiteInnerW.intValue() - itemInsetsW[i]);
+          } else if (stretchCross && !wrap && effectiveInnerW != null) {
+            int stretchedW = Math.max(0, effectiveInnerW.intValue() - itemInsetsW[i]);
             if (itemMinCross != null) {
               stretchedW = Math.max(stretchedW, Math.max(0, itemMinCross.intValue()));
             }
@@ -477,14 +504,31 @@ class RFlex extends BaseBlockyRenderable {
         if (explicitBasis != null) {
           flexBaseSize = Math.max(0, explicitBasis.intValue());
           initialMeasuredCross[i] = declCross != null ? Math.max(0, declCross.intValue()) : 0;
+          if (isRow && (shrinkToFitWidth || (overrideNoWrap && definiteInnerW == null))
+              && declMain == null && itemRs.getFlexGrow() > 0.0) {
+            if (itemMaxContentMainSizes == null) {
+              itemMaxContentMainSizes = new int[count];
+            }
+            itemMaxContentMainSizes[i] = measureMaxContentMainWidth(item, declH, true, availItemH);
+          }
         } else {
           if (isRow) {
-            measureItem(item, null, declH, forceIgnoreDeclaredMain, false, availItemW, availItemH);
-            flexBaseSize = Math.max(0, item.getWidth() - itemInsetsW[i]);
-            initialMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
-            measuredDuringBasis[i] = true;
+            if (minContentWidthPass && definiteInnerW == null) {
+              if (itemRs.getFlexShrink() > 0.0) {
+                flexBaseSize = 0;
+                initialMeasuredCross[i] = 0;
+              } else {
+                flexBaseSize = measureMinContentMainWidth(item, declH, availItemH);
+                initialMeasuredCross[i] = 0;
+                measuredDuringBasis[i] = true;
+              }
+            } else {
+              flexBaseSize = measureMaxContentMainWidth(item, declH, forceIgnoreDeclaredMain, availItemH);
+              initialMeasuredCross[i] = 0;
+              measuredDuringBasis[i] = true;
+            }
           } else {
-            measureItem(item, tentativeCrossW, null, false, forceIgnoreDeclaredMain, availItemW, availItemH);
+            measureItem(item, tentativeCrossW, null, false, forceIgnoreDeclaredMain, effectiveAvailItemW, availItemH);
             flexBaseSize = Math.max(0, item.getHeight() - itemInsetsH[i]);
             initialMeasuredCross[i] = Math.max(0, item.getWidth() - itemInsetsW[i]);
             measuredDuringBasis[i] = true;
@@ -496,6 +540,13 @@ class RFlex extends BaseBlockyRenderable {
         final Integer effectiveMinMain;
         if (itemMinMain != null) {
           effectiveMinMain = itemMinMain;
+        } else if (isRow && overrideNoWrap && definiteInnerW == null
+            && (explicitBasis == null || (declMain != null && explicitBasis.intValue() >= declMain.intValue()))) {
+          effectiveMinMain = null;
+        } else if (isRow && minContentWidthPass && definiteInnerW == null && measuredDuringBasis[i]
+            && isOverflowVisible(itemRs.getOverflowX()) && isOverflowVisible(itemRs.getOverflowY())) {
+          effectiveMinMain = Integer.valueOf(
+              FlexLayoutSolver.resolveAutomaticMinMainSize(flexBaseSize, declMain, itemMaxMain));
         } else if (isOverflowVisible(itemRs.getOverflowX()) && isOverflowVisible(itemRs.getOverflowY())) {
           if ((declMain != null && declMain.intValue() == 0)
               || (itemMaxMain != null && itemMaxMain.intValue() == 0)) {
@@ -507,7 +558,7 @@ class RFlex extends BaseBlockyRenderable {
             } else if (measuredDuringBasis[i] && (declH == null || forceIgnoreDeclaredMain) && !(item instanceof RFlex)) {
               minContentMain = flexBaseSize;
             } else {
-              minContentMain = measureMinContentMainHeight(item, tentativeCrossW, availItemW);
+              minContentMain = measureMinContentMainHeight(item, tentativeCrossW, effectiveAvailItemW);
             }
             effectiveMinMain = Integer.valueOf(
                 FlexLayoutSolver.resolveAutomaticMinMainSize(minContentMain, declMain, itemMaxMain));
@@ -580,9 +631,45 @@ class RFlex extends BaseBlockyRenderable {
         return;
       }
 
-      final FlexLayoutSolver.MainAxisResult mainResult = FlexLayoutSolver.resolveMainSizes(containerSpec, itemSpecs);
+      FlexLayoutSolver.ContainerSpec effectiveContainerSpec = containerSpec;
+      if (isRow) {
+        if (shrinkToFitWidth) {
+          final int fitMain = FlexLayoutSolver.resolveShrinkToFitMainSize(
+              containerSpec, itemSpecs, itemMaxContentMainSizes, tentativeAvailW);
+          effectiveContainerSpec = new FlexLayoutSolver.ContainerSpec(
+              isRow, mainReverse, wrap, crossReverse,
+              Integer.valueOf(fitMain), definiteCross, minMain, maxMain, minCross, maxCross,
+              justify, alignItems, alignContent);
+        } else if (overrideNoWrap && definiteInnerW == null) {
+          final int maxContentMain = FlexLayoutSolver.resolveMaxContentMainSize(
+              containerSpec, itemSpecs, itemMaxContentMainSizes);
+          effectiveContainerSpec = new FlexLayoutSolver.ContainerSpec(
+              isRow, mainReverse, wrap, crossReverse,
+              Integer.valueOf(maxContentMain), definiteCross, minMain, maxMain, minCross, maxCross,
+              justify, alignItems, alignContent);
+        } else if (tableCellAutoWidth) {
+          final int minContentMain = FlexLayoutSolver.resolveMinContentMainSize(containerSpec, itemSpecs);
+          if (minContentMain > definiteInnerW.intValue()) {
+            final int bumpedMain = FlexLayoutSolver.clampContainerSize(minContentMain, minMain, maxMain);
+            effectiveContainerSpec = new FlexLayoutSolver.ContainerSpec(
+                isRow, mainReverse, wrap, crossReverse,
+                Integer.valueOf(bumpedMain), definiteCross, minMain, maxMain, minCross, maxCross,
+                justify, alignItems, alignContent);
+          }
+        }
+      }
+
+      if (effectiveContainerSpec.definiteInnerMainSize != definiteMain) {
+        this.setActiveDefiniteContentSize(
+            (isRow ? effectiveContainerSpec.definiteInnerMainSize : effectiveInnerW) != null,
+            (isRow ? definiteInnerH : effectiveContainerSpec.definiteInnerMainSize) != null);
+      }
+
+      final FlexLayoutSolver.MainAxisResult mainResult = FlexLayoutSolver.resolveMainSizes(
+          effectiveContainerSpec, itemSpecs);
 
       final int[] finalMeasuredCross = new int[count];
+      final int rowFinalAvailW = Math.max(0, mainResult.containerInnerMainSize);
       for (int i = 0; i < count; i++) {
         final FlexLayoutSolver.ItemSpec spec = itemSpecs.get(i);
         if (spec.definiteCrossSize != null) {
@@ -590,25 +677,26 @@ class RFlex extends BaseBlockyRenderable {
         } else if (isRow) {
           final BaseElementRenderable item = this.flexItems.get(i);
           measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), null, false, false,
-              availItemW, availItemH);
+              rowFinalAvailW, availItemH);
           finalMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
         } else if (!measuredDuringBasis[i]
             || (!measuredAtStretchedCross[i] && mainResult.contentMainSizes[i] != spec.flexBaseSize)) {
           final BaseElementRenderable item = this.flexItems.get(i);
           measureItem(item, null, Integer.valueOf(mainResult.contentMainSizes[i]), false, false,
-              availItemW, availItemH);
+              effectiveAvailItemW, availItemH);
           finalMeasuredCross[i] = Math.max(0, item.getWidth() - itemInsetsW[i]);
         } else {
           finalMeasuredCross[i] = initialMeasuredCross[i];
         }
       }
 
-      layoutResult = FlexLayoutSolver.resolveCrossAndPositions(containerSpec, itemSpecs, mainResult, finalMeasuredCross);
+      layoutResult = FlexLayoutSolver.resolveCrossAndPositions(
+          effectiveContainerSpec, itemSpecs, mainResult, finalMeasuredCross);
 
       this.width = layoutResult.containerInnerWidth + insetsW;
       this.height = layoutResult.containerInnerHeight + insetsH;
 
-      if (!suppressAutoMargins
+      if (expandWidth && !suppressAutoMargins && !overrideNoWrap && !minContentWidthPass
           && (rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE)) {
         final Dimension changes = this.applyAutoStyles(availWidth - this.width, availHeight - this.height);
         if (changes != null) {
@@ -620,6 +708,8 @@ class RFlex extends BaseBlockyRenderable {
 
       final int contentOriginX = insets.left;
       final int contentOriginY = insets.top;
+      final int finalAvailW = Math.max(0, layoutResult.containerInnerWidth);
+      final int finalAvailH = Math.max(0, layoutResult.containerInnerHeight);
 
       for (int i = 0; i < count; i++) {
         final BaseElementRenderable item = this.flexItems.get(i);
@@ -629,9 +719,9 @@ class RFlex extends BaseBlockyRenderable {
           item.setFlexLayoutOverrides(Integer.valueOf(placement.contentWidth),
               Integer.valueOf(placement.contentHeight), true);
           if (item instanceof BaseBlockyRenderable) {
-            ((BaseBlockyRenderable) item).layout(availItemW, availItemH, false, false, null, sizeOnly);
+            ((BaseBlockyRenderable) item).layout(finalAvailW, finalAvailH, false, false, null, sizeOnly);
           } else {
-            item.layout(availItemW, availItemH, sizeOnly);
+            item.layout(finalAvailW, finalAvailH, sizeOnly);
           }
         } finally {
           item.clearFlexLayoutOverrides();
@@ -836,8 +926,127 @@ class RFlex extends BaseBlockyRenderable {
     return new RBlock(element, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext, this);
   }
 
+  private boolean isInsideUnconstrainedTableCell() {
+    RenderableContainer c = this.container;
+    while (c != null) {
+      if (c instanceof RAbstractCell) {
+        return true;
+      }
+      if (c instanceof RBlock) {
+        final RBlock block = (RBlock) c;
+        if (block.hasDeclaredWidth() || !block.isOverflowVisibleX()) {
+          return false;
+        }
+        c = block.getParentContainer();
+      } else {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  private int resolveColumnIntrinsicCrossWidth(final int count, final int availItemW, final int availItemH,
+      final int tentativeAvailW, final Integer definiteInnerH, final Integer containerMinW,
+      final Integer containerMaxW, final Integer currentDefiniteInnerW, final boolean shrinkToFitWidth) {
+    if (count == 0) {
+      if (shrinkToFitWidth) {
+        return FlexLayoutSolver.resolveShrinkToFitSize(0, 0, tentativeAvailW, containerMinW, containerMaxW);
+      }
+      return FlexLayoutSolver.clampContainerSize(
+          currentDefiniteInnerW != null ? currentDefiniteInnerW.intValue() : 0, containerMinW, containerMaxW);
+    }
+
+    final int[] insetsW = new int[count];
+    final Integer[] declWArr = new Integer[count];
+    final Integer[] declHArr = new Integer[count];
+    final int[] minWArr = new int[count];
+    final int[] maxWArr = new int[count];
+
+    int maxContentW = 0;
+    for (int i = 0; i < count; i++) {
+      final BaseElementRenderable item = this.flexItems.get(i);
+      item.applyStyle(availItemW, availItemH);
+
+      final Insets mi = item.marginInsets != null ? item.marginInsets : RBlockViewport.ZERO_INSETS;
+      final Insets bi = item.borderInsets != null ? item.borderInsets : RBlockViewport.ZERO_INSETS;
+      final Insets pi = item.paddingInsets != null ? item.paddingInsets : RBlockViewport.ZERO_INSETS;
+      final int bpW = bi.left + bi.right + pi.left + pi.right;
+      final int bpH = bi.top + bi.bottom + pi.top + pi.bottom;
+
+      final ModelNode itemNode = item.getModelNode();
+      final RenderState itemRs = itemNode.getRenderState();
+      final HtmlInsets rawMargins = itemRs.getMarginInsets();
+      final int mLeft = (rawMargins != null && rawMargins.leftType == HtmlInsets.TYPE_AUTO) ? 0 : mi.left;
+      final int mRight = (rawMargins != null && rawMargins.rightType == HtmlInsets.TYPE_AUTO) ? 0 : mi.right;
+      insetsW[i] = bpW + mLeft + mRight;
+
+      final boolean isBorderBox = itemRs.getBoxSizing() == CSSProperty.BoxSizing.BORDER_BOX;
+      Integer itemMinW = null;
+      Integer itemMaxW = null;
+      if (itemNode instanceof HTMLElementImpl) {
+        final JStyleProperties props = ((HTMLElementImpl) itemNode).getCurrentStyle();
+        // Percentage widths on items are treated as auto when computing intrinsic cross size.
+        declWArr[i] = resolveCssSize(props.getWidth(), itemRs, null, bpW, isBorderBox);
+        declHArr[i] = resolveCssSize(props.getHeight(), itemRs, definiteInnerH, bpH, isBorderBox);
+        itemMinW = resolveCssSize(props.getMinWidth(), itemRs, null, bpW, isBorderBox);
+        itemMaxW = resolveCssSize(props.getMaxWidth(), itemRs, null, bpW, isBorderBox);
+      }
+      minWArr[i] = itemMinW == null ? 0 : Math.max(0, itemMinW.intValue());
+      maxWArr[i] = itemMaxW == null ? Integer.MAX_VALUE : Math.max(minWArr[i], itemMaxW.intValue());
+
+      if (shrinkToFitWidth) {
+        final int innerMaxW = declWArr[i] != null
+            ? clampInt(declWArr[i].intValue(), minWArr[i], maxWArr[i])
+            : clampInt(measureMaxContentMainWidth(item, declHArr[i], false, availItemH), minWArr[i], maxWArr[i]);
+        maxContentW = Math.max(maxContentW, innerMaxW + insetsW[i]);
+      }
+    }
+
+    int minContentW = 0;
+    if (!shrinkToFitWidth || maxContentW > tentativeAvailW) {
+      for (int i = 0; i < count; i++) {
+        final BaseElementRenderable item = this.flexItems.get(i);
+        final int innerMinW = declWArr[i] != null
+            ? clampInt(declWArr[i].intValue(), minWArr[i], maxWArr[i])
+            : clampInt(measureMinContentMainWidth(item, declHArr[i], availItemH), minWArr[i], maxWArr[i]);
+        minContentW = Math.max(minContentW, innerMinW + insetsW[i]);
+      }
+    }
+
+    if (shrinkToFitWidth) {
+      return FlexLayoutSolver.resolveShrinkToFitSize(minContentW, maxContentW, tentativeAvailW,
+          containerMinW, containerMaxW);
+    }
+    final int currentW = currentDefiniteInnerW != null ? currentDefiniteInnerW.intValue() : 0;
+    return FlexLayoutSolver.clampContainerSize(Math.max(currentW, minContentW), containerMinW, containerMaxW);
+  }
+
+  private static int clampInt(final int val, final int min, final int max) {
+    return Math.min(max, Math.max(min, val));
+  }
+
   private static boolean isOverflowVisible(final int overflow) {
     return (overflow == RenderState.OVERFLOW_NONE) || (overflow == RenderState.OVERFLOW_VISIBLE);
+  }
+
+  private static int measureMaxContentMainWidth(final BaseElementRenderable item, final Integer declH,
+      final boolean ignoreDeclaredW, final int availItemH) {
+    final RenderThreadState state = RenderThreadState.getState();
+    final boolean prevOverrideNoWrap = state.overrideNoWrap;
+    final Boolean prevMinW = MIN_CONTENT_WIDTH_PASS.get();
+    final Boolean prevMinH = MIN_CONTENT_HEIGHT_PASS.get();
+    state.overrideNoWrap = true;
+    MIN_CONTENT_WIDTH_PASS.set(Boolean.FALSE);
+    MIN_CONTENT_HEIGHT_PASS.set(Boolean.FALSE);
+    try {
+      measureItem(item, null, declH, ignoreDeclaredW, false, 0, availItemH);
+      final Insets measuredInsets = item.getInsets(false, false);
+      return Math.max(0, item.getWidth() - (measuredInsets.left + measuredInsets.right));
+    } finally {
+      state.overrideNoWrap = prevOverrideNoWrap;
+      MIN_CONTENT_WIDTH_PASS.set(prevMinW);
+      MIN_CONTENT_HEIGHT_PASS.set(prevMinH);
+    }
   }
 
   private static int measureMinContentMainWidth(final BaseElementRenderable item, final Integer declH,

@@ -561,4 +561,248 @@ class RFlexLayoutTest {
     assertEquals(px(20), w2.getY());
     assertEquals(px(120), w2.getWidth());
   }
+
+  @Test
+  void inlineFlexRowShrinksToFitWrapsAndHonorsConstraints() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        // Pair 1: 80 + 80 <= 200 -> side-by-side on line 1
+        + "<div style='width:200px;'>"
+        + "  <div id='if1' style='display:inline-flex;'>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "  </div><div id='if2' style='display:inline-flex;'>"
+        + "    <div style='width:80px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Pair 2: 120 + 120 > 200 -> wraps to next line
+        + "<div style='width:200px;'>"
+        + "  <div id='if3' style='display:inline-flex;'>"
+        + "    <div style='width:120px; height:20px;'></div>"
+        + "  </div><div id='if4' style='display:inline-flex;'>"
+        + "    <div style='width:120px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Wide inline-flex nowrap clamps to 200px avail and shrinks items equally (240 -> 200: 100 each)
+        + "<div style='width:200px;'>"
+        + "  <div id='ifWide' style='display:inline-flex;'>"
+        + "    <div id='wideA' style='flex:0 1 auto; width:120px; height:20px;'></div>"
+        + "    <div id='wideB' style='flex:0 1 auto; width:120px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Unbreakable text item sets min-content floor > avail 100px
+        + "<div id='wordRef' style='display:inline-block; white-space:nowrap;'>SuperUnbreakableInlineFlexWord</div>"
+        + "<div style='width:100px;'>"
+        + "  <div id='ifMinWord' style='display:inline-flex;'>"
+        + "    <div>SuperUnbreakableInlineFlexWord</div>"
+        + "  </div>"
+        + "</div>"
+        // flex-wrap: wrap inline-flex with wide items wraps at 160px avail
+        + "<div style='width:160px;'>"
+        + "  <div id='ifWrap' style='display:inline-flex; flex-wrap:wrap;'>"
+        + "    <div id='iw1' style='width:100px; height:20px;'></div>"
+        + "    <div id='iw2' style='width:100px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // min-width, max-width, box-sizing:border-box + padding/border, and margin:0 auto on inline-flex
+        + "<div style='width:300px;'>"
+        + "  <div id='ifMin' style='display:inline-flex; min-width:120px;'><div style='width:40px; height:20px;'></div></div>"
+        + "  <div id='ifMax' style='display:inline-flex; max-width:100px;'><div id='maxChild' style='flex:1;'><div style='width:40px; height:20px;'></div></div><div style='width:120px; height:20px;'></div></div>"
+        + "  <div id='ifBox' style='display:inline-flex; box-sizing:border-box; padding:0 8px; border:2px solid black; min-width:80px; margin:0 auto;'><div style='width:20px; height:20px;'></div></div>"
+        + "</div>"
+        // flex: 1 1 0px with text expands to unwrapped text width inside wide parent
+        + "<div style='width:400px;'>"
+        + "  <div id='ifFlex1Ref' style='display:inline-block; white-space:nowrap;'>HelloWorld</div>"
+        + "  <div id='ifFlex1' style='display:inline-flex;'>"
+        + "    <div style='flex:1;'>HelloWorld</div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>", 600, 800);
+
+    final BaseElementRenderable if1 = renderable(doc, "if1");
+    final BaseElementRenderable if2 = renderable(doc, "if2");
+    assertEquals(px(80), if1.getWidth());
+    assertEquals(px(80), if2.getWidth());
+    assertEquals(0, if1.getX());
+    assertEquals(px(80), if2.getX());
+    assertEquals(if1.getY(), if2.getY());
+
+    final BaseElementRenderable if3 = renderable(doc, "if3");
+    final BaseElementRenderable if4 = renderable(doc, "if4");
+    assertEquals(px(120), if3.getWidth());
+    assertEquals(px(120), if4.getWidth());
+    final BoundableRenderable if3Line = assertInstanceOf(BoundableRenderable.class, if3.getParent());
+    final BoundableRenderable if4Line = assertInstanceOf(BoundableRenderable.class, if4.getParent());
+    assertEquals(0, if4.getX());
+    assertTrue(if4Line.getY() + if4.getY() >= if3Line.getY() + if3.getY() + if3.getHeight());
+
+    assertEquals(px(200), renderable(doc, "ifWide").getWidth());
+    assertEquals(px(100), renderable(doc, "wideA").getWidth());
+    assertEquals(px(100), renderable(doc, "wideB").getWidth());
+
+    assertEquals(renderable(doc, "wordRef").getWidth(), renderable(doc, "ifMinWord").getWidth());
+
+    assertEquals(px(160), renderable(doc, "ifWrap").getWidth());
+    assertEquals(px(40), renderable(doc, "ifWrap").getHeight());
+    assertEquals(px(20), renderable(doc, "iw2").getY());
+
+    assertEquals(px(120), renderable(doc, "ifMin").getWidth());
+    assertEquals(px(100), renderable(doc, "ifMax").getWidth());
+    assertEquals(px(80), renderable(doc, "ifBox").getWidth());
+    assertEquals(renderable(doc, "ifFlex1Ref").getWidth(), renderable(doc, "ifFlex1").getWidth());
+  }
+
+  @Test
+  void inlineFlexColumnShrinksToFitAndWrapsTextAtAvailableWidth() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div style='width:300px;'>"
+        + "  <div id='colIf' style='display:inline-flex; flex-direction:column; align-items:stretch;'>"
+        + "    <div id='colWide' style='width:120px; height:20px;'></div>"
+        + "    <div id='colStretch' style='height:20px;'><div style='width:40px; height:10px;'></div></div>"
+        + "    <div id='colEnd' style='align-self:flex-end; width:40px; height:20px;'></div>"
+        + "    <div id='colPct' style='width:50%; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Wrapping text inside column inline-flex constrained by 120px parent width vs 400px unconstrained
+        + "<div style='width:400px;'>"
+        + "  <div id='colTextUnconstrained' style='display:inline-flex; flex-direction:column;'>"
+        + "    <div>Alpha Beta Gamma Delta</div>"
+        + "  </div>"
+        + "</div>"
+        + "<div style='width:120px;'>"
+        + "  <div id='colTextConstrained' style='display:inline-flex; flex-direction:column;'>"
+        + "    <div>Alpha Beta Gamma Delta</div>"
+        + "  </div>"
+        + "</div>"
+        // max-width clamping on column inline-flex wraps text
+        + "<div style='width:400px;'>"
+        + "  <div id='colTextMaxW' style='display:inline-flex; flex-direction:column; max-width:80px;'>"
+        + "    <div>Alpha Beta Gamma Delta</div>"
+        + "  </div>"
+        + "</div>"
+        // Wrapped column inline-flex sums column cross widths
+        + "<div style='width:400px;'>"
+        + "  <div id='colWrap' style='display:inline-flex; flex-direction:column; flex-wrap:wrap; height:60px;'>"
+        + "    <div style='width:60px; height:40px;'></div>"
+        + "    <div style='width:80px; height:40px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>", 600, 800);
+
+    final BaseElementRenderable colIf = renderable(doc, "colIf");
+    assertEquals(px(120), colIf.getWidth());
+    assertEquals(px(80), colIf.getHeight());
+    assertEquals(px(120), renderable(doc, "colStretch").getWidth());
+    assertEquals(px(80), renderable(doc, "colEnd").getX());
+    assertEquals(px(60), renderable(doc, "colPct").getWidth());
+
+    final BaseElementRenderable unconstrained = renderable(doc, "colTextUnconstrained");
+    final BaseElementRenderable constrained = renderable(doc, "colTextConstrained");
+    assertTrue(unconstrained.getWidth() > px(120));
+    assertEquals(px(120), constrained.getWidth());
+    assertTrue(constrained.getHeight() > unconstrained.getHeight());
+
+    final BaseElementRenderable maxW = renderable(doc, "colTextMaxW");
+    assertEquals(px(80), maxW.getWidth());
+    assertTrue(maxW.getHeight() > unconstrained.getHeight());
+
+    final BaseElementRenderable colWrap = renderable(doc, "colWrap");
+    assertEquals(px(140), colWrap.getWidth());
+    assertEquals(px(60), colWrap.getHeight());
+  }
+
+  @Test
+  void floatedAbsPosTableAndNestedAutoSizedFlexContainers() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        // Floated flex & inline-flex shrink-to-fit (narrow, wide clamped to 160, margin:0 auto ignored)
+        + "<div style='width:160px; overflow:hidden;'>"
+        + "  <div id='flNarrow' style='float:left; display:flex; margin:0 auto;'>"
+        + "    <div style='width:60px; height:20px;'></div>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "  </div>"
+        + "  <div id='flWide' style='float:left; display:inline-flex; clear:left;'>"
+        + "    <div id='flWideA' style='width:120px; height:20px;'></div>"
+        + "    <div id='flWideB' style='width:120px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Abspos flex shrink-to-fit & clamped to positioned CB (200px)
+        + "<div style='position:relative; width:200px; height:80px;'>"
+        + "  <div id='absNarrow' style='position:absolute; top:0; left:0; display:flex;'>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "  </div>"
+        + "  <div id='absWide' style='position:absolute; top:20px; left:0; display:flex;'>"
+        + "    <div style='width:160px; height:20px;'></div>"
+        + "    <div style='width:160px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Flex inside unconstrained <td>, constrained width 160px <table>, and min-content overflowed <table>
+        + "<table cellpadding='0' cellspacing='0' border='0'><tr><td id='tdAuto'>"
+        + "  <div id='flexInAutoTd' style='display:flex;'>"
+        + "    <div style='width:60px; height:20px;'></div>"
+        + "    <div style='width:60px; height:20px;'></div>"
+        + "  </div>"
+        + "</td></tr></table>"
+        + "<table cellpadding='0' cellspacing='0' border='0' style='width:160px;'><tr><td>"
+        + "  <div id='flexInTightTd' style='display:flex;'>"
+        + "    <div id='tdTightA' style='flex:0 1 auto; width:120px; height:20px;'></div>"
+        + "    <div id='tdTightB' style='flex:0 1 auto; width:120px; height:20px;'></div>"
+        + "  </div>"
+        + "</td></tr></table>"
+        + "<table id='tblMinFloor' cellpadding='0' cellspacing='0' border='0' style='width:60px;'><tr><td id='tdMinFloor'>"
+        + "  <div id='flexMinFloor' style='display:flex;'>"
+        + "    <div><div style='width:80px; height:20px;'></div></div>"
+        + "    <div><div style='width:40px; height:20px;'></div></div>"
+        + "  </div>"
+        + "</td></tr></table>"
+        // Auto-sized row RFlex inside non-stretched column RFlex + float:left RBlock wrapping block display:flex
+        + "<div style='display:flex; flex-direction:column; align-items:flex-start; width:160px;'>"
+        + "  <div id='nestedAutoNarrow' style='display:flex;'>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "  </div>"
+        + "  <div id='nestedAutoWide' style='display:flex;'>"
+        + "    <div id='nawA' style='width:120px; height:20px;'></div>"
+        + "    <div id='nawB' style='width:120px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div style='width:300px; overflow:hidden;'>"
+        + "  <div id='flWrapper' style='float:left;'>"
+        + "    <div id='flexInFlWrapper' style='display:flex;'>"
+        + "      <div style='width:60px; height:20px;'></div>"
+        + "      <div style='width:60px; height:20px;'></div>"
+        + "    </div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>", 600, 1000);
+
+    assertEquals(px(100), renderable(doc, "flNarrow").getWidth());
+    assertEquals(0, renderable(doc, "flNarrow").getX());
+    assertEquals(px(160), renderable(doc, "flWide").getWidth());
+    assertEquals(px(80), renderable(doc, "flWideA").getWidth());
+    assertEquals(px(80), renderable(doc, "flWideB").getWidth());
+
+    assertEquals(px(80), renderable(doc, "absNarrow").getWidth());
+    assertEquals(px(200), renderable(doc, "absWide").getWidth());
+
+    assertEquals(px(120), renderable(doc, "flexInAutoTd").getWidth());
+    assertEquals(px(120), renderable(doc, "tdAuto").getWidth());
+
+    assertEquals(px(160), renderable(doc, "flexInTightTd").getWidth());
+    assertEquals(px(80), renderable(doc, "tdTightA").getWidth());
+    assertEquals(px(80), renderable(doc, "tdTightB").getWidth());
+
+    // 60px table containing two shrinkable items with auto min-width 80 + 40 = 120 must expand to 120
+    assertEquals(px(120), renderable(doc, "flexMinFloor").getWidth());
+    assertTrue(renderable(doc, "tdMinFloor").getWidth() >= px(120));
+
+    assertEquals(px(80), renderable(doc, "nestedAutoNarrow").getWidth());
+    assertEquals(px(160), renderable(doc, "nestedAutoWide").getWidth());
+    assertEquals(px(80), renderable(doc, "nawA").getWidth());
+
+    assertEquals(px(120), renderable(doc, "flWrapper").getWidth());
+    assertEquals(px(120), renderable(doc, "flexInFlWrapper").getWidth());
+  }
 }
