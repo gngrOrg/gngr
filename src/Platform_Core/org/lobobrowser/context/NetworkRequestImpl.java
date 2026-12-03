@@ -73,6 +73,7 @@ import org.w3c.dom.Document;
 public class NetworkRequestImpl implements NetworkRequest {
   // TODO: Class not thread safe?
   private static final Logger logger = Logger.getLogger(NetworkRequestImpl.class.getName());
+  private static final byte[] EMPTY_BYTES = new byte[0];
   private final EventDispatch READY_STATE_CHANGE = new EventDispatch();
   private volatile int readyState = NetworkRequest.STATE_UNINITIALIZED;
   private volatile LocalResponse localResponse;
@@ -245,7 +246,7 @@ public class NetworkRequestImpl implements NetworkRequest {
     this.READY_STATE_CHANGE.fireEvent(new NetworkRequestEvent(this, newState));
   }
 
-  private void setResponse(final ClientletResponse response, Consumer<Boolean> consumer) {
+  void setResponse(final ClientletResponse response, Consumer<Boolean> consumer) {
 
     final Runnable runnable = () -> {
       if (response.isFromCache()) {
@@ -273,7 +274,7 @@ public class NetworkRequestImpl implements NetworkRequest {
         this.changeReadyState(NetworkRequest.STATE_LOADED);
         final int cl = response.getContentLength();
         final InputStream in = response.getInputStream();
-        final int bufferSize = cl == -1 ? 8192 : Math.min(cl, 8192);
+        final int bufferSize = cl <= 0 ? 8192 : Math.min(cl, 8192);
         final byte[] buffer = new byte[bufferSize];
         int numRead;
         int readSoFar = 0;
@@ -315,7 +316,7 @@ public class NetworkRequestImpl implements NetworkRequest {
         }
 
         // here goes integrity
-        final boolean valid = integrityCheck(newResponse.getBuffer().toByteArray());
+        final boolean valid = integrityCheck(newResponse.getResponseBytes());
 
         if (valid == false) {
           this.localResponse = null;
@@ -346,8 +347,8 @@ public class NetworkRequestImpl implements NetworkRequest {
     }
   }
 
-  private boolean integrityCheck(byte[] response) {
-    return AlgorithmDigest.validate(response, integrity);
+  private boolean integrityCheck(final byte[] response) {
+    return AlgorithmDigest.validate(response == null ? EMPTY_BYTES : response, integrity);
   }
 
   private class LocalRequestHandler extends SimpleRequestHandler {
@@ -523,7 +524,10 @@ public class NetworkRequestImpl implements NetworkRequest {
      */
     public byte[] getResponseBytes() {
       final ByteArrayOutputStream out = this.buffer;
-      return out == null ? null : out.toByteArray();
+      if (out != null) {
+        return out.toByteArray();
+      }
+      return this.complete ? EMPTY_BYTES : null;
     }
 
     public Document getResponseXML() {
@@ -587,10 +591,6 @@ public class NetworkRequestImpl implements NetworkRequest {
         this.cacheable.buffer = out;
       }
       out.write(bytes, offset, length);
-    }
-
-    private ByteArrayOutputStream getBuffer() {
-      return this.cacheable.buffer;
     }
 
     public void setComplete(final boolean complete) {

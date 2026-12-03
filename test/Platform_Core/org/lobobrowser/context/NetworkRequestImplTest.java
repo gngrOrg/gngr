@@ -1,0 +1,377 @@
+package org.lobobrowser.context;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.Serializable;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Date;
+import java.util.Iterator;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.eclipse.jdt.annotation.NonNull;
+import org.junit.jupiter.api.Test;
+import org.lobobrowser.clientlet.ClientletResponse;
+import org.lobobrowser.test.FakeUserAgentContext;
+import org.lobobrowser.ua.ImageResponse;
+import org.lobobrowser.ua.NetworkRequest;
+import org.lobobrowser.ua.RequestType;
+
+class NetworkRequestImplTest {
+
+  private static final String EMPTY_SHA256 = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=";
+  private static final String HELLO_SHA256 = "sha256-LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=";
+  private static final String WRONG_SHA256 = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+  @Test
+  void emptyResponseWithZeroContentLengthCompletesWithoutNpeAndReachesEof() throws Exception {
+    final NetworkRequestImpl request = new NetworkRequestImpl(new FakeUserAgentContext());
+    final EofTrackingInputStream stream = new EofTrackingInputStream(new byte[0]);
+    final FakeClientletResponse response = new FakeClientletResponse(
+        new URL("https://example.test/empty.jpeg"),
+        0,
+        null,
+        200,
+        stream);
+    final AtomicReference<Boolean> validRef = new AtomicReference<>();
+
+    request.setResponse(response, validRef::set);
+
+    assertEquals(NetworkRequest.STATE_COMPLETE, request.getReadyState());
+    assertEquals(Boolean.TRUE, validRef.get());
+    final byte[] responseBytes = request.getResponseBytes();
+    assertNotNull(responseBytes);
+    assertEquals(0, responseBytes.length);
+    assertEquals("", request.getResponseText());
+    assertEquals(ImageResponse.State.error, request.getResponseImage().state);
+    assertTrue(stream.reachedEof.get(), "Input stream should be drained until EOF (-1)");
+  }
+
+  @Test
+  void emptyResponseWithUnknownContentLengthCompletesWithoutNpe() throws Exception {
+    final NetworkRequestImpl request = new NetworkRequestImpl(new FakeUserAgentContext());
+    final EofTrackingInputStream stream = new EofTrackingInputStream(new byte[0]);
+    final FakeClientletResponse response = new FakeClientletResponse(
+        new URL("https://example.test/empty"),
+        -1,
+        null,
+        200,
+        stream);
+    final AtomicReference<Boolean> validRef = new AtomicReference<>();
+
+    request.setResponse(response, validRef::set);
+
+    assertEquals(NetworkRequest.STATE_COMPLETE, request.getReadyState());
+    assertEquals(Boolean.TRUE, validRef.get());
+    final byte[] responseBytes = request.getResponseBytes();
+    assertNotNull(responseBytes);
+    assertEquals(0, responseBytes.length);
+    assertEquals("", request.getResponseText());
+    assertTrue(stream.reachedEof.get(), "Input stream should be drained until EOF (-1)");
+  }
+
+  @Test
+  void emptyResponseWithMatchingSriIntegritySucceeds() throws Exception {
+    final NetworkRequestImpl request = new NetworkRequestImpl(new FakeUserAgentContext());
+    request.open("GET", "https://example.test/empty.js", false, EMPTY_SHA256);
+    final FakeClientletResponse response = new FakeClientletResponse(
+        new URL("https://example.test/empty.js"),
+        0,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(new byte[0]));
+    final AtomicReference<Boolean> validRef = new AtomicReference<>();
+
+    request.setResponse(response, validRef::set);
+
+    assertEquals(NetworkRequest.STATE_COMPLETE, request.getReadyState());
+    assertEquals(Boolean.TRUE, validRef.get());
+    final byte[] responseBytes = request.getResponseBytes();
+    assertNotNull(responseBytes);
+    assertEquals(0, responseBytes.length);
+  }
+
+  @Test
+  void emptyResponseWithMismatchingSriIntegrityIsRejected() throws Exception {
+    final NetworkRequestImpl request = new NetworkRequestImpl(new FakeUserAgentContext());
+    request.open("GET", "https://example.test/empty.js", false, WRONG_SHA256);
+    final FakeClientletResponse response = new FakeClientletResponse(
+        new URL("https://example.test/empty.js"),
+        0,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(new byte[0]));
+    final AtomicReference<Boolean> validRef = new AtomicReference<>();
+
+    request.setResponse(response, validRef::set);
+
+    assertEquals(NetworkRequest.STATE_COMPLETE, request.getReadyState());
+    assertEquals(Boolean.FALSE, validRef.get());
+    assertNull(request.getResponseBytes());
+    assertNull(request.getResponseText());
+  }
+
+  @Test
+  void cachedEmptyResponseHandlesSriWithoutNpe() throws Exception {
+    final URL url = new URL("https://example.test/cached-empty.js");
+    final NetworkRequestImpl uncachedRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    final FakeClientletResponse uncachedResponse = new FakeClientletResponse(
+        url,
+        0,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(new byte[0]));
+    final AtomicReference<Boolean> uncachedValid = new AtomicReference<>();
+
+    uncachedRequest.setResponse(uncachedResponse, uncachedValid::set);
+    assertEquals(Boolean.TRUE, uncachedValid.get());
+    final Object cachedObject = uncachedResponse.newTransientCachedObject;
+    assertNotNull(cachedObject);
+
+    final NetworkRequestImpl validCachedRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    validCachedRequest.open("GET", url.toExternalForm(), false, EMPTY_SHA256);
+    final FakeClientletResponse cachedResponseValid = new FakeClientletResponse(url, 0, "application/javascript", 200, null);
+    cachedResponseValid.fromCache = true;
+    cachedResponseValid.transientCachedObject = cachedObject;
+    final AtomicReference<Boolean> cachedValidRef = new AtomicReference<>();
+
+    validCachedRequest.setResponse(cachedResponseValid, cachedValidRef::set);
+    assertEquals(NetworkRequest.STATE_COMPLETE, validCachedRequest.getReadyState());
+    assertEquals(Boolean.TRUE, cachedValidRef.get());
+    final byte[] cachedBytes = validCachedRequest.getResponseBytes();
+    assertNotNull(cachedBytes);
+    assertEquals(0, cachedBytes.length);
+
+    final NetworkRequestImpl invalidCachedRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    invalidCachedRequest.open("GET", url.toExternalForm(), false, WRONG_SHA256);
+    final FakeClientletResponse cachedResponseInvalid = new FakeClientletResponse(url, 0, "application/javascript", 200, null);
+    cachedResponseInvalid.fromCache = true;
+    cachedResponseInvalid.transientCachedObject = cachedObject;
+    final AtomicReference<Boolean> cachedInvalidRef = new AtomicReference<>();
+
+    invalidCachedRequest.setResponse(cachedResponseInvalid, cachedInvalidRef::set);
+    assertEquals(NetworkRequest.STATE_COMPLETE, invalidCachedRequest.getReadyState());
+    assertEquals(Boolean.FALSE, cachedInvalidRef.get());
+    assertNull(invalidCachedRequest.getResponseBytes());
+  }
+
+  @Test
+  void nonEmptyResponseValidatesSriCorrectly() throws Exception {
+    final byte[] payload = "hello".getBytes(StandardCharsets.UTF_8);
+    final URL url = new URL("https://example.test/hello.js");
+
+    final NetworkRequestImpl validRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    validRequest.open("GET", url.toExternalForm(), false, HELLO_SHA256);
+    final FakeClientletResponse validResponse = new FakeClientletResponse(
+        url,
+        payload.length,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(payload));
+    final AtomicReference<Boolean> validRef = new AtomicReference<>();
+
+    validRequest.setResponse(validResponse, validRef::set);
+    assertEquals(NetworkRequest.STATE_COMPLETE, validRequest.getReadyState());
+    assertEquals(Boolean.TRUE, validRef.get());
+    assertArrayEquals(payload, validRequest.getResponseBytes());
+    assertEquals("hello", validRequest.getResponseText());
+
+    final NetworkRequestImpl invalidRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    invalidRequest.open("GET", url.toExternalForm(), false, WRONG_SHA256);
+    final FakeClientletResponse invalidResponse = new FakeClientletResponse(
+        url,
+        payload.length,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(payload));
+    final AtomicReference<Boolean> invalidRef = new AtomicReference<>();
+
+    invalidRequest.setResponse(invalidResponse, invalidRef::set);
+    assertEquals(NetworkRequest.STATE_COMPLETE, invalidRequest.getReadyState());
+    assertEquals(Boolean.FALSE, invalidRef.get());
+    assertNull(invalidRequest.getResponseBytes());
+  }
+
+  @Test
+  void algorithmDigestValidateHandlesNullInputSafely() {
+    assertFalse(AlgorithmDigest.validate(null, EMPTY_SHA256));
+    assertTrue(AlgorithmDigest.validate(null, null));
+  }
+
+  private static final class EofTrackingInputStream extends InputStream {
+    private final ByteArrayInputStream delegate;
+    final AtomicBoolean reachedEof = new AtomicBoolean(false);
+
+    EofTrackingInputStream(final byte[] bytes) {
+      this.delegate = new ByteArrayInputStream(bytes);
+    }
+
+    @Override
+    public int read() {
+      final int b = delegate.read();
+      if (b == -1) {
+        reachedEof.set(true);
+      }
+      return b;
+    }
+
+    @Override
+    public int read(final byte[] b, final int off, final int len) {
+      assertTrue(len > 0, "Read buffer length must be > 0");
+      final int n = delegate.read(b, off, len);
+      if (n == -1) {
+        reachedEof.set(true);
+      }
+      return n;
+    }
+  }
+
+  private static final class FakeClientletResponse implements ClientletResponse {
+    private final @NonNull URL responseURL;
+    private final int contentLength;
+    private final String mimeType;
+    private final int responseCode;
+    private final InputStream inputStream;
+    boolean fromCache;
+    Object transientCachedObject;
+    Object newTransientCachedObject;
+
+    FakeClientletResponse(
+        final @NonNull URL responseURL,
+        final int contentLength,
+        final String mimeType,
+        final int responseCode,
+        final InputStream inputStream) {
+      this.responseURL = responseURL;
+      this.contentLength = contentLength;
+      this.mimeType = mimeType;
+      this.responseCode = responseCode;
+      this.inputStream = inputStream;
+    }
+
+    @Override
+    public @NonNull URL getResponseURL() {
+      return responseURL;
+    }
+
+    @Override
+    public String getLastRequestMethod() {
+      return "GET";
+    }
+
+    @Override
+    public String getHeader(final String name) {
+      return null;
+    }
+
+    @Override
+    public String[] getHeaders(final String name) {
+      return null;
+    }
+
+    @Override
+    public Iterator<String> getHeaderNames() {
+      return Collections.emptyIterator();
+    }
+
+    @Override
+    public InputStream getInputStream() throws IOException {
+      return inputStream;
+    }
+
+    @Override
+    public String getContentType() {
+      return mimeType;
+    }
+
+    @Override
+    public String getMimeType() {
+      return mimeType;
+    }
+
+    @Override
+    public boolean matches(final String mimeType, final String[] fileExtension) {
+      return false;
+    }
+
+    @Override
+    public int getContentLength() {
+      return contentLength;
+    }
+
+    @Override
+    public boolean isFromCache() {
+      return fromCache;
+    }
+
+    @Override
+    public String getCharset() {
+      return "UTF-8";
+    }
+
+    @Override
+    public boolean isCharsetProvided() {
+      return false;
+    }
+
+    @Override
+    public int getResponseCode() throws IOException {
+      return responseCode;
+    }
+
+    @Override
+    public String getResponseMessage() throws IOException {
+      return "";
+    }
+
+    @Override
+    public boolean isCacheable() {
+      return false;
+    }
+
+    @Override
+    public boolean isNewNavigationAction() {
+      return true;
+    }
+
+    @Override
+    public <T extends Serializable> T getPersistentCachedObject(final ClassLoader classLoader, final Class<T> expectedClass) {
+      return null;
+    }
+
+    @Override
+    public void setNewPersistentCachedObject(final Serializable object) {
+    }
+
+    @Override
+    public Object getTransientCachedObject() {
+      return transientCachedObject;
+    }
+
+    @Override
+    public void setNewTransientCachedObject(final Object object, final int approxSize) {
+      this.newTransientCachedObject = object;
+    }
+
+    @Override
+    public Date getDate() {
+      return null;
+    }
+
+    @Override
+    public RequestType getRequestType() {
+      return RequestType.ELEMENT;
+    }
+  }
+}

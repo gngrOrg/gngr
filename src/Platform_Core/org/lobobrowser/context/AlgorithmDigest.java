@@ -27,9 +27,12 @@ final class AlgorithmDigest implements Comparable<AlgorithmDigest> {
     if (algDigests == null) {
       return true;
     }
+    if (input == null) {
+      return false;
+    }
     final boolean matchFound = algDigests.stream().anyMatch((algDigest) -> {
       final String encodedResult = algDigest.getHash(input);
-      return encodedResult.equals(algDigest.digest);
+      return algDigest.digest.equals(encodedResult);
     });
     return matchFound;
   }
