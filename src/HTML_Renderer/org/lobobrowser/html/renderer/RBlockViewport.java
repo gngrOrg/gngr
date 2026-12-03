@@ -36,7 +36,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
-import java.util.function.Function;
 import java.util.logging.Level;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -53,6 +52,7 @@ import org.lobobrowser.html.domimpl.HTMLTableElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.domimpl.UINode;
+import org.lobobrowser.html.style.BorderInfo;
 import org.lobobrowser.html.style.HtmlInsets;
 import org.lobobrowser.html.style.JStyleProperties;
 import org.lobobrowser.html.style.RenderState;
@@ -524,9 +524,9 @@ public class RBlockViewport extends BaseRCollection {
     // method checks for padding and margin insets.
     final RenderState rs = node.getRenderState();
     final HtmlInsets mi = rs.getMarginInsets();
-    final Insets marginInsets = mi == null ? null : mi.getSimpleAWTInsets(this.availContentWidth, this.availContentHeight);
+    final Insets marginInsets = mi == null ? null : mi.getSimpleBoxAWTInsets(this.availContentWidth);
     final HtmlInsets pi = rs.getPaddingInsets();
-    final Insets paddingInsets = pi == null ? null : pi.getSimpleAWTInsets(this.availContentWidth, this.availContentHeight);
+    final Insets paddingInsets = pi == null ? null : pi.getSimpleBoxAWTInsets(this.availContentWidth);
 
     int leftSpacing = 0;
     int rightSpacing = 0;
@@ -1187,29 +1187,45 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
-  private static boolean isCollapsibleBlock(final RBlock block, final Function<HtmlInsets, Boolean> insetChecker) {
-    final ModelNode mn = block.getModelNode();
-    final RenderState rs = mn.getRenderState();
+  private static boolean isCollapsibleBlockType(final ModelNode mn, final RenderState rs) {
     final boolean isDisplayBlock = rs.getDisplay() == RenderState.DISPLAY_BLOCK;
     final boolean isPosStaticOrRelative = rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE;
-    final HtmlInsets borderInsets = rs.getBorderInfo().insets;
-    final HtmlInsets paddingInsets = rs.getPaddingInsets();
-    final boolean isZeroBorderAndPadding = insetChecker.apply(borderInsets) && insetChecker.apply(paddingInsets);
-    return (!(mn instanceof HTMLHtmlElement)) && isDisplayBlock && isPosStaticOrRelative && isZeroBorderAndPadding;
+    return (!(mn instanceof HTMLHtmlElement)) && isDisplayBlock && isPosStaticOrRelative;
   }
 
-  private static boolean checkTopInset(final HtmlInsets insets) {
-    return insets == null || insets.top == 0;
+  private static boolean isZeroUsedInset(final HtmlInsets insets, final boolean checkTop, final int containingBlockWidth) {
+    if (insets == null) {
+      return true;
+    }
+    final int refWidth = Math.max(0, containingBlockWidth);
+    final int used = checkTop ? insets.getTopPixels(0, refWidth, 0) : insets.getBottomPixels(0, refWidth, 0);
+    return used == 0;
   }
 
-  private static boolean checkBottomInset(final HtmlInsets insets) {
-    return insets == null || insets.bottom == 0;
-  }
-
-  private static boolean isCollapsibleParentBlock(final RBlock block, final Function<HtmlInsets, Boolean> insetChecker) {
-    final ModelNode mn = block.getModelNode();
+  private static boolean isCollapsibleChildBlock(final RBlock child, final boolean checkTop, final int containingBlockWidth) {
+    final ModelNode mn = child.getModelNode();
     final RenderState rs = mn.getRenderState();
-    return isCollapsibleBlock(block, insetChecker) && isOverflowVisibleOrNone(rs);
+    if (!isCollapsibleBlockType(mn, rs)) {
+      return false;
+    }
+    final BorderInfo binfo = rs.getBorderInfo();
+    final HtmlInsets borderInsets = binfo == null ? null : binfo.insets;
+    final HtmlInsets paddingInsets = rs.getPaddingInsets();
+    return isZeroUsedInset(borderInsets, checkTop, containingBlockWidth)
+        && isZeroUsedInset(paddingInsets, checkTop, containingBlockWidth);
+  }
+
+  private static boolean isCollapsibleParentBlock(final RBlock parent, final boolean checkTop) {
+    final ModelNode mn = parent.getModelNode();
+    final RenderState rs = mn.getRenderState();
+    if (!isCollapsibleBlockType(mn, rs) || !isOverflowVisibleOrNone(rs)) {
+      return false;
+    }
+    final Insets usedBorder = parent.borderInsets;
+    final Insets usedPadding = parent.paddingInsets;
+    final int borderVal = usedBorder == null ? 0 : (checkTop ? usedBorder.top : usedBorder.bottom);
+    final int paddingVal = usedPadding == null ? 0 : (checkTop ? usedPadding.top : usedPadding.bottom);
+    return (borderVal == 0) && (paddingVal == 0);
   }
 
   private static boolean isOverflowVisibleOrNone(final RenderState rs) {
@@ -1222,13 +1238,13 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private boolean isFirstCollapsibleBlock(final RBlock child) {
-    return isFirstBlock() && isCollapsibleBlock(child, RBlockViewport::checkTopInset)
-        && isCollapsibleParentBlock((RBlock) this.parent, RBlockViewport::checkTopInset);
+    return isFirstBlock() && isCollapsibleChildBlock(child, true, this.availContentWidth)
+        && isCollapsibleParentBlock((RBlock) this.parent, true);
   }
 
   private boolean isLastCollapsibleBlock(final RBlock child) {
-    return lastElementBeingProcessed && isCollapsibleBlock(child, RBlockViewport::checkBottomInset)
-        && isCollapsibleParentBlock((RBlock) this.parent, RBlockViewport::checkBottomInset);
+    return lastElementBeingProcessed && isCollapsibleChildBlock(child, false, this.availContentWidth)
+        && isCollapsibleParentBlock((RBlock) this.parent, false);
   }
 
   private boolean isFirstBlock() {

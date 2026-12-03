@@ -129,6 +129,29 @@ public class HtmlInsets {
     return new Insets(top, left, bottom, right);
   }
 
+  /**
+   * Resolves CSS box-model insets (margin/padding), where percentage values on
+   * all four sides are relative to the containing block's width (CSS 2.1 §8.3, §8.4).
+   */
+  public java.awt.Insets getBoxAWTInsets(final int defaultTop, final int defaultLeft, final int defaultBottom, final int defaultRight,
+      final int containingBlockWidth, final int autoX, final int autoY) {
+    final int refWidth = Math.max(0, containingBlockWidth);
+    return getAWTInsets(defaultTop, defaultLeft, defaultBottom, defaultRight, refWidth, refWidth, autoX, autoY);
+  }
+
+  public java.awt.Insets getSimpleBoxAWTInsets(final int containingBlockWidth) {
+    final int refWidth = Math.max(0, containingBlockWidth);
+    return getSimpleAWTInsets(refWidth, refWidth);
+  }
+
+  public int getTopPixels(final int defaultValue, final int availSize, final int autoValue) {
+    return getInsetPixels(this.top, this.topType, defaultValue, availSize, autoValue);
+  }
+
+  public int getBottomPixels(final int defaultValue, final int availSize, final int autoValue) {
+    return getInsetPixels(this.bottom, this.bottomType, defaultValue, availSize, autoValue);
+  }
+
   private static int getInsetPixels(final int value, final int type, final int defaultValue, final int availSize, final int autoValue) {
     if (type == TYPE_PIXELS) {
       return value;

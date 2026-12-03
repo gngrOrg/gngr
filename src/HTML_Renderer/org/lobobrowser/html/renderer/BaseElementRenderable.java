@@ -581,17 +581,16 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         // TODO: These zero values are not modified anywhere; can be inlined
         final int dmleft = 0, dmright = 0, dmtop = 0, dmbottom = 0;
         final int dpleft = 0, dpright = 0, dptop = 0, dpbottom = 0;
-        Insets borderInsets = binsets == null ? null : binsets.getAWTInsets(0, 0, 0, 0, availWidth, availHeight, 0, 0);
+        Insets borderInsets = binsets == null ? null : binsets.getBoxAWTInsets(0, 0, 0, 0, availWidth, 0, 0);
         if (borderInsets == null) {
           borderInsets = RBlockViewport.ZERO_INSETS;
         }
-        Insets paddingInsets = pinsets == null ? null : pinsets.getAWTInsets(dptop, dpleft, dpbottom, dpright, availWidth,
-            availHeight, 0, 0);
+        Insets paddingInsets = pinsets == null ? null : pinsets.getBoxAWTInsets(dptop, dpleft, dpbottom, dpright, availWidth, 0, 0);
         if (paddingInsets == null) {
           paddingInsets = RBlockViewport.ZERO_INSETS;
         }
-        Insets tentativeMarginInsets = minsets == null ? null : minsets.getAWTInsets(dmtop, dmleft, dmbottom, dmright,
-            availWidth, availHeight, 0, 0);
+        Insets tentativeMarginInsets = minsets == null ? null : minsets.getBoxAWTInsets(dmtop, dmleft, dmbottom, dmright,
+            availWidth, 0, 0);
         if (tentativeMarginInsets == null) {
           tentativeMarginInsets = RBlockViewport.ZERO_INSETS;
         }
