@@ -497,7 +497,16 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
 
   @HideFromJS
   public boolean isXML() {
-    return isDocTypeXHTML || "application/xhtml+xml".equals(contentType);
+    return isDocTypeXHTML || isXMLContentType();
+  }
+
+  /**
+   * Whether the document was served as XML. Unlike {@link #isXML()}, this does not change when an XHTML DOCTYPE is read, so it matches
+   * what the parser sees when the document is loaded.
+   */
+  @HideFromJS
+  public boolean isXMLContentType() {
+    return "application/xhtml+xml".equals(contentType);
   }
 
   public void close() {
@@ -548,7 +557,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     final ErrorHandler errorHandler = new LocalErrorHandler();
     final String systemId = this.documentURI;
     final String publicId = systemId;
-    final HtmlParser parser = new HtmlParser(this.ucontext, this, errorHandler, publicId, systemId, false /* TODO */, true);
+    final HtmlParser parser = new HtmlParser(this.ucontext, this, errorHandler, publicId, systemId, isXMLContentType(), true);
     final StringReader strReader = new StringReader(text);
     try {
       // This sets up another Javascript scope Window. Does it matter?

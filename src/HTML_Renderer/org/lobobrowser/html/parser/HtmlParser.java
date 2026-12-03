@@ -1024,10 +1024,10 @@ public class HtmlParser {
   private final int parseForEndTag(Node parent, final LineNumberReader reader, final String tagName, final boolean addTextNode,
       final boolean decodeEntities)
       throws IOException, SAXException {
-    final Document doc = this.document;
     int intCh;
     int pendingCh = NO_PENDING_CHAR;
-    StringBuffer sb = new StringBuffer();
+    final StringBuffer text = new StringBuffer();
+    final StringBuffer sb = new StringBuffer();
     while ((intCh = (pendingCh != NO_PENDING_CHAR) ? pendingCh : reader.read()) != -1) {
       pendingCh = NO_PENDING_CHAR;
       char ch = (char) intCh;
@@ -1047,26 +1047,23 @@ public class HtmlParser {
                   this.justReadEmptyElement = false;
                   this.normalLastTag = thisTag;
                   if (addTextNode) {
-                    if (decodeEntities) {
-                      sb = entityDecode(sb);
-                    }
-                    final String text = sb.toString();
-                    if (text.length() != 0) {
-                      final Node textNode = doc.createTextNode(text);
-                      safeAppendChild(parent, textNode);
-                    }
+                    appendTextNode(parent, text, sb, decodeEntities);
                   }
                   return TOKEN_END_ELEMENT;
                 } else {
+                  tempBuffer.append(ch);
                   break INNER;
                 }
+              } else if (ch == '<') {
+                pendingCh = intCh;
+                break INNER;
               } else {
                 tempBuffer.append(ch);
               }
             }
             sb.append("</");
             sb.append(tempBuffer);
-          } else if (ch == '!') {
+          } else if (ch == '!' && isXML) {
             int matched = 0;
             int next = -1;
             while (matched < CDATA_START.length()) {
@@ -1077,7 +1074,11 @@ public class HtmlParser {
               matched++;
             }
             if (matched == CDATA_START.length()) {
-              readCData(reader, sb);
+              if (addTextNode) {
+                text.append(decodeEntities ? entityDecode(sb) : sb);
+              }
+              sb.setLength(0);
+              readCData(reader, text);
             } else {
               sb.append("<!");
               sb.append(CDATA_START, 0, matched);
@@ -1085,7 +1086,7 @@ public class HtmlParser {
             }
           } else {
             sb.append('<');
-            sb.append(ch);
+            pendingCh = intCh;
           }
         } else {
           sb.append('<');
@@ -1098,67 +1099,41 @@ public class HtmlParser {
     this.justReadTagEnd = false;
     this.justReadEmptyElement = false;
     if (addTextNode) {
-      if (decodeEntities) {
-        sb = entityDecode(sb);
-      }
-      final String text = sb.toString();
-      if (text.length() != 0) {
-        final Node textNode = doc.createTextNode(text);
-        safeAppendChild(parent, textNode);
-      }
+      appendTextNode(parent, text, sb, decodeEntities);
     }
     return HtmlParser.TOKEN_EOD;
   }
 
-  private static void readCData(LineNumberReader reader, StringBuffer sb) throws IOException {
-
-    int next = reader.read();
-
-    while (next >= 0 ) {
-      final char nextCh = (char) next;
-      if (nextCh == ']') {
-        final String next2 = readN(reader, 2);
-        if (next2 != null) {
-          if ("]>".equals(next2)) {
-            break;
-          } else {
-            sb.append(nextCh);
-            sb.append(next2);
-            next = reader.read();
-          }
-        } else {
-          break;
-        }
-      } else {
-        sb.append(nextCh);
-        next = reader.read();
-      }
+  private void appendTextNode(final Node parent, final StringBuffer text, final StringBuffer pendingRaw, final boolean decodeEntities)
+      throws SAXException {
+    text.append(decodeEntities ? entityDecode(pendingRaw) : pendingRaw);
+    if (text.length() != 0) {
+      safeAppendChild(parent, this.document.createTextNode(text.toString()));
     }
   }
 
-  // Tries to read at most n characters.
-  private static String readN(final LineNumberReader reader, final int n) {
-    char[] chars = new char[n];
-    int i = 0;
-    while(i < n) {
-      int ich = -1;
-      try {
-        ich = reader.read();
-      } catch (IOException e) {
-        break;
-      }
-      if (ich >= 0) {
-        chars[i] = (char) ich;
-        i += 1;
+  private static void readCData(LineNumberReader reader, StringBuffer sb) throws IOException {
+    int pendingBrackets = 0;
+    int intCh;
+    while ((intCh = reader.read()) != -1) {
+      final char ch = (char) intCh;
+      if (ch == ']') {
+        pendingBrackets++;
+      } else if (ch == '>' && pendingBrackets >= 2) {
+        appendBrackets(sb, pendingBrackets - 2);
+        return;
       } else {
-        break;
+        appendBrackets(sb, pendingBrackets);
+        pendingBrackets = 0;
+        sb.append(ch);
       }
     }
+    appendBrackets(sb, pendingBrackets);
+  }
 
-    if (i == 0) {
-      return null;
-    } else {
-      return new String(chars, 0, i);
+  private static void appendBrackets(StringBuffer sb, int count) {
+    for (int i = 0; i < count; i++) {
+      sb.append(']');
     }
   }
 
