@@ -789,6 +789,15 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     this.documentURI = documentURI;
   }
 
+  @HideFromJS
+  public void updateDocumentURLForFragment(final @NonNull URL newUrl) {
+    if ((this.documentURL != null) && !Urls.sameNoRefURL(this.documentURL, newUrl)) {
+      throw new IllegalArgumentException("Fragment update URL must match document URL: " + newUrl);
+    }
+    this.documentURL = newUrl;
+    this.documentURI = newUrl.toExternalForm();
+  }
+
   public Node adoptNode(final Node source) throws DOMException {
     if (source instanceof NodeImpl) {
       final NodeImpl node = (NodeImpl) source;

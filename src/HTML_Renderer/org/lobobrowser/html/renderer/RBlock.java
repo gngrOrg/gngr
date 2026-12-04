@@ -1517,6 +1517,18 @@ public class RBlock extends BaseBlockyRenderable {
    *          If this parameter is <code>true</code> the y coordinate is changed
    *          only if the vertical bounds are not currently visible.
    */
+  public boolean hasHScrollBar() {
+    return this.hasHScrollBar;
+  }
+
+  public boolean hasVScrollBar() {
+    return this.hasVScrollBar;
+  }
+
+  public boolean isScrollable() {
+    return this.hasHScrollBar || this.hasVScrollBar;
+  }
+
   public void scrollTo(final Rectangle bounds, final boolean xIfNeeded, final boolean yIfNeeded) {
     final boolean hscroll = this.hasHScrollBar;
     final boolean vscroll = this.hasVScrollBar;
@@ -1525,20 +1537,17 @@ public class RBlock extends BaseBlockyRenderable {
       final Insets insets = this.getInsetsMarginBorder(hscroll, vscroll);
       final int vpheight = this.height - insets.top - insets.bottom;
       final int vpwidth = this.width - insets.left - insets.right;
-      final int tentativeX = insets.left - bounds.x;
-      final int tentativeY = insets.top - bounds.y;
-      boolean needCorrection = false;
-      if (!(xIfNeeded && (tentativeX <= bv.x) && ((-tentativeX + bv.x + bounds.width) <= vpwidth))) {
-        bv.setX(tentativeX);
-        needCorrection = true;
+      if (hscroll) {
+        final int tentativeX = insets.left - bounds.x;
+        if (!(xIfNeeded && (tentativeX <= bv.x) && ((-tentativeX + bv.x + bounds.width) <= vpwidth))) {
+          this.scrollHorizontalTo(tentativeX);
+        }
       }
-      if (!(yIfNeeded && (tentativeY <= bv.y) && ((-tentativeY + bv.y + bounds.height) <= vpheight))) {
-        bv.setY(tentativeY);
-        needCorrection = true;
-      }
-      if (needCorrection) {
-        this.correctViewportOrigin(insets, this.width, this.height);
-        this.resetScrollBars(null);
+      if (vscroll) {
+        final int tentativeY = insets.top - bounds.y;
+        if (!(yIfNeeded && (tentativeY <= bv.y) && ((-tentativeY + bv.y + bounds.height) <= vpheight))) {
+          this.scrollVerticalTo(tentativeY);
+        }
       }
     }
   }

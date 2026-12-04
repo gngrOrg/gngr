@@ -36,6 +36,7 @@ import java.util.concurrent.Future;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.DocumentNotificationListener;
 import org.lobobrowser.html.domimpl.ElementImpl;
@@ -334,8 +335,13 @@ public class HtmlPanel extends JComponent implements FrameContext, DefferedLayou
     }
   }
 
+  public boolean isFrameSet() {
+    return this.isFrameSet;
+  }
+
   /**
-   * Scrolls to the element identified by the given ID in the current document.
+   * Scrolls to the element identified by the given ID or anchor name in the
+   * current document.
    * <p>
    * If this method is invoked outside the GUI thread, the operation is
    * scheduled to be performed as soon as possible in the GUI thread.
@@ -355,10 +361,30 @@ public class HtmlPanel extends JComponent implements FrameContext, DefferedLayou
     final NodeImpl node = this.rootNode;
     if (node instanceof HTMLDocumentImpl) {
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) node;
-      final org.w3c.dom.Element element = doc.getElementById(nameOrId);
+      final org.w3c.dom.Element element = HtmlBlockPanel.findFragmentTarget(doc, nameOrId);
       if (element != null) {
         this.scrollTo(element);
       }
+    }
+  }
+
+  /**
+   * Scrolls to the target matching the given URL fragment identifier, or to the
+   * top of the document when {@code ref} is null, empty, or {@code "top"}
+   * without a matching element.
+   */
+  public void scrollToFragment(final @Nullable String ref) {
+    if (SwingUtilities.isEventDispatchThread()) {
+      this.scrollToFragmentImpl(ref);
+    } else {
+      SwingUtilities.invokeLater(() -> scrollToFragmentImpl(ref));
+    }
+  }
+
+  private void scrollToFragmentImpl(final @Nullable String ref) {
+    final HtmlBlockPanel htmlBlock = this.htmlBlockPanel;
+    if (htmlBlock != null) {
+      htmlBlock.scrollToFragment(ref);
     }
   }
 
