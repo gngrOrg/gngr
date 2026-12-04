@@ -33,7 +33,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.lobobrowser.html.HtmlRendererContext;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.util.Strings;
+import org.mozilla.javascript.ScriptRuntime;
+import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
+import org.mozilla.javascript.Undefined;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Comment;
 import org.w3c.dom.DOMException;
@@ -657,5 +663,44 @@ public class ElementImpl extends NodeImpl implements Element, EventTarget {
     // TODO Auto-generated method stub
     System.out.println("TODO: dispatchEvent() in ElementImpl");
     return false;
+  }
+
+  public void scrollIntoView() {
+    this.scrollIntoViewImpl(ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST);
+  }
+
+  public void scrollIntoView(final Object arg) {
+    ScrollLogicalPosition block = ScrollLogicalPosition.START;
+    ScrollLogicalPosition inline = ScrollLogicalPosition.NEAREST;
+    if ((arg != null) && (arg != Undefined.instance)) {
+      if (arg instanceof Boolean) {
+        block = ((Boolean) arg).booleanValue() ? ScrollLogicalPosition.START : ScrollLogicalPosition.END;
+      } else if (arg instanceof Scriptable) {
+        final Scriptable options = (Scriptable) arg;
+        final Object blockVal = ScriptableObject.getProperty(options, "block");
+        if ((blockVal != Scriptable.NOT_FOUND) && (blockVal != Undefined.instance) && (blockVal != null)) {
+          final String blockStr = blockVal instanceof String ? (String) blockVal : ScriptRuntime.toString(blockVal);
+          block = ScrollLogicalPosition.parse(blockStr, ScrollLogicalPosition.START);
+        }
+        final Object inlineVal = ScriptableObject.getProperty(options, "inline");
+        if ((inlineVal != Scriptable.NOT_FOUND) && (inlineVal != Undefined.instance) && (inlineVal != null)) {
+          final String inlineStr = inlineVal instanceof String ? (String) inlineVal : ScriptRuntime.toString(inlineVal);
+          inline = ScrollLogicalPosition.parse(inlineStr, ScrollLogicalPosition.NEAREST);
+        }
+      } else {
+        block = ScriptRuntime.toBoolean(arg) ? ScrollLogicalPosition.START : ScrollLogicalPosition.END;
+      }
+    }
+    this.scrollIntoViewImpl(block, inline);
+  }
+
+  private void scrollIntoViewImpl(final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
+    if (!isAttachedToDocument()) {
+      return;
+    }
+    final HtmlRendererContext rcontext = this.getHtmlRendererContext();
+    if (rcontext != null) {
+      rcontext.scrollIntoView(this, block, inline);
+    }
   }
 }

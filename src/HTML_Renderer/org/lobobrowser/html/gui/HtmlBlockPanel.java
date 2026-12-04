@@ -67,6 +67,7 @@ import javax.swing.SwingUtilities;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
@@ -297,6 +298,23 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
    *          A DOM node.
    */
   public void scrollTo(final Node node) {
+    this.scrollTo(node, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST);
+  }
+
+  /**
+   * Scrolls the body area to the node given using the specified block and
+   * inline alignments, if it is part of the current document.
+   * <p>
+   * This method should be called from the GUI thread.
+   *
+   * @param node
+   *          A DOM node.
+   * @param block
+   *          Vertical alignment in the viewport.
+   * @param inline
+   *          Horizontal alignment in the viewport.
+   */
+  public void scrollTo(final Node node, final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
     if ((node == null) || (this.rblock == null)) {
       return;
     }
@@ -330,7 +348,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
     }
     if (scrollableBlocks.isEmpty()) {
       if ((node == currentNode) && (anchorRenderable instanceof RBlock) && ((RBlock) anchorRenderable).isScrollable()) {
-        ((RBlock) anchorRenderable).scrollTo(new Rectangle(0, 0, 0, 0), true, false);
+        ((RBlock) anchorRenderable).scrollTo(new Rectangle(0, 0, 0, 0), block, inline);
       }
       return;
     }
@@ -346,7 +364,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
         bounds = null;
       }
       if (bounds != null) {
-        sb.scrollTo(bounds, true, false);
+        sb.scrollTo(bounds, block, inline);
       }
     }
   }
@@ -478,11 +496,18 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
         if (r instanceof RCollection) {
           final RCollection rc = (RCollection) r;
           prevBoundable = rc;
-          subBounds = this.scanNodeBounds(rc, node, relativeTo);
+          final ModelNode mn = rc.getModelNode();
+          if ((rc instanceof RElement) && (mn instanceof Node) && Nodes.isSameOrAncestorOf(node, (Node) mn)) {
+            final Point origin = getOriginRelativeTo(rc, relativeTo);
+            subBounds = new Rectangle(origin, rc.getSize());
+          } else {
+            subBounds = this.scanNodeBounds(rc, node, relativeTo);
+          }
         } else if (r instanceof BoundableRenderable) {
           final BoundableRenderable br = (BoundableRenderable) r;
           prevBoundable = br;
-          if (Nodes.isSameOrAncestorOf(node, (Node) r.getModelNode())) {
+          final ModelNode mn = r.getModelNode();
+          if ((mn instanceof Node) && Nodes.isSameOrAncestorOf(node, (Node) mn)) {
             final Point origin = getOriginRelativeTo(br, relativeTo);
             final Dimension size = br.getSize();
             subBounds = new Rectangle(origin, size);
@@ -490,7 +515,8 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
         } else {
           // This would have to be a RStyleChanger. We rely on these
           // when the target node has blank content.
-          if (Nodes.isSameOrAncestorOf(node, (Node) r.getModelNode())) {
+          final ModelNode mn = r.getModelNode();
+          if ((mn instanceof Node) && Nodes.isSameOrAncestorOf(node, (Node) mn)) {
             final int xInRoot = prevBoundable == null ? 0 : prevBoundable.getVisualX() + prevBoundable.getVisualWidth();
             final Point rootOrigin = getOriginRelativeTo(root, relativeTo);
             subBounds = new Rectangle(rootOrigin.x + xInRoot, rootOrigin.y, 0, root.getVisualHeight());

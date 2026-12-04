@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 
 import org.junit.jupiter.api.Test;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.NodeImpl;
@@ -238,5 +239,48 @@ class RBlockScrollTest {
     // Target at y=500, height=20 is outside [0, 200]
     htmlBlock.scrollTo(new Rectangle(0, 500, 100, 20), true, true);
     assertEquals(-500, vp.getY());
+  }
+
+  @Test
+  void scrollToHonorsLogicalAlignmentPositions() throws Exception {
+    final StubRenderableContainer container = new StubRenderableContainer(400, 200);
+    final RBlock htmlBlock = layoutTallDocument(container);
+    final RBlockViewport vp = htmlBlock.getRBlockViewport();
+    final Insets insets = htmlBlock.getInsetsMarginBorder(htmlBlock.hasHScrollBar(), htmlBlock.hasVScrollBar());
+    final int vpHeight = htmlBlock.height - insets.top - insets.bottom;
+
+    // START places target top at viewport top
+    final Rectangle target = new Rectangle(0, 500, 100, 40);
+    htmlBlock.scrollTo(target, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST);
+    assertEquals(insets.top - 500, vp.getY());
+
+    // END places target bottom at viewport bottom
+    htmlBlock.scrollTo(target, ScrollLogicalPosition.END, ScrollLogicalPosition.NEAREST);
+    assertEquals(insets.top - (500 + 40 - vpHeight), vp.getY());
+
+    // CENTER centers target inside viewport
+    htmlBlock.scrollTo(target, ScrollLogicalPosition.CENTER, ScrollLogicalPosition.NEAREST);
+    assertEquals(insets.top - (500 + (40 - vpHeight) / 2), vp.getY());
+
+    // NEAREST when already fully visible does not change scroll
+    final int currentY = vp.getY();
+    htmlBlock.scrollTo(target, ScrollLogicalPosition.NEAREST, ScrollLogicalPosition.NEAREST);
+    assertEquals(currentY, vp.getY());
+
+    // NEAREST when target is below viewport aligns target bottom with viewport bottom
+    final Rectangle below = new Rectangle(0, 700, 100, 40);
+    htmlBlock.scrollTo(below, ScrollLogicalPosition.NEAREST, ScrollLogicalPosition.NEAREST);
+    assertEquals(insets.top - (700 + 40 - vpHeight), vp.getY());
+
+    // NEAREST when target is above viewport aligns target top with viewport top
+    final Rectangle above = new Rectangle(0, 100, 100, 40);
+    htmlBlock.scrollTo(above, ScrollLogicalPosition.NEAREST, ScrollLogicalPosition.NEAREST);
+    assertEquals(insets.top - 100, vp.getY());
+
+    // NEAREST when target is taller than viewport aligns the entering edge cleanly
+    htmlBlock.scrollTo(new Rectangle(0, 0, 100, 20), ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST);
+    final Rectangle tallBelow = new Rectangle(0, 400, 100, vpHeight + 100);
+    htmlBlock.scrollTo(tallBelow, ScrollLogicalPosition.NEAREST, ScrollLogicalPosition.NEAREST);
+    assertEquals(insets.top - 400, vp.getY());
   }
 }

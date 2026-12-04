@@ -39,6 +39,7 @@ import javax.swing.JScrollBar;
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.style.BlockRenderState;
@@ -1549,6 +1550,57 @@ public class RBlock extends BaseBlockyRenderable {
           this.scrollVerticalTo(tentativeY);
         }
       }
+    }
+  }
+
+  public void scrollTo(final Rectangle bounds, final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
+    final boolean hscroll = this.hasHScrollBar;
+    final boolean vscroll = this.hasVScrollBar;
+    if (hscroll || vscroll) {
+      final RBlockViewport bv = this.bodyLayout;
+      final Insets insets = this.getInsetsMarginBorder(hscroll, vscroll);
+      final int vpheight = this.height - insets.top - insets.bottom;
+      final int vpwidth = this.width - insets.left - insets.right;
+      if (hscroll) {
+        final Integer targetX = computeAlignedOrigin(bounds.x, bounds.width, vpwidth, insets.left, bv.x, inline);
+        if (targetX != null) {
+          this.scrollHorizontalTo(targetX.intValue());
+        }
+      }
+      if (vscroll) {
+        final Integer targetY = computeAlignedOrigin(bounds.y, bounds.height, vpheight, insets.top, bv.y, block);
+        if (targetY != null) {
+          this.scrollVerticalTo(targetY.intValue());
+        }
+      }
+    }
+  }
+
+  private static @Nullable Integer computeAlignedOrigin(final int elemStart, final int elemSize, final int vpSize,
+      final int insetStart, final int currentOrigin, final ScrollLogicalPosition alignment) {
+    switch (alignment) {
+    case START:
+      return Integer.valueOf(insetStart - elemStart);
+    case END:
+      return Integer.valueOf(insetStart - (elemStart + elemSize - vpSize));
+    case CENTER:
+      return Integer.valueOf(insetStart - (elemStart + (elemSize - vpSize) / 2));
+    case NEAREST:
+      final int visStart = insetStart - currentOrigin;
+      final int visEnd = visStart + vpSize;
+      final int elemEnd = elemStart + elemSize;
+      if (((elemStart >= visStart) && (elemEnd <= visEnd)) || ((elemStart <= visStart) && (elemEnd >= visEnd))) {
+        return null;
+      }
+      if ((elemStart < visStart) && (elemEnd < visEnd)) {
+        return Integer.valueOf(elemSize > vpSize ? insetStart - (elemEnd - vpSize) : insetStart - elemStart);
+      }
+      if ((elemStart > visStart) && (elemEnd > visEnd)) {
+        return Integer.valueOf(elemSize > vpSize ? insetStart - elemStart : insetStart - (elemEnd - vpSize));
+      }
+      return null;
+    default:
+      return Integer.valueOf(insetStart - elemStart);
     }
   }
 

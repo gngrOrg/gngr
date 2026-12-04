@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.html.AbstractHtmlRendererContext;
 import org.lobobrowser.html.FormInput;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.NodeImpl;
@@ -318,5 +319,57 @@ class HtmlBlockPanelScrollTest {
 
     final URL otherUrl = new URL("https://example.com/other.html#sec1");
     assertThrows(IllegalArgumentException.class, () -> doc.updateDocumentURLForFragment(otherUrl));
+  }
+
+  @Test
+  void scrollToTableRowAndRowGroupWithTextAndEmptyCellsHonorsAlignment() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='height:500px'>top</div>"
+        + "<table cellpadding='0' cellspacing='0'>"
+        + "<tbody id='body-rows'>"
+        + "  <tr id='text-row'><td style='height:40px'>Text Row</td></tr>"
+        + "  <tr style='height:400px'><td>Middle Row</td></tr>"
+        + "  <tr id='empty-row'><td style='height:30px'></td></tr>"
+        + "</tbody>"
+        + "</table>"
+        + "<div style='height:600px'>tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/table.html", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    final Element textRow = lp.doc.getElementById("text-row");
+    final Element emptyRow = lp.doc.getElementById("empty-row");
+    final Element tbody = lp.doc.getElementById("body-rows");
+
+    // START alignment on text row
+    SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(textRow, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
+    final int textStartScroll = scrollOffsetY(htmlBlock);
+    assertTrue(Math.abs(textStartScroll - px(500)) <= 4,
+        "Expected scroll near " + px(500) + " for #text-row, was " + textStartScroll);
+
+    // START alignment on empty-cell row
+    SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
+    final int emptyStartScroll = scrollOffsetY(htmlBlock);
+    assertTrue(emptyStartScroll > textStartScroll,
+        "Empty-cell <tr> should scroll past #text-row, was " + emptyStartScroll);
+
+    // END alignment puts bottom of #empty-row at bottom of viewport (differs from START)
+    SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.END, ScrollLogicalPosition.NEAREST));
+    final int emptyEndScroll = scrollOffsetY(htmlBlock);
+    assertTrue(emptyEndScroll < emptyStartScroll,
+        "END alignment should scroll less than START for a short row, was " + emptyEndScroll);
+
+    // CENTER alignment places it between END and START
+    SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.CENTER, ScrollLogicalPosition.NEAREST));
+    final int emptyCenterScroll = scrollOffsetY(htmlBlock);
+    assertTrue(emptyCenterScroll > emptyEndScroll && emptyCenterScroll < emptyStartScroll,
+        "CENTER alignment should be between END and START, was " + emptyCenterScroll);
+
+    // NEAREST when #empty-row is already visible preserves current scroll
+    SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.NEAREST, ScrollLogicalPosition.NEAREST));
+    assertEquals(emptyCenterScroll, scrollOffsetY(htmlBlock));
+
+    // tbody target scrolls cleanly to top of tbody
+    SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(tbody, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
+    assertTrue(Math.abs(scrollOffsetY(htmlBlock) - textStartScroll) <= 4);
   }
 }

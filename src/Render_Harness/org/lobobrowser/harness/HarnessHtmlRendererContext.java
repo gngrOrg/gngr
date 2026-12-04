@@ -35,6 +35,7 @@ import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.FormInput;
 import org.lobobrowser.html.HtmlObject;
 import org.lobobrowser.html.HtmlRendererContext;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.FrameNode;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.gui.HtmlPanel;
@@ -366,6 +367,11 @@ public class HarnessHtmlRendererContext implements HtmlRendererContext {
   @Override
   public void scrollToFragment(final String fragment) {
     this.htmlPanel.scrollToFragment(fragment);
+  }
+
+  @Override
+  public void scrollIntoView(final Node node, final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
+    this.htmlPanel.scrollIntoView(node, block, inline);
   }
 
   @Override

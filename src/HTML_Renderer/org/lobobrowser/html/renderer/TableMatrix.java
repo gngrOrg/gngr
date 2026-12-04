@@ -26,6 +26,7 @@ import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -1820,6 +1821,7 @@ final class TableMatrix {
           final int groupWidth = this.tableWidth - (firstRowSize.insetRight + firstRowSize.insetLeft);
           final RTableRowGroup rRowGroup = new RTableRowGroup(this.container, firstRow.rowGroupElem, this.uaContext,
               rowGroup.borderOverrider);
+          rRowGroup.setParent(this.relement);
           final int x = firstRowSize.offsetX + firstRowSize.insetLeft;
           final int y = firstRowSize.offsetY;
           rRowGroup.setX(x);
@@ -1981,6 +1983,6 @@ final class TableMatrix {
   }
 
   public Iterator<@NonNull RTableRowGroup> getRowGroups() {
-    return this.rowGroupSizes.stream().map(rgs -> rgs.r).iterator();
+    return this.rowGroupSizes == null ? Collections.emptyIterator() : this.rowGroupSizes.stream().map(rgs -> rgs.r).iterator();
   }
 }

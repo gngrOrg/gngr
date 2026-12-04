@@ -29,6 +29,7 @@ import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.ua.UserAgentContext;
+import org.w3c.dom.Node;
 import org.w3c.dom.html.HTMLCollection;
 import org.w3c.dom.html.HTMLElement;
 import org.w3c.dom.html.HTMLLinkElement;
@@ -307,6 +308,13 @@ public interface HtmlRendererContext {
    * a URL carrying a fragment (for example on {@code data:} or missing base URIs).
    */
   default public void scrollToFragment(final String fragment) {
+  }
+
+  /**
+   * Scrolls the current document so the given DOM node is brought into view
+   * using the specified block and inline alignments.
+   */
+  default public void scrollIntoView(final Node node, final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
   }
 
   /**

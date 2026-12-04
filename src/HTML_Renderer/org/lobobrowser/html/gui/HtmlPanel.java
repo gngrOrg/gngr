@@ -38,6 +38,7 @@ import javax.swing.SwingUtilities;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
+import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.DocumentNotificationListener;
 import org.lobobrowser.html.domimpl.ElementImpl;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
@@ -160,6 +161,26 @@ public class HtmlPanel extends JComponent implements FrameContext, DefferedLayou
     final HtmlBlockPanel htmlBlock = this.htmlBlockPanel;
     if (htmlBlock != null) {
       htmlBlock.scrollTo(node);
+    }
+  }
+
+  /**
+   * Scrolls the body area to bring the given DOM node into view using the
+   * specified block and inline alignments. Safe to invoke from outside the
+   * GUI thread.
+   */
+  public void scrollIntoView(final org.w3c.dom.Node node, final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
+    if (SwingUtilities.isEventDispatchThread()) {
+      this.scrollIntoViewImpl(node, block, inline);
+    } else {
+      SwingUtilities.invokeLater(() -> scrollIntoViewImpl(node, block, inline));
+    }
+  }
+
+  private void scrollIntoViewImpl(final org.w3c.dom.Node node, final ScrollLogicalPosition block, final ScrollLogicalPosition inline) {
+    final HtmlBlockPanel htmlBlock = this.htmlBlockPanel;
+    if (htmlBlock != null) {
+      htmlBlock.scrollTo(node, block, inline);
     }
   }
 
