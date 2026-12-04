@@ -15,6 +15,7 @@ import javax.swing.SwingConstants;
 import javax.swing.UIManager;
 import javax.swing.border.Border;
 import javax.swing.border.CompoundBorder;
+import javax.swing.plaf.InsetsUIResource;
 import javax.swing.plaf.basic.BasicButtonUI;
 
 import org.lobobrowser.security.PermissionSystem.Permission;
@@ -49,8 +50,10 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
   // private final Border defaultBorder;
 
   public static Insets grow(final Insets in, final int amount) {
-    final Insets out = new Insets(in.top + amount, in.left + amount, in.bottom + amount, in.right + amount);
-    return out;
+    if (in == null) {
+      return new Insets(amount, amount, amount, amount);
+    }
+    return new Insets(in.top + amount, in.left + amount, in.bottom + amount, in.right + amount);
   }
 
   public PermissionCellButton(final PermissionCell cell, final String text, final boolean alignRight, final ChangeListener changeListener) {
@@ -73,7 +76,6 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
     assert (permissionResult.permission.isDecided());
 
     setHorizontalAlignment(alignRight ? SwingConstants.RIGHT : SwingConstants.CENTER);
-    setUI(new BasicButtonUI());
     addMouseMotionListener(this);
     setFocusable(false);
     setForeground(Color.BLACK);
@@ -177,7 +179,13 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
   @Override
   public void updateUI() {
     setUI(new BasicButtonUI());
-    final Font btnFont = UIManager.getFont("Button.font");
+    if (getMargin() == null) {
+      setMargin(new InsetsUIResource(0, 0, 0, 0));
+    }
+    Font btnFont = UIManager.getFont("Button.font");
+    if (btnFont == null) {
+      btnFont = UIManager.getFont("defaultFont");
+    }
     if (btnFont != null) {
       setFont(btnFont);
     }
