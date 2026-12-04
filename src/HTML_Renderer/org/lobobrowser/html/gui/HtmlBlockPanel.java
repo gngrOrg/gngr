@@ -212,14 +212,10 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
    *          requested bounds are not currently visible vertically.
    */
   private @Nullable RBlock getDocumentScrollBlock() {
-    final RBlock rootBlock = this.rblock;
-    if ((rootBlock != null) && rootBlock.isScrollable()) {
-      return rootBlock;
-    }
     final NodeImpl rootNode = getRootNode();
+    RBlock htmlBlock = null;
     if (rootNode instanceof HTMLDocumentImpl) {
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) rootNode;
-      RBlock htmlBlock = null;
       final Element docElement = doc.getDocumentElement();
       if (docElement instanceof HTMLElementImpl) {
         final UINode uiNode = ((HTMLElementImpl) docElement).getUINode();
@@ -240,11 +236,12 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
           }
         }
       }
-      if (htmlBlock != null) {
-        return htmlBlock;
-      }
     }
-    return rootBlock;
+    final RBlock rootBlock = this.rblock;
+    if ((rootBlock != null) && rootBlock.isScrollable()) {
+      return rootBlock;
+    }
+    return htmlBlock != null ? htmlBlock : rootBlock;
   }
 
   private static @Nullable RCollection getParentOrOriginalParent(final BoundableRenderable br) {

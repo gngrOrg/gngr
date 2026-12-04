@@ -1,0 +1,322 @@
+package org.lobobrowser.html.gui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Cursor;
+import java.awt.Rectangle;
+import java.awt.event.MouseEvent;
+import java.io.StringReader;
+import java.net.URL;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.swing.SwingUtilities;
+
+import org.eclipse.jdt.annotation.NonNull;
+import org.junit.jupiter.api.Test;
+import org.lobobrowser.html.AbstractHtmlRendererContext;
+import org.lobobrowser.html.FormInput;
+import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
+import org.lobobrowser.html.domimpl.NodeImpl;
+import org.lobobrowser.html.domimpl.UINode;
+import org.lobobrowser.html.parser.DocumentBuilderImpl;
+import org.lobobrowser.html.parser.InputSourceImpl;
+import org.lobobrowser.html.renderer.FrameContext;
+import org.lobobrowser.html.renderer.RBlock;
+import org.lobobrowser.html.renderer.RenderableSpot;
+import org.lobobrowser.html.style.HtmlValues;
+import org.lobobrowser.test.FakeUserAgentContext;
+import org.lobobrowser.ua.UserAgentContext;
+import org.w3c.dom.Element;
+import org.w3c.dom.html.HTMLElement;
+
+class HtmlBlockPanelScrollTest {
+
+  private static final class StubRendererContext extends AbstractHtmlRendererContext {
+    private final UserAgentContext uac;
+
+    StubRendererContext(final UserAgentContext uac) {
+      this.uac = uac;
+    }
+
+    @Override
+    public UserAgentContext getUserAgentContext() {
+      return uac;
+    }
+
+    @Override
+    public void linkClicked(final HTMLElement linkNode, final @NonNull URL url, final String target) {
+    }
+
+    @Override
+    public void navigate(final @NonNull URL url, final String target) {
+    }
+
+    @Override
+    public void submitForm(final String method, final @NonNull URL action, final String target,
+        final String enctype, final FormInput[] formInputs) {
+    }
+
+    @Override
+    public void setCursor(final Optional<Cursor> cursorOpt) {
+    }
+
+    @Override
+    public void jobsFinished() {
+    }
+
+    @Override
+    public void setJobFinishedHandler(final Runnable runnable) {
+    }
+
+    @Override
+    public boolean onMiddleClick(final HTMLElement element, final MouseEvent event) {
+      return true;
+    }
+  }
+
+  private static final FrameContext STUB_FRAME_CONTEXT = new FrameContext() {
+    @Override
+    public void resetSelection(final RenderableSpot rpoint) {
+    }
+
+    @Override
+    public void expandSelection(final RenderableSpot rpoint) {
+    }
+
+    @Override
+    public void delayedRelayout(final NodeImpl node) {
+    }
+  };
+
+  private static final class LaidOutPanel {
+    final HTMLDocumentImpl doc;
+    final HtmlBlockPanel panel;
+
+    LaidOutPanel(final HTMLDocumentImpl doc, final HtmlBlockPanel panel) {
+      this.doc = doc;
+      this.panel = panel;
+    }
+  }
+
+  private static LaidOutPanel createAndLayout(final String uri, final String html) throws Exception {
+    final FakeUserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final StubRendererContext rcontext = new StubRendererContext(uac);
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac, rcontext);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(
+        new InputSourceImpl(new StringReader(html), uri));
+    doc.layoutBlocked.set(false);
+    final AtomicReference<HtmlBlockPanel> panelRef = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(() -> {
+      final HtmlBlockPanel panel = new HtmlBlockPanel(uac, rcontext, STUB_FRAME_CONTEXT);
+      panel.setSize(400, 200);
+      panel.setRootNode(doc);
+      panel.doLayout();
+      panelRef.set(panel);
+    });
+    return new LaidOutPanel(doc, panelRef.get());
+  }
+
+  private static RBlock rblockFor(final Element el) {
+    final UINode ui = ((HTMLElementImpl) el).getUINode();
+    return assertInstanceOf(RBlock.class, ui);
+  }
+
+  private static int scrollOffsetY(final RBlock block) {
+    return -block.getRBlockViewport().getY();
+  }
+
+  private static int px(final int cssPx) {
+    return HtmlValues.getPixelSize(cssPx + "px", null, 0);
+  }
+
+  private static void scrollToFragmentOnEdt(final HtmlBlockPanel panel, final String ref) throws Exception {
+    SwingUtilities.invokeAndWait(() -> panel.scrollToFragment(ref));
+  }
+
+  @Test
+  void findFragmentTargetSupportsIdAnchorNameAndPercentDecoding() throws Exception {
+    final FakeUserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac, new StubRendererContext(uac));
+    final String html = "<html><body>"
+        + "<input name='onlyInput'>"
+        + "<a id='namedA' name='anchorA'>A</a>"
+        + "<div id='section 1'>Space</div>"
+        + "<a id='anchorSpace' name='anchor 2'>A2</a>"
+        + "<div id='c++'>Plus</div>"
+        + "<div id='raw%20id'>Raw</div>"
+        + "<div id='raw id'>Decoded</div>"
+        + "</body></html>";
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(
+        new InputSourceImpl(new StringReader(html), "https://example.com/page.html"));
+
+    assertSame(doc.getElementById("namedA"), HtmlBlockPanel.findFragmentTarget(doc, "anchorA"));
+    assertNull(HtmlBlockPanel.findFragmentTarget(doc, "onlyInput"));
+    assertSame(doc.getElementById("section 1"), HtmlBlockPanel.findFragmentTarget(doc, "section%201"));
+    assertSame(doc.getElementById("anchorSpace"), HtmlBlockPanel.findFragmentTarget(doc, "anchor%202"));
+    assertSame(doc.getElementById("c++"), HtmlBlockPanel.findFragmentTarget(doc, "c++"));
+    // Raw match takes priority over percent-decoded fallback
+    assertSame(doc.getElementById("raw%20id"), HtmlBlockPanel.findFragmentTarget(doc, "raw%20id"));
+    assertNull(HtmlBlockPanel.findFragmentTarget(doc, ""));
+    assertNull(HtmlBlockPanel.findFragmentTarget(doc, null));
+  }
+
+  @Test
+  void scrollToFragmentScrollsDefaultHtmlViewportDownUpToTopAndIgnoresMissing() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='height:400px'>top</div>"
+        + "<div id='s1' style='height:50px'>Section 1</div>"
+        + "<div style='height:600px'>middle</div>"
+        + "<div id='s2' style='height:50px'>Section 2</div>"
+        + "<div style='height:600px'>bottom</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    assertTrue(htmlBlock.isScrollable());
+    assertEquals(0, scrollOffsetY(htmlBlock));
+
+    // Scroll down to #s2
+    scrollToFragmentOnEdt(lp.panel, "s2");
+    final int s2Scroll = scrollOffsetY(htmlBlock);
+    assertTrue(Math.abs(s2Scroll - px(1050)) <= 2,
+        "Expected scroll near " + px(1050) + " for #s2, was " + s2Scroll);
+    SwingUtilities.invokeAndWait(() -> {
+      final Rectangle bounds = lp.panel.getNodeBounds(lp.doc.getElementById("s2"), false);
+      assertNotNull(bounds);
+      assertTrue(Math.abs(bounds.y) <= 2, "Target #s2 should be near top of viewport, y=" + bounds.y);
+    });
+
+    // Missing fragment must preserve current scroll offset
+    scrollToFragmentOnEdt(lp.panel, "does-not-exist");
+    assertEquals(s2Scroll, scrollOffsetY(htmlBlock));
+
+    // Scroll back up to #s1
+    scrollToFragmentOnEdt(lp.panel, "s1");
+    final int s1Scroll = scrollOffsetY(htmlBlock);
+    assertTrue(Math.abs(s1Scroll - px(400)) <= 2 && s1Scroll < s2Scroll,
+        "Expected scroll near " + px(400) + " for #s1, was " + s1Scroll);
+
+    // Empty fragment scrolls to top
+    scrollToFragmentOnEdt(lp.panel, "");
+    assertEquals(0, scrollOffsetY(htmlBlock));
+
+    // Scroll down again then #TOP scrolls back to top
+    scrollToFragmentOnEdt(lp.panel, "s2");
+    assertTrue(scrollOffsetY(htmlBlock) > 0);
+    scrollToFragmentOnEdt(lp.panel, "TOP");
+    assertEquals(0, scrollOffsetY(htmlBlock));
+  }
+
+  @Test
+  void scrollToFragmentWorksWhenHtmlOverflowIsVisibleUsingRootBlock() throws Exception {
+    final String html = "<!DOCTYPE html><html style='overflow:visible'><body style='margin:0'>"
+        + "<div style='height:800px'>spacer</div>"
+        + "<div id='target' style='height:50px'>Target</div>"
+        + "<div style='height:400px'>tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    assertTrue(lp.panel.rblock.isScrollable());
+
+    scrollToFragmentOnEdt(lp.panel, "target");
+    assertTrue(Math.abs(scrollOffsetY(lp.panel.rblock) - px(800)) <= 2);
+  }
+
+  @Test
+  void scrollToFragmentScrollsBothNestedOverflowContainerAndOuterDocument() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='height:500px'>outer spacer</div>"
+        + "<div id='scroller' style='overflow:auto; height:150px; width:300px'>"
+        + "  <div style='height:400px'>inner spacer</div>"
+        + "  <div id='nested' style='height:40px'>Nested</div>"
+        + "  <div style='height:300px'>inner tail</div>"
+        + "</div>"
+        + "<div style='height:500px'>outer tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    final RBlock scrollerBlock = rblockFor(lp.doc.getElementById("scroller"));
+    assertTrue(scrollerBlock.isScrollable());
+
+    scrollToFragmentOnEdt(lp.panel, "nested");
+    assertTrue(scrollOffsetY(scrollerBlock) >= px(200), "Inner scroller should scroll to #nested");
+    assertTrue(scrollOffsetY(htmlBlock) >= px(300), "Outer document should scroll #scroller into view");
+  }
+
+  @Test
+  void scrollToFragmentHandlesInlineEmptyAnchorRelativeAbsoluteAndHiddenTargets() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='height:400px'>spacer</div>"
+        + "<a name='empty-anchor'></a>"
+        + "<div style='height:300px'>spacer2</div>"
+        + "<p><span id='inline'>Inline Target</span></p>"
+        + "<div style='height:300px'>spacer3</div>"
+        + "<div id='rel' style='position:relative; top:10px; height:30px'>Relative</div>"
+        + "<div style='position:relative; height:600px'>"
+        + "  <div id='abs' style='position:absolute; top:450px; height:30px'>Absolute</div>"
+        + "</div>"
+        + "<div id='hidden' style='display:none; height:30px'>Hidden</div>"
+        + "<div style='height:800px'>tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+
+    scrollToFragmentOnEdt(lp.panel, "empty-anchor");
+    final int anchorScroll = scrollOffsetY(htmlBlock);
+    assertTrue(anchorScroll >= px(350));
+
+    scrollToFragmentOnEdt(lp.panel, "inline");
+    final int inlineScroll = scrollOffsetY(htmlBlock);
+    assertTrue(inlineScroll > anchorScroll);
+
+    scrollToFragmentOnEdt(lp.panel, "rel");
+    final int relScroll = scrollOffsetY(htmlBlock);
+    assertTrue(relScroll > inlineScroll);
+
+    scrollToFragmentOnEdt(lp.panel, "abs");
+    final int absScroll = scrollOffsetY(htmlBlock);
+    assertTrue(absScroll > relScroll);
+    SwingUtilities.invokeAndWait(() -> {
+      final Rectangle bounds = lp.panel.getNodeBounds(lp.doc.getElementById("abs"), false);
+      assertNotNull(bounds);
+      assertTrue(Math.abs(bounds.y) <= 2, "Target #abs should be near top of viewport, y=" + bounds.y);
+    });
+
+    scrollToFragmentOnEdt(lp.panel, "hidden");
+    assertEquals(absScroll, scrollOffsetY(htmlBlock));
+  }
+
+  @Test
+  void initialLoadWithFragmentScrollsDuringDoLayout() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='height:900px'>spacer</div>"
+        + "<div id='s2' style='height:50px'>Section 2</div>"
+        + "<div style='height:500px'>tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/page.html#s2", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    assertTrue(Math.abs(scrollOffsetY(htmlBlock) - px(900)) <= 2);
+  }
+
+  @Test
+  void updateDocumentUrlForFragmentUpdatesMatchingUrlAndRejectsMismatchedBase() throws Exception {
+    final FakeUserAgentContext uac = new FakeUserAgentContext();
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac, new StubRendererContext(uac));
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(
+        new InputSourceImpl(new StringReader("<html></html>"), "https://example.com/page.html"));
+
+    final URL fragUrl = new URL("https://example.com/page.html#sec1");
+    doc.updateDocumentURLForFragment(fragUrl);
+    assertEquals(fragUrl, doc.getDocumentURL());
+    assertEquals("https://example.com/page.html#sec1", doc.getDocumentURI());
+
+    final URL otherUrl = new URL("https://example.com/other.html#sec1");
+    assertThrows(IllegalArgumentException.class, () -> doc.updateDocumentURLForFragment(otherUrl));
+  }
+}
