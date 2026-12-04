@@ -148,7 +148,7 @@ Two distinct layers:
   3. UserAgentContextImpl.isRequestPermitted() hardcodes false; real frame-backed requests use SilentUserAgentContextImpl (which delegates to FramePanel → RequestManager).
   4. CookieStore.saveCookie() currently persists secure=true, httpOnly=true literals when merging into H2 COOKIES (see CookieStore.java:119).
   5. EntryPoint.main() aborts if Thread.currentThread().getStackTrace().length > 11.
-  6. LocalSecurityPolicy hardcodes third-party jar filenames/versions (e.g., h2-1.4.196.jar, okhttp-3.13.1.jar, jstyleparser-4.0.1.jar); upgrading jars requires updating LocalSecurityPolicy.getPermissions().
+  6. LocalSecurityPolicy hardcodes third-party jar filenames/versions (e.g., h2-1.4.196.jar, okhttp-3.13.1.jar, jstyleparser-xxx.jar); upgrading jars requires updating LocalSecurityPolicy.getPermissions().
   7. DefferedLayoutSupport is spelled with one r and two fs (used across Platform_Core, HTML_Renderer, and GrinderServer).
 
 ## 5. Task-to-File Quick Index

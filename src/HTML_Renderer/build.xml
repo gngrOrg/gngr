@@ -41,7 +41,7 @@
         <path refid="Platform_Public_API.classpath"/>
         <path refid="Platform_Core.classpath"/>
         <pathelement location="${XAMJ_Build.location}/ext/jstyleDomBridge.jar"/>
-        <pathelement location="${XAMJ_Build.location}/ext/jstyleparser-4.0.1.jar"/>
+        <pathelement location="${XAMJ_Build.location}/ext/jstyleparser-4.0.2-SNAPSHOT.jar"/>
         <pathelement location="${XAMJ_Build.location}/ext/unbescape-1.1.5.RELEASE.jar"/>
         <pathelement location="${XAMJ_Build.location}/ext/antlr4-runtime-4.13.2.jar"/>
         <pathelement location="${XAMJ_Build.location}/ext/slf4j-api-1.7.25.jar"/>
