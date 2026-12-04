@@ -134,4 +134,9 @@ class InputButtonControl extends BaseInputControl {
   public void resetInput() {
     // nop
   }
+
+  @Override
+  public int getBaselineOffset(final int width, final int height) {
+    return (width > 0 && height > 0) ? this.widget.getBaseline(width, height) : -1;
+  }
 }

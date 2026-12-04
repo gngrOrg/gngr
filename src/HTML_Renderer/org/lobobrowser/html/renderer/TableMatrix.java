@@ -105,6 +105,37 @@ final class TableMatrix {
     return this.tableWidth;
   }
 
+  Integer getFlexFirstBaselineOffset() {
+    if (this.ROWS.isEmpty()) {
+      return null;
+    }
+    final Row firstRow = this.ROWS.get(0);
+    Integer maxBl = null;
+    for (final VirtualCell vc : firstRow.cells) {
+      if (vc == null) {
+        continue;
+      }
+      final RAbstractCell cell = vc.getActualCell();
+      if (cell == null) {
+        continue;
+      }
+      final Integer cellBl = cell.getFlexFirstBaselineOffset();
+      if (cellBl != null) {
+        final int candidate = cell.getY() + cellBl.intValue();
+        if (maxBl == null || candidate > maxBl.intValue()) {
+          maxBl = Integer.valueOf(candidate);
+        }
+      }
+    }
+    if (maxBl != null) {
+      return maxBl;
+    }
+    if (this.rowSizes != null && this.rowSizes.length > 0) {
+      return Integer.valueOf(this.rowSizes[0].offsetY + this.rowSizes[0].actualSize);
+    }
+    return null;
+  }
+
   // private int border;
   private int cellSpacingY;
   private int cellSpacingX;

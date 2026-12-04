@@ -1269,6 +1269,10 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     applyLook();
   }
 
+  Integer getFlexFirstBaselineOffset() {
+    return null;
+  }
+
   public Point translateDescendentPoint(BoundableRenderable descendent, int px, int py) {
     final Point p = descendent.getOriginRelativeTo(this);
     p.translate(px, py);

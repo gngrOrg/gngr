@@ -188,6 +188,20 @@ public class RBlock extends BaseBlockyRenderable {
     return this.bodyLayout.getFirstBaselineOffset();
   }
 
+  @Override
+  Integer getFlexFirstBaselineOffset() {
+    final Integer vpBaseline = this.bodyLayout.getFlexFirstBaselineOffset();
+    if (vpBaseline == null) {
+      return null;
+    }
+    int baseline = this.bodyLayout.getY() + vpBaseline.intValue();
+    if (!this.isOverflowVisibleY()) {
+      final Insets mb = this.getInsetsMarginBorder(this.hasHScrollBar, this.hasVScrollBar);
+      baseline = Math.max(mb.top, Math.min(baseline, Math.max(mb.top, this.height - mb.bottom)));
+    }
+    return Integer.valueOf(baseline);
+  }
+
   public void setSelectionEnd(final RenderableSpot rpoint) {
     this.endSelection = rpoint;
   }

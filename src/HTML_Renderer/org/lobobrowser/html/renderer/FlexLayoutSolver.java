@@ -125,6 +125,7 @@ final class FlexLayoutSolver {
     final boolean marginMainEndAuto;
     final boolean marginCrossStartAuto;
     final boolean marginCrossEndAuto;
+    final Integer baselineOffset;
 
     ItemSpec(final double flexGrow,
         final double flexShrink,
@@ -145,7 +146,7 @@ final class FlexLayoutSolver {
       this(flexGrow, flexShrink, flexBaseSize, minMainSize, maxMainSize, definiteCrossSize, measuredCrossSize,
           minCrossSize, maxCrossSize, mainBorderPadding, crossBorderPadding,
           marginMainStart, marginMainEnd, marginCrossStart, marginCrossEnd, alignSelf,
-          false, false, false, false);
+          false, false, false, false, null);
     }
 
     ItemSpec(final double flexGrow,
@@ -168,6 +169,33 @@ final class FlexLayoutSolver {
         final boolean marginMainEndAuto,
         final boolean marginCrossStartAuto,
         final boolean marginCrossEndAuto) {
+      this(flexGrow, flexShrink, flexBaseSize, minMainSize, maxMainSize, definiteCrossSize, measuredCrossSize,
+          minCrossSize, maxCrossSize, mainBorderPadding, crossBorderPadding,
+          marginMainStart, marginMainEnd, marginCrossStart, marginCrossEnd, alignSelf,
+          marginMainStartAuto, marginMainEndAuto, marginCrossStartAuto, marginCrossEndAuto, null);
+    }
+
+    ItemSpec(final double flexGrow,
+        final double flexShrink,
+        final int flexBaseSize,
+        final Integer minMainSize,
+        final Integer maxMainSize,
+        final Integer definiteCrossSize,
+        final int measuredCrossSize,
+        final Integer minCrossSize,
+        final Integer maxCrossSize,
+        final int mainBorderPadding,
+        final int crossBorderPadding,
+        final int marginMainStart,
+        final int marginMainEnd,
+        final int marginCrossStart,
+        final int marginCrossEnd,
+        final AlignSelf alignSelf,
+        final boolean marginMainStartAuto,
+        final boolean marginMainEndAuto,
+        final boolean marginCrossStartAuto,
+        final boolean marginCrossEndAuto,
+        final Integer baselineOffset) {
       this.flexGrow = Math.max(0.0, flexGrow);
       this.flexShrink = Math.max(0.0, flexShrink);
       this.flexBaseSize = Math.max(0, flexBaseSize);
@@ -188,6 +216,7 @@ final class FlexLayoutSolver {
       this.marginMainEndAuto = marginMainEndAuto;
       this.marginCrossStartAuto = marginCrossStartAuto;
       this.marginCrossEndAuto = marginCrossEndAuto;
+      this.baselineOffset = baselineOffset;
     }
 
     int outerExtraMain() {
@@ -262,10 +291,13 @@ final class FlexLayoutSolver {
   static LayoutResult solve(final ContainerSpec container, final List<ItemSpec> items) {
     final MainAxisResult mainResult = resolveMainSizes(container, items);
     final int[] measuredCross = new int[items.size()];
+    final Integer[] baselines = new Integer[items.size()];
     for (int i = 0; i < items.size(); i++) {
-      measuredCross[i] = items.get(i).measuredCrossSize;
+      final ItemSpec item = items.get(i);
+      measuredCross[i] = item.measuredCrossSize;
+      baselines[i] = item.baselineOffset;
     }
-    return resolveCrossAndPositions(container, items, mainResult, measuredCross);
+    return resolveCrossAndPositions(container, items, mainResult, measuredCross, baselines);
   }
 
   static MainAxisResult resolveMainSizes(final ContainerSpec container, final List<ItemSpec> items) {
@@ -633,6 +665,14 @@ final class FlexLayoutSolver {
       final List<ItemSpec> items,
       final MainAxisResult mainResult,
       final int[] measuredContentCrossSizes) {
+    return resolveCrossAndPositions(container, items, mainResult, measuredContentCrossSizes, null);
+  }
+
+  static LayoutResult resolveCrossAndPositions(final ContainerSpec container,
+      final List<ItemSpec> items,
+      final MainAxisResult mainResult,
+      final int[] measuredContentCrossSizes,
+      final Integer[] itemBaselines) {
     final int n = items.size();
     final int containerMain = mainResult.containerInnerMainSize;
     final int[] resolvedMain = mainResult.contentMainSizes;
@@ -651,6 +691,12 @@ final class FlexLayoutSolver {
     final int[] outerExtraMain = new int[n];
     final int[] outerExtraCross = new int[n];
     final int[] hypotheticalCross = new int[n];
+    final int[] outerHypoCross = new int[n];
+    final AlignSelf[] effectiveAligns = new AlignSelf[n];
+    final boolean[] hasCrossAutos = new boolean[n];
+    final boolean[] isBaseline = new boolean[n];
+    final int[] baselineFromCrossStart = new int[n];
+    final int[] baselineToCrossEnd = new int[n];
 
     for (int i = 0; i < n; i++) {
       final ItemSpec item = items.get(i);
@@ -662,11 +708,42 @@ final class FlexLayoutSolver {
           ? Math.max(0, item.definiteCrossSize.intValue())
           : Math.max(0, measuredContentCrossSizes[i]);
       hypotheticalCross[i] = clampInt(baseCross, minCross[i], maxCross[i]);
+      outerHypoCross[i] = hypotheticalCross[i] + outerExtraCross[i];
+
+      effectiveAligns[i] = resolveEffectiveAlign(item.alignSelf, container.alignItems);
+      hasCrossAutos[i] = item.marginCrossStartAuto || item.marginCrossEndAuto;
+      isBaseline[i] = container.isRow && !hasCrossAutos[i] && (effectiveAligns[i] == AlignSelf.BASELINE);
+      if (isBaseline[i]) {
+        final Integer rawBl = (itemBaselines != null && i < itemBaselines.length) ? itemBaselines[i] : null;
+        final int topBaseline = rawBl != null ? rawBl.intValue() : outerHypoCross[i];
+        baselineFromCrossStart[i] = container.crossReverse ? (outerHypoCross[i] - topBaseline) : topBaseline;
+        baselineToCrossEnd[i] = container.crossReverse ? topBaseline : (outerHypoCross[i] - topBaseline);
+      }
     }
 
     final List<FlexLine> lines = mainResult.lines;
     final int lineCount = lines.size();
     final int[] lineCross = new int[lineCount];
+    final boolean[] lineHasBaseline = new boolean[lineCount];
+    final int[] lineMaxBaselineAscent = new int[lineCount];
+    final int[] lineMaxBaselineDescent = new int[lineCount];
+
+    for (int l = 0; l < lineCount; l++) {
+      final FlexLine line = lines.get(l);
+      boolean hasBl = false;
+      int maxAscent = Integer.MIN_VALUE;
+      int maxDescent = Integer.MIN_VALUE;
+      for (int i = line.startIndex; i < line.endIndex; i++) {
+        if (isBaseline[i]) {
+          hasBl = true;
+          maxAscent = Math.max(maxAscent, baselineFromCrossStart[i]);
+          maxDescent = Math.max(maxDescent, baselineToCrossEnd[i]);
+        }
+      }
+      lineHasBaseline[l] = hasBl;
+      lineMaxBaselineAscent[l] = hasBl ? maxAscent : 0;
+      lineMaxBaselineDescent[l] = hasBl ? maxDescent : 0;
+    }
 
     if (!container.wrap && container.definiteInnerCrossSize != null) {
       lineCross[0] = clampContainerSize(container.definiteInnerCrossSize.intValue(),
@@ -674,11 +751,16 @@ final class FlexLayoutSolver {
     } else {
       for (int l = 0; l < lineCount; l++) {
         final FlexLine line = lines.get(l);
-        int maxOuterCross = 0;
+        int maxNonBaselineOuter = 0;
         for (int i = line.startIndex; i < line.endIndex; i++) {
-          maxOuterCross = Math.max(maxOuterCross, hypotheticalCross[i] + outerExtraCross[i]);
+          if (!isBaseline[i]) {
+            maxNonBaselineOuter = Math.max(maxNonBaselineOuter, outerHypoCross[i]);
+          }
         }
-        lineCross[l] = maxOuterCross;
+        final int baselineSpan = lineHasBaseline[l]
+            ? Math.max(0, lineMaxBaselineAscent[l] + lineMaxBaselineDescent[l])
+            : 0;
+        lineCross[l] = Math.max(maxNonBaselineOuter, baselineSpan);
       }
       if (!container.wrap && lineCount > 0) {
         lineCross[0] = clampContainerSize(lineCross[0], container.minInnerCrossSize, container.maxInnerCrossSize);
@@ -749,8 +831,8 @@ final class FlexLayoutSolver {
 
       for (int i = line.startIndex; i < line.endIndex; i++) {
         final ItemSpec item = items.get(i);
-        final AlignSelf effectiveAlign = resolveEffectiveAlign(item.alignSelf, container.alignItems);
-        final boolean hasCrossAuto = item.marginCrossStartAuto || item.marginCrossEndAuto;
+        final AlignSelf effectiveAlign = effectiveAligns[i];
+        final boolean hasCrossAuto = hasCrossAutos[i];
 
         final int finalCross;
         if (effectiveAlign == AlignSelf.STRETCH && item.definiteCrossSize == null && !hasCrossAuto) {
@@ -797,9 +879,11 @@ final class FlexLayoutSolver {
           case CENTER:
             itemCrossOffset = crossFree / 2;
             break;
+          case BASELINE:
+            itemCrossOffset = isBaseline[i] ? (lineMaxBaselineAscent[l] - baselineFromCrossStart[i]) : 0;
+            break;
           case FLEX_START:
           case STRETCH:
-          case BASELINE:
           default:
             itemCrossOffset = 0;
             break;
@@ -871,7 +955,7 @@ final class FlexLayoutSolver {
     }
   }
 
-  private static AlignSelf resolveEffectiveAlign(final AlignSelf itemAlign, final AlignItems containerAlign) {
+  static AlignSelf resolveEffectiveAlign(final AlignSelf itemAlign, final AlignItems containerAlign) {
     if (itemAlign != AlignSelf.AUTO) {
       return itemAlign;
     }

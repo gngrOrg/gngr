@@ -1867,6 +1867,37 @@ public class RBlockViewport extends BaseRCollection {
     return 0;
   }
 
+  Integer getFlexFirstBaselineOffset() {
+    final ArrayList<BoundableRenderable> renderables = this.seqRenderables;
+    if (renderables != null) {
+      for (final BoundableRenderable r : renderables) {
+        if (r instanceof RLine) {
+          final RLine line = (RLine) r;
+          final int blo = line.getBaselineOffset();
+          if (blo > 0) {
+            return Integer.valueOf(line.getY() + blo);
+          } else if (line.getHeight() > 0) {
+            final RenderState lineRs = line.getModelNode() == null ? null : line.getModelNode().getRenderState();
+            final int strutAscent;
+            if (lineRs != null) {
+              final FontMetrics fm = lineRs.getFontMetrics();
+              strutAscent = Math.min(line.getHeight(), fm.getAscent() + fm.getLeading());
+            } else {
+              strutAscent = line.getHeight();
+            }
+            return Integer.valueOf(line.getY() + strutAscent);
+          }
+        } else if (r instanceof BaseElementRenderable) {
+          final Integer childBl = ((BaseElementRenderable) r).getFlexFirstBaselineOffset();
+          if (childBl != null) {
+            return Integer.valueOf(r.getY() + childBl.intValue());
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   // ----------------------------------------------------------------
 
   public RenderableSpot getLowestRenderableSpot(final int x, final int y) {

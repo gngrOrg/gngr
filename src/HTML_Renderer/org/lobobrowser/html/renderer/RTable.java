@@ -173,6 +173,11 @@ class RTable extends BaseBlockyRenderable {
   }
 
   @Override
+  Integer getFlexFirstBaselineOffset() {
+    return this.tableMatrix.getFlexFirstBaselineOffset();
+  }
+
+  @Override
   public void invalidateLayoutLocal() {
     super.invalidateLayoutLocal();
     this.cachedLayout.clear();

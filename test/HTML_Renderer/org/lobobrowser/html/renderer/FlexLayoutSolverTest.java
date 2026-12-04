@@ -599,6 +599,131 @@ class FlexLayoutSolverTest {
         List.of(shrinkable, nonShrinkable)));
   }
 
+  private static ItemSpec baselineItem(final int baseSize, final Integer definiteCross, final int measuredCross,
+      final Integer baselineOffset) {
+    return new ItemSpec(0, 1, baseSize, null, null, definiteCross, measuredCross,
+        null, null, 0, 0, 0, 0, 0, 0, AlignSelf.AUTO,
+        false, false, false, false, baselineOffset);
+  }
+
+  private static ItemSpec baselineItemWithSelf(final int baseSize, final Integer definiteCross, final int measuredCross,
+      final AlignSelf alignSelf, final Integer baselineOffset) {
+    return new ItemSpec(0, 1, baseSize, null, null, definiteCross, measuredCross,
+        null, null, 0, 0, 0, 0, 0, 0, alignSelf,
+        false, false, false, false, baselineOffset);
+  }
+
+  @Test
+  void baselineAlignmentSharesAscentDescentAndExpandsLineCrossSize() {
+    // Item 0: height 30, baseline at 25 (ascent 25, descent 5)
+    // Item 1: height 40, baseline at 10 (ascent 10, descent 30)
+    // Combined line cross size = maxAscent(25) + maxDescent(30) = 55 (> max single height 40)
+    final ItemSpec highBaseline = baselineItem(50, 30, 30, 25);
+    final ItemSpec deepDescent = baselineItem(50, 40, 40, 10);
+    final ItemSpec nullFallback = baselineItem(50, 18, 18, null); // synthesized at bottom = 18
+
+    final LayoutResult res = FlexLayoutSolver.solve(
+        rowContainer(300, null, JustifyContent.FLEX_START, AlignItems.BASELINE),
+        List.of(highBaseline, deepDescent, nullFallback));
+
+    assertEquals(55, res.containerInnerHeight);
+    assertEquals(0, res.items.get(0).y);   // 25 - 25 = 0
+    assertEquals(15, res.items.get(1).y);  // 25 - 10 = 15
+    assertEquals(7, res.items.get(2).y);   // 25 - 18 = 7 (bottom = 7 + 18 = 25)
+  }
+
+  @Test
+  void baselineAlignmentHandlesMixedAlignSelfDefiniteCrossAndColumnFallback() {
+    // Line has baseline items (ascent 20, descent 10 -> span 30) plus stretch and flex-end items
+    final ItemSpec bl1 = baselineItem(40, null, 25, 12);
+    final ItemSpec bl2 = baselineItem(40, null, 30, 20);
+    final ItemSpec stretched = new ItemSpec(0, 1, 40, null, null, null, 15, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.STRETCH);
+    final ItemSpec endItem = new ItemSpec(0, 1, 40, null, null, null, 14, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.FLEX_END);
+    final ItemSpec tallerCenter = new ItemSpec(0, 1, 40, null, null, null, 50, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.CENTER);
+
+    // Case A: baseline group defines line height (30)
+    final LayoutResult baselineTallest = FlexLayoutSolver.solve(
+        rowContainer(300, null, JustifyContent.FLEX_START, AlignItems.BASELINE),
+        List.of(bl1, bl2, stretched, endItem));
+    assertEquals(33, baselineTallest.containerInnerHeight); // maxAscent=20, maxDescent=max(25-12=13, 30-20=10)=13 -> 33
+    assertEquals(8, baselineTallest.items.get(0).y);        // 20 - 12 = 8 -> 8 + 12 = 20
+    assertEquals(0, baselineTallest.items.get(1).y);        // 20 - 20 = 0 -> 0 + 20 = 20
+    assertEquals(0, baselineTallest.items.get(2).y);
+    assertEquals(33, baselineTallest.items.get(2).outerHeight);
+    assertEquals(19, baselineTallest.items.get(3).y);       // 33 - 14 = 19
+
+    // Case B: non-baseline item taller (50) + definite container cross (60)
+    final LayoutResult tallerCenterRes = FlexLayoutSolver.solve(
+        rowContainer(300, 60, JustifyContent.FLEX_START, AlignItems.BASELINE),
+        List.of(bl1, bl2, tallerCenter, stretched));
+    assertEquals(60, tallerCenterRes.containerInnerHeight);
+    assertEquals(8, tallerCenterRes.items.get(0).y);
+    assertEquals(0, tallerCenterRes.items.get(1).y);
+    assertEquals(5, tallerCenterRes.items.get(2).y);        // (60 - 50) / 2 = 5
+    assertEquals(60, tallerCenterRes.items.get(3).outerHeight);
+
+    // Column container: baseline falls back to flex-start; auto cross margin overrides baseline
+    final ItemSpec colItem1 = baselineItem(30, 40, 40, 10);
+    final ItemSpec colItem2 = baselineItem(30, 40, 40, 30);
+    final LayoutResult colRes = FlexLayoutSolver.solve(
+        columnContainer(200, 100, JustifyContent.FLEX_START, AlignItems.BASELINE),
+        List.of(colItem1, colItem2));
+    assertEquals(0, colRes.items.get(0).x);
+    assertEquals(0, colRes.items.get(1).x);
+
+    final ItemSpec autoCrossItem = new ItemSpec(0, 1, 50, null, null, 20, 20, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.BASELINE, false, false, true, false, 15);
+    final LayoutResult autoRes = FlexLayoutSolver.solve(
+        rowContainer(200, 60, JustifyContent.FLEX_START, AlignItems.BASELINE),
+        List.of(bl2, autoCrossItem));
+    assertEquals(0, autoRes.items.get(0).y);
+    assertEquals(40, autoRes.items.get(1).y); // margin-top: auto pushes to bottom (60 - 20)
+  }
+
+  @Test
+  void baselineAlignmentSupportsWrapWrapReverseAndNegativeBaselineOffset() {
+    // Line 1: items of width 60 each in 130px container -> [item0, item1] on line 1, [item2, item3] on line 2
+    final ItemSpec l1a = baselineItem(60, 20, 20, 15);
+    final ItemSpec l1b = baselineItem(60, 24, 24, 8);  // line1 maxAscent=15, maxDescent=16 -> lineCross=31
+    final ItemSpec l2a = baselineItem(60, 30, 30, 25);
+    final ItemSpec l2b = baselineItem(60, 20, 20, 10); // line2 maxAscent=25, maxDescent=10 -> lineCross=35
+
+    final LayoutResult wrapRes = FlexLayoutSolver.solve(
+        wrappedContainer(true, false, false, 130, null, JustifyContent.FLEX_START, AlignItems.BASELINE,
+            AlignContent.FLEX_START),
+        List.of(l1a, l1b, l2a, l2b));
+    assertEquals(66, wrapRes.containerInnerHeight);
+    assertEquals(0, wrapRes.items.get(0).y);
+    assertEquals(7, wrapRes.items.get(1).y);
+    assertEquals(31, wrapRes.items.get(2).y);
+    assertEquals(46, wrapRes.items.get(3).y); // 31 + (25 - 10) = 46
+
+    // wrap-reverse: physical cross-start is bottom, so items align to the physical bottom-most baseline on each line
+    final LayoutResult wrapRevRes = FlexLayoutSolver.solve(
+        wrappedContainer(true, false, true, 130, null, JustifyContent.FLEX_START, AlignItems.BASELINE,
+            AlignContent.FLEX_START),
+        List.of(l1a, l1b, l2a, l2b));
+    assertEquals(66, wrapRevRes.containerInnerHeight);
+    // Line 1 occupies physical y in [35, 66); l1a has descent 20-15=5, l1b has descent 24-8=16 -> maxFromBottom=16
+    // l1a bottom = 66 - (16 - 5) = 55 -> y = 35 -> baseline = 35 + 15 = 50
+    // l1b bottom = 66 - (16 - 16) = 66 -> y = 42 -> baseline = 42 + 8 = 50
+    assertEquals(wrapRevRes.items.get(0).y + 15, wrapRevRes.items.get(1).y + 8);
+    assertEquals(wrapRevRes.items.get(2).y + 25, wrapRevRes.items.get(3).y + 10);
+
+    // Negative baselineOffset (e.g. negative top margin): -5 and +15 -> maxAscent=15, shift for -5 is 20
+    final ItemSpec negBl = baselineItemWithSelf(50, 20, 20, AlignSelf.BASELINE, -5);
+    final ItemSpec posBl = baselineItemWithSelf(50, 30, 30, AlignSelf.BASELINE, 15);
+    final LayoutResult negRes = FlexLayoutSolver.solve(
+        rowContainer(200, null, JustifyContent.FLEX_START, AlignItems.FLEX_START),
+        List.of(negBl, posBl));
+    assertEquals(20, negRes.items.get(0).y);
+    assertEquals(0, negRes.items.get(1).y);
+    assertEquals(40, negRes.containerInnerHeight); // max(15 + 25, 15 + 15) = 40
+  }
+
   @Test
   void maxContentAndShrinkToFitMainSizeFollowIntrinsicSizingRules() {
     // Empty container with and without min/max constraints

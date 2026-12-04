@@ -133,6 +133,11 @@ public class RInlineBlock extends BaseElementRenderable {
   }
 
   @Override
+  Integer getFlexFirstBaselineOffset() {
+    return this.child.getFlexFirstBaselineOffset();
+  }
+
+  @Override
   public boolean isReadyToPaint() {
     return child.isReadyToPaint();
   }

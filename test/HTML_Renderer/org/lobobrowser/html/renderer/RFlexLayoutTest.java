@@ -805,4 +805,105 @@ class RFlexLayoutTest {
     assertEquals(px(120), renderable(doc, "flWrapper").getWidth());
     assertEquals(px(120), renderable(doc, "flexInFlWrapper").getWidth());
   }
+
+  @Test
+  void baselineAlignmentAlignsTextBlocksWidgetsTablesNestedFlexAndFallbacks() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        // 1. Mixed font sizes, padding/border/margin, definite cross size, empty div fallback, nested block & flex
+        + "<div id='row1' style='display:flex; align-items:baseline; width:600px;'>"
+        + "  <div id='r1Big' style='font-size:32px;'>Big</div>"
+        + "  <div id='r1Small' style='font-size:12px;'>Small</div>"
+        + "  <div id='r1Padded' style='font-size:12px; padding-top:10px; border-top:4px solid black; margin-top:6px;'>Pad</div>"
+        + "  <div id='r1Definite' style='font-size:12px; width:80px; height:60px; padding-top:8px;'>Def</div>"
+        + "  <div id='r1Empty' style='width:20px; height:12px;'></div>"
+        + "  <div id='r1NestedBlock'><p style='margin:12px 0 0 0; font-size:14px;'>NestedP</p></div>"
+        + "  <div id='r1NestedFlex' style='display:flex; padding-top:8px; font-size:14px;'>"
+        + "    <span>InnerFlex</span>"
+        + "  </div>"
+        + "</div>"
+        // 2. Direct widgets (<input type='text'>, <input type='button'>) & <table> baseline alignment
+        + "<div id='row2' style='display:flex; align-items:baseline; width:600px;'>"
+        + "  <div id='r2Text' style='font-size:20px;'>Label</div>"
+        + "  <input id='r2Input' type='text' value='abc' style='font-size:12px;'>"
+        + "  <input id='r2Btn' type='button' value='Go' style='font-size:12px;'>"
+        + "  <table id='r2Table' cellpadding='0' cellspacing='0' border='0'>"
+        + "    <tr><td style='padding-top:10px; font-size:12px;'>Cell</td></tr>"
+        + "  </table>"
+        + "</div>"
+        // 3. align-self: baseline overriding align-items: flex-end, multi-line wrap, and column fallback
+        + "<div id='row3' style='display:flex; align-items:flex-end; flex-wrap:wrap; width:220px;'>"
+        + "  <div id='r3A' style='align-self:baseline; width:100px; font-size:24px;'>A</div>"
+        + "  <div id='r3B' style='align-self:baseline; width:100px; font-size:12px;'>B</div>"
+        + "  <div id='r3C' style='align-self:baseline; width:100px; font-size:28px;'>C</div>"
+        + "  <div id='r3D' style='align-self:baseline; width:100px; font-size:12px;'>D</div>"
+        + "</div>"
+        + "<div id='col1' style='display:flex; flex-direction:column; align-items:baseline; width:120px;'>"
+        + "  <div id='colA' style='font-size:24px; width:40px;'>A</div>"
+        + "  <div id='colB' style='font-size:12px; width:40px;'>B</div>"
+        + "</div>"
+        + "</body></html>", 700, 800);
+
+    final BaseElementRenderable r1Big = renderable(doc, "r1Big");
+    final BaseElementRenderable r1Small = renderable(doc, "r1Small");
+    final BaseElementRenderable r1Padded = renderable(doc, "r1Padded");
+    final BaseElementRenderable r1Definite = renderable(doc, "r1Definite");
+    final BaseElementRenderable r1Empty = renderable(doc, "r1Empty");
+    final BaseElementRenderable r1NestedBlock = renderable(doc, "r1NestedBlock");
+    final BaseElementRenderable r1NestedFlex = renderable(doc, "r1NestedFlex");
+
+    final Integer bigBl = r1Big.getFlexFirstBaselineOffset();
+    final Integer smallBl = r1Small.getFlexFirstBaselineOffset();
+    final Integer paddedBl = r1Padded.getFlexFirstBaselineOffset();
+    final Integer defBl = r1Definite.getFlexFirstBaselineOffset();
+    final Integer nestedBlockBl = r1NestedBlock.getFlexFirstBaselineOffset();
+    final Integer nestedFlexBl = r1NestedFlex.getFlexFirstBaselineOffset();
+    assertNotNull(bigBl);
+    assertNotNull(smallBl);
+    assertNotNull(paddedBl);
+    assertNotNull(defBl);
+    assertNotNull(nestedBlockBl);
+    assertNotNull(nestedFlexBl);
+
+    final int expectedRow1Baseline = r1Big.getY() + bigBl.intValue();
+    assertEquals(expectedRow1Baseline, r1Small.getY() + smallBl.intValue());
+    assertEquals(expectedRow1Baseline, r1Padded.getY() + paddedBl.intValue());
+    assertEquals(expectedRow1Baseline, r1Definite.getY() + defBl.intValue());
+    assertEquals(expectedRow1Baseline, r1Empty.getY() + r1Empty.getHeight());
+    assertEquals(expectedRow1Baseline, r1NestedBlock.getY() + nestedBlockBl.intValue());
+    assertEquals(expectedRow1Baseline, r1NestedFlex.getY() + nestedFlexBl.intValue());
+
+    // Row 2: text, widgets, and table align baselines (or fallback bottom if widget L&F returns -1)
+    final BaseElementRenderable r2Text = renderable(doc, "r2Text");
+    final BaseElementRenderable r2Input = renderable(doc, "r2Input");
+    final BaseElementRenderable r2Btn = renderable(doc, "r2Btn");
+    final BaseElementRenderable r2Table = renderable(doc, "r2Table");
+    assertNotNull(r2Text.getFlexFirstBaselineOffset());
+    assertNotNull(r2Table.getFlexFirstBaselineOffset());
+    final int expectedRow2Baseline = r2Text.getY() + r2Text.getFlexFirstBaselineOffset().intValue();
+    assertEquals(expectedRow2Baseline, r2Table.getY() + r2Table.getFlexFirstBaselineOffset().intValue());
+    final Integer inputBl = r2Input.getFlexFirstBaselineOffset();
+    assertEquals(expectedRow2Baseline, r2Input.getY() + (inputBl != null ? inputBl.intValue() : r2Input.getHeight()));
+    final Integer btnBl = r2Btn.getFlexFirstBaselineOffset();
+    assertEquals(expectedRow2Baseline, r2Btn.getY() + (btnBl != null ? btnBl.intValue() : r2Btn.getHeight()));
+
+    // Row 3: multi-line wrap independent baselines
+    final BaseElementRenderable r3A = renderable(doc, "r3A");
+    final BaseElementRenderable r3B = renderable(doc, "r3B");
+    final BaseElementRenderable r3C = renderable(doc, "r3C");
+    final BaseElementRenderable r3D = renderable(doc, "r3D");
+    assertNotNull(r3A.getFlexFirstBaselineOffset());
+    assertNotNull(r3B.getFlexFirstBaselineOffset());
+    assertNotNull(r3C.getFlexFirstBaselineOffset());
+    assertNotNull(r3D.getFlexFirstBaselineOffset());
+    assertEquals(r3A.getY() + r3A.getFlexFirstBaselineOffset().intValue(),
+        r3B.getY() + r3B.getFlexFirstBaselineOffset().intValue());
+    assertEquals(r3C.getY() + r3C.getFlexFirstBaselineOffset().intValue(),
+        r3D.getY() + r3D.getFlexFirstBaselineOffset().intValue());
+    assertTrue(r3C.getY() > r3A.getY());
+
+    // Column: baseline falls back to flex-start
+    assertEquals(0, renderable(doc, "colA").getX());
+    assertEquals(0, renderable(doc, "colB").getX());
+  }
 }

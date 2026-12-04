@@ -60,4 +60,8 @@ abstract interface UIControl {
   default public boolean isReadyToPaint() {
     return true;
   }
+
+  default public int getBaselineOffset(final int width, final int height) {
+    return -1;
+  }
 }

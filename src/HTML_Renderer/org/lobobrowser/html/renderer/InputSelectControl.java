@@ -331,6 +331,11 @@ class InputSelectControl extends BaseInputControl {
     }
   }
 
+  @Override
+  public int getBaselineOffset(final int width, final int height) {
+    return (this.state == STATE_COMBO && width > 0 && height > 0) ? this.comboBox.getBaseline(width, height) : -1;
+  }
+
   private static class OptionItem {
     private final HTMLOptionElement option;
     private final String caption;

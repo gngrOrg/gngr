@@ -67,6 +67,7 @@ class RFlex extends BaseBlockyRenderable {
   private final List<@NonNull BaseElementRenderable> flexItems = new ArrayList<>();
   private SortedSet<@NonNull PositionedRenderable> positionedRenderables;
   private int otherOrdinal;
+  private Integer firstBaselineOffset = null;
 
   public RFlex(final HTMLElementImpl modelNode, final int listNesting, final UserAgentContext pcontext,
       final HtmlRendererContext rcontext, final FrameContext frameContext, final RenderableContainer container) {
@@ -246,6 +247,7 @@ class RFlex extends BaseBlockyRenderable {
       prs.clear();
     }
     this.otherOrdinal = 0;
+    this.firstBaselineOffset = null;
     this.clearGUIComponents();
     this.clearDelayedPairs();
     this.flexItems.clear();
@@ -669,16 +671,45 @@ class RFlex extends BaseBlockyRenderable {
           effectiveContainerSpec, itemSpecs);
 
       final int[] finalMeasuredCross = new int[count];
+      Integer[] finalBaselines = null;
+      final boolean[] isBaselineParticipant = isRow ? new boolean[count] : null;
       final int rowFinalAvailW = Math.max(0, mainResult.containerInnerMainSize);
       for (int i = 0; i < count; i++) {
         final FlexLayoutSolver.ItemSpec spec = itemSpecs.get(i);
+        final boolean participatesBaseline = isRow
+            && !(spec.marginCrossStartAuto || spec.marginCrossEndAuto)
+            && (FlexLayoutSolver.resolveEffectiveAlign(spec.alignSelf, alignItems) == FlexLayoutSolver.AlignSelf.BASELINE);
+        if (isBaselineParticipant != null) {
+          isBaselineParticipant[i] = participatesBaseline;
+        }
         if (spec.definiteCrossSize != null) {
           finalMeasuredCross[i] = spec.definiteCrossSize.intValue();
+          if (participatesBaseline) {
+            final BaseElementRenderable item = this.flexItems.get(i);
+            final int clampedCross = clampCrossSize(spec.definiteCrossSize.intValue(), spec.minCrossSize, spec.maxCrossSize);
+            measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), Integer.valueOf(clampedCross),
+                false, false, rowFinalAvailW, availItemH);
+            if (finalBaselines == null) {
+              finalBaselines = new Integer[count];
+            }
+            finalBaselines[i] = item.getFlexFirstBaselineOffset();
+          }
         } else if (isRow) {
           final BaseElementRenderable item = this.flexItems.get(i);
           measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), null, false, false,
               rowFinalAvailW, availItemH);
           finalMeasuredCross[i] = Math.max(0, item.getHeight() - itemInsetsH[i]);
+          if (participatesBaseline) {
+            final int clampedCross = clampCrossSize(finalMeasuredCross[i], spec.minCrossSize, spec.maxCrossSize);
+            if (clampedCross != finalMeasuredCross[i]) {
+              measureItem(item, Integer.valueOf(mainResult.contentMainSizes[i]), Integer.valueOf(clampedCross),
+                  false, false, rowFinalAvailW, availItemH);
+            }
+            if (finalBaselines == null) {
+              finalBaselines = new Integer[count];
+            }
+            finalBaselines[i] = item.getFlexFirstBaselineOffset();
+          }
         } else if (!measuredDuringBasis[i]
             || (!measuredAtStretchedCross[i] && mainResult.contentMainSizes[i] != spec.flexBaseSize)) {
           final BaseElementRenderable item = this.flexItems.get(i);
@@ -691,7 +722,7 @@ class RFlex extends BaseBlockyRenderable {
       }
 
       layoutResult = FlexLayoutSolver.resolveCrossAndPositions(
-          effectiveContainerSpec, itemSpecs, mainResult, finalMeasuredCross);
+          effectiveContainerSpec, itemSpecs, mainResult, finalMeasuredCross, finalBaselines);
 
       this.width = layoutResult.containerInnerWidth + insetsW;
       this.height = layoutResult.containerInnerHeight + insetsH;
@@ -731,6 +762,34 @@ class RFlex extends BaseBlockyRenderable {
         if (item instanceof RUIControl) {
           this.addComponent(((RUIControl) item).widget.getComponent());
         }
+      }
+
+      // CSS Flexbox §8.5: Export container first baseline from first-line baseline participant (or first item).
+      if (count > 0) {
+        BaseElementRenderable chosen = null;
+        if (isRow && !mainResult.lines.isEmpty()) {
+          final FlexLayoutSolver.FlexLine firstLine = mainResult.lines.get(crossReverse ? (mainResult.lines.size() - 1) : 0);
+          if (isBaselineParticipant != null) {
+            for (int i = firstLine.startIndex; i < firstLine.endIndex; i++) {
+              if (isBaselineParticipant[i]) {
+                chosen = this.flexItems.get(i);
+                break;
+              }
+            }
+          }
+          if (chosen == null) {
+            chosen = this.flexItems.get(firstLine.startIndex);
+          }
+        } else {
+          chosen = this.flexItems.get(0);
+        }
+        final Integer childBl = chosen.getFlexFirstBaselineOffset();
+        int baseline = chosen.getY() + (childBl != null ? childBl.intValue() : chosen.getHeight());
+        if (!isOverflowVisible(this.overflowY)) {
+          final Insets mb = this.getInsetsMarginBorder(false, false);
+          baseline = Math.max(mb.top, Math.min(baseline, Math.max(mb.top, this.height - mb.bottom)));
+        }
+        this.firstBaselineOffset = Integer.valueOf(baseline);
       }
     } finally {
       this.setActiveDefiniteContentSize(false, false);
@@ -1021,6 +1080,12 @@ class RFlex extends BaseBlockyRenderable {
     return FlexLayoutSolver.clampContainerSize(Math.max(currentW, minContentW), containerMinW, containerMaxW);
   }
 
+  private static int clampCrossSize(final int val, final Integer minVal, final Integer maxVal) {
+    final int min = minVal == null ? 0 : Math.max(0, minVal.intValue());
+    final int max = maxVal == null ? Integer.MAX_VALUE : Math.max(min, maxVal.intValue());
+    return clampInt(Math.max(0, val), min, max);
+  }
+
   private static int clampInt(final int val, final int min, final int max) {
     return Math.min(max, Math.max(min, val));
   }
@@ -1220,6 +1285,11 @@ class RFlex extends BaseBlockyRenderable {
   private void importDelayedPair(final DelayedPair pair) {
     final BoundableRenderable r = pair.positionPairChild();
     this.addPositionedRenderable(r, false, false, pair.isFixed);
+  }
+
+  @Override
+  Integer getFlexFirstBaselineOffset() {
+    return this.firstBaselineOffset;
   }
 
   @Override

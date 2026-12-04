@@ -96,6 +96,11 @@ abstract class BaseInputTextControl extends BaseInputControl {
 
   protected abstract JTextComponent createTextField();
 
+  @Override
+  public int getBaselineOffset(final int width, final int height) {
+    return (width > 0 && height > 0) ? this.widget.getBaseline(width, height) : -1;
+  }
+
   private int maxLength = -1;
 
   /*
