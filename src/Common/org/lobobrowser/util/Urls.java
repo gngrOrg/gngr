@@ -23,14 +23,17 @@
  */
 package org.lobobrowser.util;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URL;
 import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.StringTokenizer;
 import java.util.TimeZone;
 import java.util.logging.Logger;
@@ -205,6 +208,52 @@ public class Urls {
     return url.getProtocol() + ":" + hostPort + url.getFile();
   }
 
+  private static boolean equalsIgnoreCase(final String a, final String b) {
+    return a == null ? b == null : a.equalsIgnoreCase(b);
+  }
+
+  private static String normalizePath(final String path, final boolean isHttp) {
+    if (isHttp && ((path == null) || path.isEmpty())) {
+      return "/";
+    }
+    return path;
+  }
+
+  /**
+   * Decodes valid {@code %XX} UTF-8 escape sequences while keeping {@code '+'}
+   * literal and leaving malformed {@code '%'} sequences untouched.
+   */
+  public static String percentDecodeUtf8(final String value) {
+    if ((value == null) || (value.indexOf('%') == -1)) {
+      return value;
+    }
+    final int len = value.length();
+    final StringBuilder sb = new StringBuilder(len);
+    final ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    for (int i = 0; i < len;) {
+      final char c = value.charAt(i);
+      if ((c == '%') && ((i + 2) < len)) {
+        final int hi = Character.digit(value.charAt(i + 1), 16);
+        final int lo = Character.digit(value.charAt(i + 2), 16);
+        if ((hi >= 0) && (lo >= 0)) {
+          baos.write((hi << 4) | lo);
+          i += 3;
+          continue;
+        }
+      }
+      if (baos.size() > 0) {
+        sb.append(baos.toString(StandardCharsets.UTF_8));
+        baos.reset();
+      }
+      sb.append(c);
+      i++;
+    }
+    if (baos.size() > 0) {
+      sb.append(baos.toString(StandardCharsets.UTF_8));
+    }
+    return sb.toString();
+  }
+
   /**
    * Comparison that does not consider Ref.
    *
@@ -212,9 +261,30 @@ public class Urls {
    * @param url2
    */
   public static boolean sameNoRefURL(final URL url1, final URL url2) {
-    return java.util.Objects.equals(url1.getHost(), url2.getHost()) && java.util.Objects.equals(url1.getProtocol(), url2.getProtocol())
-        && (url1.getPort() == url2.getPort()) && java.util.Objects.equals(url1.getFile(), url2.getFile())
-        && java.util.Objects.equals(url1.getUserInfo(), url2.getUserInfo());
+    if (url1 == url2) {
+      return true;
+    }
+    if ((url1 == null) || (url2 == null)) {
+      return false;
+    }
+    final String protocol1 = url1.getProtocol();
+    final String protocol2 = url2.getProtocol();
+    if (!equalsIgnoreCase(protocol1, protocol2)) {
+      return false;
+    }
+    if (!equalsIgnoreCase(url1.getHost(), url2.getHost())) {
+      return false;
+    }
+    if (Urls.getPort(url1) != Urls.getPort(url2)) {
+      return false;
+    }
+    if (!Objects.equals(url1.getUserInfo(), url2.getUserInfo())) {
+      return false;
+    }
+    final boolean isHttp = "http".equalsIgnoreCase(protocol1) || "https".equalsIgnoreCase(protocol1);
+    final String path1 = normalizePath(url1.getPath(), isHttp);
+    final String path2 = normalizePath(url2.getPath(), isHttp);
+    return Objects.equals(path1, path2) && Objects.equals(url1.getQuery(), url2.getQuery());
   }
 
   /**
