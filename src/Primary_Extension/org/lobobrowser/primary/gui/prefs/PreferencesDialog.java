@@ -28,6 +28,7 @@ import java.awt.HeadlessException;
 import java.awt.event.ActionEvent;
 
 import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -41,10 +42,13 @@ import javax.swing.event.TreeSelectionListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 
+import org.lobobrowser.gui.UiFontScaler;
+
 public class PreferencesDialog extends JDialog {
   private static final long serialVersionUID = -148597361750375739L;
   private final PreferencesPanel preferencesPanel;
   private final PreferencesTree preferencesTree;
+  private JScrollPane leftScrollPane;
 
   public PreferencesDialog(final Frame parent) throws HeadlessException {
     super(parent);
@@ -61,17 +65,28 @@ public class PreferencesDialog extends JDialog {
     final PreferencesTree prefsTree = this.preferencesTree;
     prefsTree.addTreeSelectionListener(new LocalTreeSelectionListener());
     final JScrollPane scrollPane = new JScrollPane(prefsTree);
-    final Dimension size = new Dimension(150, 200);
-    scrollPane.setPreferredSize(size);
-    scrollPane.setMinimumSize(size);
-    scrollPane.setMaximumSize(new Dimension(150, Short.MAX_VALUE));
+    this.leftScrollPane = scrollPane;
+    updateLeftPaneWidth();
     return scrollPane;
+  }
+
+  private void updateLeftPaneWidth() {
+    if (this.leftScrollPane == null) {
+      return;
+    }
+    final int scaledWidth = Math.max(150, Math.round(150 * UiFontScaler.getCurrentUiFontScale()));
+    final Dimension size = new Dimension(scaledWidth, 200);
+    this.leftScrollPane.setPreferredSize(size);
+    this.leftScrollPane.setMinimumSize(size);
+    this.leftScrollPane.setMaximumSize(new Dimension(scaledWidth, Short.MAX_VALUE));
   }
 
   private Component createRightPane(final Container prefsPanel) {
     final JPanel rightPanel = new JPanel();
     rightPanel.setLayout(new BoxLayout(rightPanel, BoxLayout.Y_AXIS));
-    rightPanel.add(prefsPanel);
+    final JScrollPane prefsScrollPane = new JScrollPane(prefsPanel);
+    prefsScrollPane.setBorder(BorderFactory.createEmptyBorder());
+    rightPanel.add(prefsScrollPane);
     rightPanel.add(this.createButtonsPanel());
     return rightPanel;
   }
@@ -131,7 +146,10 @@ public class PreferencesDialog extends JDialog {
     private static final long serialVersionUID = -7866587653471893125L;
 
     public void actionPerformed(final ActionEvent e) {
-      preferencesPanel.save();
+      if (preferencesPanel.save()) {
+        updateLeftPaneWidth();
+        PreferencesDialog.this.validate();
+      }
     }
   }
 
@@ -142,6 +160,8 @@ public class PreferencesDialog extends JDialog {
       if (JOptionPane.showConfirmDialog(PreferencesDialog.this, "Are you sure you want to restore defaults?", "Confirm",
           JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
         preferencesPanel.restoreDefaults();
+        updateLeftPaneWidth();
+        PreferencesDialog.this.validate();
       }
     }
   }

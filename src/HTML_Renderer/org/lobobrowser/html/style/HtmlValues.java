@@ -374,19 +374,26 @@ public class HtmlValues {
   }
 
   public static final float getUnclampedFontSize(final String spec, final RenderState parentRenderState) {
+    return getUnclampedFontSize(spec, parentRenderState, 1.0f);
+  }
+
+  public static final float getUnclampedFontSize(final String spec, final RenderState parentRenderState,
+      final float rawFontScale) {
+    final float fontScale = (Float.isFinite(rawFontScale) && (rawFontScale > 0f)) ? rawFontScale : 1.0f;
+    final float defaultFontSize = DEFAULT_FONT_SIZE * fontScale;
     final String specTL = spec.trim().toLowerCase();
     if (specTL.endsWith("rem")) {
-      final float rootFontSize = parentRenderState == null ? DEFAULT_FONT_SIZE : parentRenderState.getRootFontSize();
+      final float rootFontSize = parentRenderState == null ? defaultFontSize : parentRenderState.getRootFontSize();
       final String valText = specTL.substring(0, specTL.length() - 3);
       try {
         final double value = Double.parseDouble(valText);
         return (float) (rootFontSize * value);
       } catch (final NumberFormatException nfe) {
-        return DEFAULT_FONT_SIZE;
+        return defaultFontSize;
       }
     } else if (specTL.endsWith("em")) {
       if (parentRenderState == null) {
-        return DEFAULT_FONT_SIZE;
+        return defaultFontSize;
       }
       final float parentFontSize = parentRenderState.getComputedFontSize();
       final String pxText = specTL.substring(0, specTL.length() - 2);
@@ -394,11 +401,14 @@ public class HtmlValues {
       try {
         value = Double.parseDouble(pxText);
       } catch (final NumberFormatException nfe) {
-        return DEFAULT_FONT_SIZE;
+        return defaultFontSize;
       }
       return (float) (parentFontSize * value);
+    } else if (specTL.endsWith("ex")) {
+      // ex resolves against the already-scaled parent/element font x-height, so do not scale twice.
+      return getPixelSize(spec, parentRenderState, Math.round(defaultFontSize));
     } else if (specTL.endsWith("px") || specTL.endsWith("pt") || specTL.endsWith("cm") || specTL.endsWith("pc")
-        || specTL.endsWith("mm") || specTL.endsWith("in") || specTL.endsWith("ex")) {
+        || specTL.endsWith("mm") || specTL.endsWith("in")) {
       final int pixelSize = getPixelSize(spec, parentRenderState, DEFAULT_FONT_SIZE_INT);
 
       /* Disabling for GH-185
@@ -407,38 +417,38 @@ public class HtmlValues {
       return (pixelSize * 96f) / dpi;
       */
 
-      return pixelSize;
+      return pixelSize * fontScale;
     } else if (specTL.endsWith("%")) {
       final String value = specTL.substring(0, specTL.length() - 1);
       try {
         final double valued = Double.parseDouble(value);
-        final double parentFontSize = parentRenderState == null ? DEFAULT_FONT_SIZE : parentRenderState.getComputedFontSize();
+        final double parentFontSize = parentRenderState == null ? defaultFontSize : parentRenderState.getComputedFontSize();
         return (float) ((parentFontSize * valued) / 100.0);
       } catch (final NumberFormatException nfe) {
-        return DEFAULT_FONT_SIZE;
+        return defaultFontSize;
       }
     } else if ("small".equals(specTL)) {
-      return 12.0f;
+      return 12.0f * fontScale;
     } else if ("medium".equals(specTL)) {
-      return 14.0f;
+      return 14.0f * fontScale;
     } else if ("large".equals(specTL)) {
-      return 20.0f;
+      return 20.0f * fontScale;
     } else if ("x-small".equals(specTL)) {
-      return 11.0f;
+      return 11.0f * fontScale;
     } else if ("xx-small".equals(specTL)) {
-      return 10.0f;
+      return 10.0f * fontScale;
     } else if ("x-large".equals(specTL)) {
-      return 26.0f;
+      return 26.0f * fontScale;
     } else if ("xx-large".equals(specTL)) {
-      return 40.0f;
+      return 40.0f * fontScale;
     } else if ("larger".equals(specTL)) {
-      final int parentFontSize = parentRenderState == null ? DEFAULT_FONT_SIZE_INT : parentRenderState.getFont().getSize();
+      final float parentFontSize = parentRenderState == null ? defaultFontSize : parentRenderState.getComputedFontSize();
       return parentFontSize * 1.2f;
     } else if ("smaller".equals(specTL)) {
-      final int parentFontSize = parentRenderState == null ? DEFAULT_FONT_SIZE_INT : parentRenderState.getFont().getSize();
+      final float parentFontSize = parentRenderState == null ? defaultFontSize : parentRenderState.getComputedFontSize();
       return parentFontSize / 1.2f;
     } else {
-      return getPixelSize(spec, parentRenderState, DEFAULT_FONT_SIZE_INT);
+      return getPixelSize(spec, parentRenderState, DEFAULT_FONT_SIZE_INT) * fontScale;
     }
   }
 

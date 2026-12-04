@@ -194,4 +194,11 @@ public interface UserAgentContext {
   public String getVendor();
 
   public String getProduct();
+
+  /**
+   * Returns the user-configured font scaling factor for web content (1.0 = 100%).
+   */
+  public default float getFontScale() {
+    return 1.0f;
+  }
 }

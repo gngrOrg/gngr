@@ -5,9 +5,11 @@ import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.UserAgentContext;
+import org.lobobrowser.util.SecurityUtil;
 
 public class UserAgentContextImpl implements UserAgentContext {
   private static final Logger logger = Logger.getLogger(UserAgentContextImpl.class.getName());
@@ -158,5 +160,10 @@ public class UserAgentContextImpl implements UserAgentContext {
 
   public boolean isRequestPermitted(final Request request) {
     return false;
+  }
+
+  @Override
+  public float getFontScale() {
+    return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getContentFontScale());
   }
 }

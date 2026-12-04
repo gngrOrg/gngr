@@ -20,6 +20,9 @@
  */
 package org.lobobrowser.primary.ext;
 
+import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.net.URI;
@@ -38,10 +41,13 @@ import javax.swing.Action;
 import javax.swing.JFileChooser;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.gui.NavigatorWindowImpl;
+import org.lobobrowser.gui.UiFontScaler;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.primary.gui.SearchDialog;
 import org.lobobrowser.primary.gui.prefs.PreferencesDialog;
 import org.lobobrowser.primary.settings.ToolsSettings;
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.RequestType;
@@ -87,6 +93,9 @@ public class ActionPool {
   public final BlankWindowAction blankWindowAction = new BlankWindowAction();
   public final ClonedWindowAction clonedWindowAction = new ClonedWindowAction();
   public final PreferencesAction preferencesAction = new PreferencesAction();
+  public final IncreaseTextSizeAction increaseTextSizeAction = new IncreaseTextSizeAction();
+  public final DecreaseTextSizeAction decreaseTextSizeAction = new DecreaseTextSizeAction();
+  public final ResetTextSizeAction resetTextSizeAction = new ResetTextSizeAction();
 
   public ActionPool(final ComponentSource componentSource, final NavigatorWindow window) {
     super();
@@ -197,8 +206,19 @@ public class ActionPool {
     final PreferencesDialog dialog = new PreferencesDialog((java.awt.Frame) awtWindow);
     dialog.setTitle("Preferences");
     dialog.setLocationByPlatform(true);
-    dialog.setSize(new java.awt.Dimension(600, 400));
+    final float uiScale = Math.max(1.0f, UiFontScaler.getCurrentUiFontScale());
+    final Rectangle maxBounds = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+    final int width = Math.min(maxBounds.width - 40, Math.round(600 * uiScale));
+    final int height = Math.min(maxBounds.height - 40, Math.round(400 * uiScale));
+    dialog.setSize(new Dimension(Math.max(400, width), Math.max(300, height)));
     dialog.setVisible(true);
+  }
+
+  private void updateContentFontScaleStatus(final float newScale) {
+    if (window instanceof NavigatorWindowImpl) {
+      final int percent = AppearanceSettings.scaleToPercent(newScale);
+      ((NavigatorWindowImpl) window).setStatus(window.getTopFrame(), "Web content font scale: " + percent + "%");
+    }
   }
 
   abstract class EnableableAction extends AbstractAction {
@@ -537,6 +557,39 @@ public class ActionPool {
 
     public void actionPerformed(final ActionEvent e) {
       showPreferences();
+    }
+  }
+
+  class IncreaseTextSizeAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      final AppearanceSettings settings = AppearanceSettings.getInstance();
+      final float next = settings.stepContentFontScale(AppearanceSettings.CONTENT_SCALE_STEP);
+      settings.save();
+      updateContentFontScaleStatus(next);
+    }
+  }
+
+  class DecreaseTextSizeAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      final AppearanceSettings settings = AppearanceSettings.getInstance();
+      final float next = settings.stepContentFontScale(-AppearanceSettings.CONTENT_SCALE_STEP);
+      settings.save();
+      updateContentFontScaleStatus(next);
+    }
+  }
+
+  class ResetTextSizeAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      final AppearanceSettings settings = AppearanceSettings.getInstance();
+      final float next = settings.resetContentFontScale();
+      settings.save();
+      updateContentFontScaleStatus(next);
     }
   }
 }

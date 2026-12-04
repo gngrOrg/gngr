@@ -37,9 +37,11 @@ import org.lobobrowser.html.gui.HtmlPanel;
 import org.lobobrowser.js.JavaScript;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.primary.clientlets.PrimaryClientletSelector;
+import org.lobobrowser.primary.clientlets.TextClientlet;
 import org.lobobrowser.primary.clientlets.html.HtmlContent;
 import org.lobobrowser.primary.clientlets.html.HtmlRendererContextImpl;
 import org.lobobrowser.request.UserAgentImpl;
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorErrorListener;
 import org.lobobrowser.ua.NavigatorExceptionEvent;
@@ -64,6 +66,10 @@ public class ExtensionImpl implements NavigatorExtension {
       public void errorOcurred(final NavigatorExceptionEvent event) {
         showError(event.getNavigatorFrame(), event.getResponse(), event.getException());
       }
+    });
+    AppearanceSettings.getInstance().addContentFontScaleListener(() -> {
+      HtmlRendererContextImpl.refreshAllDocumentsForFontScale();
+      TextClientlet.refreshAllTextViewsForFontScale();
     });
     JavaScript.init();
   }

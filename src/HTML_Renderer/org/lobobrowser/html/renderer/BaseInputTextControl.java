@@ -45,6 +45,7 @@ abstract class BaseInputTextControl extends BaseInputControl {
   private final Color defaultBackground;
   private final Color defaultForeground;
   private final Border defaultBorder;
+  private final Font baseFont;
 
   public BaseInputTextControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
@@ -54,7 +55,8 @@ abstract class BaseInputTextControl extends BaseInputControl {
     this.defaultForeground = widget.getForeground();
     this.defaultBorder = widget.getBorder();
     final Font font = widget.getFont();
-    widget.setFont(font.deriveFont(DEFAULT_FONT_SIZE));
+    this.baseFont = font != null ? font : new Font(Font.SANS_SERIF, Font.PLAIN, (int) DEFAULT_FONT_SIZE);
+    widget.setFont(this.getWebContentFont(this.baseFont, DEFAULT_FONT_SIZE));
     widget.setDocument(new LimitedDocument());
 
     // Note: Value attribute cannot be set in reset() method.
@@ -71,6 +73,7 @@ abstract class BaseInputTextControl extends BaseInputControl {
   @Override
   public void reset(final int availWidth, final int availHeight) {
     super.reset(availWidth, availHeight);
+    this.widget.setFont(this.getWebContentFont(this.baseFont, DEFAULT_FONT_SIZE));
     final RUIControl ruiControl = this.ruicontrol;
     if (ruiControl != null) {
       final boolean hasBackground = ruiControl.hasBackground();

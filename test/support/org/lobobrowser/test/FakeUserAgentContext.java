@@ -16,6 +16,7 @@ public class FakeUserAgentContext implements UserAgentContext {
   private boolean scriptingEnabled;
   private boolean externalCSSEnabled;
   private boolean internalCSSEnabled;
+  private float fontScale = 1.0f;
 
   public FakeUserAgentContext() {
     this(false, false, false);
@@ -55,6 +56,15 @@ public class FakeUserAgentContext implements UserAgentContext {
 
   public void setExternalCSSEnabled(final boolean enabled) {
     this.externalCSSEnabled = enabled;
+  }
+
+  public FakeUserAgentContext withFontScale(final float scale) {
+    this.fontScale = scale;
+    return this;
+  }
+
+  public void setFontScale(final float scale) {
+    this.fontScale = scale;
   }
 
   @Override
@@ -154,5 +164,10 @@ public class FakeUserAgentContext implements UserAgentContext {
   @Override
   public String getProduct() {
     return "gngr";
+  }
+
+  @Override
+  public float getFontScale() {
+    return this.fontScale;
   }
 }

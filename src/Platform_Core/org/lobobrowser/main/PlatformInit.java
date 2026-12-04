@@ -51,20 +51,19 @@ import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import javax.swing.UIManager;
-import javax.swing.UIManager.LookAndFeelInfo;
-
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.gui.ConsoleModel;
 import org.lobobrowser.gui.DefaultWindowFactory;
 import org.lobobrowser.gui.FramePanel;
+import org.lobobrowser.gui.UiFontScaler;
 import org.lobobrowser.main.TrustManager.SSLInfo;
 import org.lobobrowser.request.AuthenticatorImpl;
 import org.lobobrowser.request.DomainValidation;
 import org.lobobrowser.request.NOPCookieHandlerImpl;
 import org.lobobrowser.security.LocalSecurityManager;
 import org.lobobrowser.security.LocalSecurityPolicy;
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.store.StorageManager;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.util.GenericEventListener;
@@ -170,23 +169,8 @@ public class PlatformInit {
    * Initializes the Swing look & feel.
    */
   public static void initLookAndFeel() throws Exception {
-    // Set appropriate Swing L&F
-    boolean nimbusApplied = false;
-    try {
-      for (final LookAndFeelInfo info : UIManager.getInstalledLookAndFeels()) {
-        if ("Nimbus".equals(info.getName())) {
-          UIManager.setLookAndFeel(info.getClassName());
-          nimbusApplied = true;
-          break;
-        }
-      }
-    } catch (final Exception e) {
-      e.printStackTrace();
-    }
-
-    if (!nimbusApplied) {
-      UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-    }
+    final float uiScale = AppearanceSettings.getInstance().getUiFontScale();
+    UiFontScaler.initializeLookAndFeel(uiScale);
   }
 
   public boolean isCodeLocationDirectory() {

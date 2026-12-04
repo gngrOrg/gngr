@@ -24,6 +24,7 @@
 package org.lobobrowser.html.renderer;
 
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 
@@ -32,6 +33,7 @@ import javax.swing.border.Border;
 
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
 import org.lobobrowser.html.domimpl.HTMLInputElementImpl;
+import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.WrapperLayout;
 
@@ -41,6 +43,7 @@ class InputButtonControl extends BaseInputControl {
   private final Color defaultBackground;
   private final Color defaultForeground;
   private final Border defaultBorder;
+  private final Font defaultFont;
 
   public InputButtonControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
@@ -49,6 +52,7 @@ class InputButtonControl extends BaseInputControl {
     this.defaultBackground = widget.getBackground();
     this.defaultForeground = widget.getForeground();
     this.defaultBorder = widget.getBorder();
+    this.defaultFont = widget.getFont();
     widget.setContentAreaFilled(false);
     this.widget = widget;
     this.add(widget);
@@ -64,6 +68,7 @@ class InputButtonControl extends BaseInputControl {
     super.reset(availWidth, availHeight);
     final RUIControl ruiControl = this.ruicontrol;
     final JButton button = this.widget;
+    button.setFont(this.getWebContentFont(this.defaultFont, HtmlValues.DEFAULT_FONT_SIZE));
     if (ruiControl != null) {
       final boolean hasBackground = ruiControl.hasBackground();
       button.setContentAreaFilled(!hasBackground);

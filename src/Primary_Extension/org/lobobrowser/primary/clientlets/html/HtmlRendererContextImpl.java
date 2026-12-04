@@ -32,6 +32,8 @@ import java.io.File;
 import java.lang.ref.WeakReference;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -99,6 +101,35 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
       hrc = new HtmlRendererContextImpl(frame);
       weakAssociation.put(frame, new WeakReference<>(hrc));
       return hrc;
+    }
+  }
+
+  /**
+   * Recomputes styles and triggers relayout across all live HTML documents
+   * when the web content font scale changes.
+   */
+  public static void refreshAllDocumentsForFontScale() {
+    final List<HtmlRendererContextImpl> contexts = new ArrayList<>();
+    synchronized (weakAssociation) {
+      for (final WeakReference<HtmlRendererContextImpl> ref : weakAssociation.values()) {
+        final HtmlRendererContextImpl hrc = ref.get();
+        if (hrc != null) {
+          contexts.add(hrc);
+        }
+      }
+    }
+    final Runnable refreshTask = () -> {
+      for (final HtmlRendererContextImpl hrc : contexts) {
+        final Document doc = hrc.getContentDocument();
+        if (doc instanceof HTMLDocumentImpl) {
+          ((HTMLDocumentImpl) doc).allInvalidated(true);
+        }
+      }
+    };
+    if (SwingUtilities.isEventDispatchThread()) {
+      refreshTask.run();
+    } else {
+      SwingUtilities.invokeLater(refreshTask);
     }
   }
 

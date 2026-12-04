@@ -21,6 +21,8 @@
 package org.lobobrowser.primary.ext;
 
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -91,19 +93,31 @@ public class ProgressBar extends JProgressBar {
     }
   }
 
+  private int computeScaledHeight() {
+    final Font font = this.getFont();
+    final FontMetrics fm = font != null ? this.getFontMetrics(font) : null;
+    return fm != null ? Math.max(18, fm.getHeight() + 4) : 18;
+  }
+
   @Override
   public Dimension getMinimumSize() {
-    return new Dimension(64, 18);
+    final int h = computeScaledHeight();
+    final int w = Math.max(64, Math.round(64 * (h / 18.0f)));
+    return new Dimension(w, h);
   }
 
   @Override
   public Dimension getMaximumSize() {
-    return new Dimension(128, 100);
+    final int h = computeScaledHeight();
+    final int w = Math.max(128, Math.round(128 * (h / 18.0f)));
+    return new Dimension(w, Math.max(100, h));
   }
 
   @Override
   public Dimension getPreferredSize() {
-    return new Dimension(128, 18);
+    final int h = computeScaledHeight();
+    final int w = Math.max(128, Math.round(128 * (h / 18.0f)));
+    return new Dimension(w, h);
   }
 
   @Override

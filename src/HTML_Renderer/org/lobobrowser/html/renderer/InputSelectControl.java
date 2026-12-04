@@ -1,5 +1,6 @@
 package org.lobobrowser.html.renderer;
 
+import java.awt.Font;
 import java.awt.event.ItemEvent;
 import java.awt.event.ItemListener;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import javax.swing.event.ListSelectionEvent;
 
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
 import org.lobobrowser.html.domimpl.HTMLSelectElementImpl;
+import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.util.gui.WrapperLayout;
 import org.w3c.dom.html.HTMLCollection;
 import org.w3c.dom.html.HTMLOptionElement;
@@ -25,6 +27,8 @@ class InputSelectControl extends BaseInputControl {
   private final JComboBox<OptionItem> comboBox;
   private final JList<OptionItem> list;
   private final DefaultListModel<OptionItem> listModel;
+  private final Font defaultComboFont;
+  private final Font defaultListFont;
 
   private boolean inSelectionEvent;
 
@@ -99,6 +103,8 @@ class InputSelectControl extends BaseInputControl {
 
     this.comboBox = comboBox;
     this.list = list;
+    this.defaultComboFont = comboBox.getFont();
+    this.defaultListFont = list.getFont();
     this.resetItemList();
   }
 
@@ -229,6 +235,8 @@ class InputSelectControl extends BaseInputControl {
   @Override
   public void reset(final int availWidth, final int availHeight) {
     super.reset(availWidth, availHeight);
+    this.comboBox.setFont(this.getWebContentFont(this.defaultComboFont, HtmlValues.DEFAULT_FONT_SIZE));
+    this.list.setFont(this.getWebContentFont(this.defaultListFont, HtmlValues.DEFAULT_FONT_SIZE));
     // Need to do this here in case element was incomplete
     // when first rendered.
     this.resetItemList();

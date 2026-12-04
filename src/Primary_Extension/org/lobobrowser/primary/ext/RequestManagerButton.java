@@ -61,8 +61,8 @@ public class RequestManagerButton extends JButton {
   private static final Color PRESSED_SHADOW = new Color(0, 0, 0, 40);
   private static final Color FOCUS_RING_COLOR = new Color(65, 115, 200, 140);
 
-  private final Font labelFont;
-  private final Dimension fixedSize;
+  private Font labelFont;
+  private Dimension fixedSize;
 
   private final AtomicReference<RequestStats> latestStats = new AtomicReference<>(RequestStats.EMPTY);
   private final AtomicBoolean updateScheduled = new AtomicBoolean(false);
@@ -70,27 +70,48 @@ public class RequestManagerButton extends JButton {
 
   public RequestManagerButton(final Action action) {
     super();
-    setUI(new BasicButtonUI());
     setOpaque(false);
     setContentAreaFilled(false);
     setBorderPainted(false);
     setFocusPainted(false);
     setRolloverEnabled(true);
-
-    final Font baseFont = getFont() != null ? getFont() : UIManager.getFont("Button.font");
-    this.labelFont = (baseFont != null ? baseFont : new Font(Font.SANS_SERIF, Font.PLAIN, 11)).deriveFont(Font.BOLD, 11f);
-    setFont(this.labelFont);
-
-    final FontMetrics fm = getFontMetrics(this.labelFont);
-    final int sideWidth = fm.stringWidth("999") + SIDE_HORIZONTAL_PADDING;
-    final int width = Math.max(MIN_BUTTON_WIDTH, (sideWidth * 2) + 1 + 2);
-    this.fixedSize = new Dimension(width, BUTTON_HEIGHT);
+    updateMetrics();
 
     if (action != null) {
       setAction(action);
     }
     getAccessibleContext().setAccessibleName("Request Manager");
     updateToolTip();
+  }
+
+  @Override
+  public void updateUI() {
+    setUI(new BasicButtonUI());
+    updateMetrics();
+    revalidate();
+    repaint();
+  }
+
+  private void updateMetrics() {
+    Font baseFont = UIManager.getFont("Button.font");
+    if (baseFont == null) {
+      baseFont = UIManager.getFont("defaultFont");
+    }
+    if (baseFont == null) {
+      baseFont = new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+    }
+    final float scaledSize = Math.max(10.0f, baseFont.getSize2D() * (11.0f / 12.0f));
+    this.labelFont = baseFont.deriveFont(Font.BOLD, scaledSize);
+    setFont(this.labelFont);
+
+    final FontMetrics fm = getFontMetrics(this.labelFont);
+    final float scaleRatio = scaledSize / 11.0f;
+    final int pad = Math.max(SIDE_HORIZONTAL_PADDING, Math.round(SIDE_HORIZONTAL_PADDING * scaleRatio));
+    final int sideWidth = fm.stringWidth("999") + pad;
+    final int minWidth = Math.max(MIN_BUTTON_WIDTH, Math.round(MIN_BUTTON_WIDTH * scaleRatio));
+    final int width = Math.max(minWidth, (sideWidth * 2) + 1 + 2);
+    final int height = Math.max(BUTTON_HEIGHT, fm.getHeight() + BAR_HEIGHT + HORIZONTAL_DIVIDER_HEIGHT + 10);
+    this.fixedSize = new Dimension(width, height);
   }
 
   @Override

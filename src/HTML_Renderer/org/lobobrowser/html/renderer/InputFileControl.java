@@ -20,6 +20,10 @@
  */
 package org.lobobrowser.html.renderer;
 
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.io.File;
 
@@ -31,24 +35,45 @@ import javax.swing.JFileChooser;
 import javax.swing.JTextField;
 
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
+import org.lobobrowser.html.style.HtmlValues;
 
 public class InputFileControl extends BaseInputControl {
   private static final long serialVersionUID = 4255784506085448850L;
   private final JTextField textField = new JTextField();
   private final JButton browseButton = new JButton();
+  private final Font defaultTextFieldFont;
+  private final Font defaultBrowseButtonFont;
 
   public InputFileControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
+    this.defaultTextFieldFont = this.textField.getFont();
+    this.defaultBrowseButtonFont = this.browseButton.getFont();
     final JButton browseButton = this.browseButton;
     browseButton.setAction(new BrowseAction());
     browseButton.setText("Browse");
-    final java.awt.Dimension ps = this.textField.getPreferredSize();
-    this.textField.setPreferredSize(new java.awt.Dimension(128, ps.height));
+    this.updateTextFieldSize();
     this.textField.setEditable(false);
     this.add(this.textField);
     this.add(Box.createHorizontalStrut(4));
     this.add(browseButton);
+  }
+
+  private void updateTextFieldSize() {
+    final float scale = this.getWebContentFontScale();
+    final FontMetrics fm = this.textField.getFontMetrics(this.textField.getFont());
+    final Insets insets = this.textField.getInsets();
+    final int width = Math.max(128, Math.round(128 * scale));
+    final int height = fm.getHeight() + insets.top + insets.bottom;
+    this.textField.setPreferredSize(new Dimension(width, height));
+  }
+
+  @Override
+  public void reset(final int availWidth, final int availHeight) {
+    super.reset(availWidth, availHeight);
+    this.textField.setFont(this.getWebContentFont(this.defaultTextFieldFont, HtmlValues.DEFAULT_FONT_SIZE));
+    this.browseButton.setFont(this.getWebContentFont(this.defaultBrowseButtonFont, HtmlValues.DEFAULT_FONT_SIZE));
+    this.updateTextFieldSize();
   }
 
   @Override

@@ -2,6 +2,7 @@ package org.lobobrowser.security;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
@@ -11,6 +12,7 @@ import java.awt.event.MouseMotionListener;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.SwingConstants;
+import javax.swing.UIManager;
 import javax.swing.border.Border;
 import javax.swing.border.CompoundBorder;
 import javax.swing.plaf.basic.BasicButtonUI;
@@ -170,5 +172,14 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
   public void update() {
     permissionResult = cell.getEffectivePermission();
     updateBackground();
+  }
+
+  @Override
+  public void updateUI() {
+    setUI(new BasicButtonUI());
+    final Font btnFont = UIManager.getFont("Button.font");
+    if (btnFont != null) {
+      setFont(btnFont);
+    }
   }
 }

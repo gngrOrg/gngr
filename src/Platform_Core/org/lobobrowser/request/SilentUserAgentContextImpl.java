@@ -3,9 +3,11 @@ package org.lobobrowser.request;
 import java.security.Policy;
 import java.util.Set;
 
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.UserAgentContext;
+import org.lobobrowser.util.SecurityUtil;
 
 public class SilentUserAgentContextImpl implements UserAgentContext {
   // Media names supported here
@@ -143,5 +145,10 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
 
   public boolean isRequestPermitted(final Request request) {
     return frame.isRequestPermitted(request);
+  }
+
+  @Override
+  public float getFontScale() {
+    return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getContentFontScale());
   }
 }

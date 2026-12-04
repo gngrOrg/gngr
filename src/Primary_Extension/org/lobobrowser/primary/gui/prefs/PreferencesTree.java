@@ -32,6 +32,7 @@ public class PreferencesTree extends JTree {
     final TreeNode rootNode = createRootNode();
     this.setModel(new DefaultTreeModel(rootNode));
     this.setRootVisible(false);
+    this.setRowHeight(0);
   }
 
   public void initSelection() {
@@ -41,6 +42,7 @@ public class PreferencesTree extends JTree {
   private static TreeNode createRootNode() {
     final DefaultMutableTreeNode root = new DefaultMutableTreeNode();
     root.add(new DefaultMutableTreeNode(getGeneralSettingsInfo()));
+    root.add(new DefaultMutableTreeNode(getAppearanceSettingsInfo()));
     root.add(new DefaultMutableTreeNode(getConnectionSettingsInfo()));
     root.add(new DefaultMutableTreeNode(getToolsSettingsInfo()));
     return root;
@@ -58,6 +60,27 @@ public class PreferencesTree extends JTree {
 
       public String getName() {
         return "General";
+      }
+
+      @Override
+      public String toString() {
+        return this.getName();
+      }
+    };
+  }
+
+  private static SettingsInfo getAppearanceSettingsInfo() {
+    return new SettingsInfo() {
+      public AbstractSettingsUI createSettingsUI() {
+        return new AppearanceSettingsUI();
+      }
+
+      public String getDescription() {
+        return "Font scaling and appearance settings.";
+      }
+
+      public String getName() {
+        return "Appearance";
       }
 
       @Override

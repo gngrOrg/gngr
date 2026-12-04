@@ -216,6 +216,33 @@ public class ComponentSource implements NavigatorWindowListener {
     menu.add(menuItem("Page Source", 'S', KeyStroke.getKeyStroke(KeyEvent.VK_U, CMD_CTRL_KEY_MASK), this.actionPool.sourceAction));
     menu.add(menuItem("Console", 'C', this.actionPool.consoleAction));
 
+    menu.addSeparator();
+
+    final JMenuItem increaseItem = menuItem("Increase Text Size", 'I',
+        KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CMD_CTRL_KEY_MASK), this.actionPool.increaseTextSizeAction);
+    increaseItem.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(KeyEvent.VK_EQUALS, CMD_CTRL_KEY_MASK | InputEvent.SHIFT_DOWN_MASK), "increase text size");
+    increaseItem.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(KeyEvent.VK_PLUS, CMD_CTRL_KEY_MASK), "increase text size");
+    increaseItem.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(KeyEvent.VK_ADD, CMD_CTRL_KEY_MASK), "increase text size");
+    increaseItem.getActionMap().put("increase text size", this.actionPool.increaseTextSizeAction);
+    menu.add(increaseItem);
+
+    final JMenuItem decreaseItem = menuItem("Decrease Text Size", 'D',
+        KeyStroke.getKeyStroke(KeyEvent.VK_MINUS, CMD_CTRL_KEY_MASK), this.actionPool.decreaseTextSizeAction);
+    decreaseItem.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(KeyEvent.VK_SUBTRACT, CMD_CTRL_KEY_MASK), "decrease text size");
+    decreaseItem.getActionMap().put("decrease text size", this.actionPool.decreaseTextSizeAction);
+    menu.add(decreaseItem);
+
+    final JMenuItem resetItem = menuItem("Reset Text Size", 'R',
+        KeyStroke.getKeyStroke(KeyEvent.VK_0, CMD_CTRL_KEY_MASK), this.actionPool.resetTextSizeAction);
+    resetItem.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+        KeyStroke.getKeyStroke(KeyEvent.VK_NUMPAD0, CMD_CTRL_KEY_MASK), "reset text size");
+    resetItem.getActionMap().put("reset text size", this.actionPool.resetTextSizeAction);
+    menu.add(resetItem);
+
     return menu;
   }
 

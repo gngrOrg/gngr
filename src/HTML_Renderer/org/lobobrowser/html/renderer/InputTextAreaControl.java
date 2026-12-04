@@ -36,6 +36,7 @@ import javax.swing.text.JTextComponent;
 
 import org.lobobrowser.html.domimpl.ElementImpl;
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
+import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.WrapperLayout;
 
@@ -50,12 +51,14 @@ class InputTextAreaControl extends BaseInputControl {
   private final Border defaultScrollPaneBorder;
   private final Border defaultViewportBorder;
   private final Color defaultViewportBackground;
+  private final Font defaultFont;
 
   public InputTextAreaControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setLayout(WrapperLayout.getInstance());
     final JTextComponent widget = this.createTextField();
     this.widget = widget;
+    this.defaultFont = widget.getFont();
     final JScrollPane scrollPane = new JScrollPane(widget);
     this.scrollPane = scrollPane;
     final JViewport viewport = scrollPane.getViewport();
@@ -81,6 +84,7 @@ class InputTextAreaControl extends BaseInputControl {
   @Override
   public void reset(final int availWidth, final int availHeight) {
     super.reset(availWidth, availHeight);
+    this.widget.setFont(this.getWebContentFont(this.defaultFont, HtmlValues.DEFAULT_FONT_SIZE));
     final RUIControl ruiControl = this.ruicontrol;
     if (ruiControl != null) {
       final boolean hasBackground = ruiControl.hasBackground();

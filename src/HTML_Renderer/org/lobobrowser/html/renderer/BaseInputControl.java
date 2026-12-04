@@ -23,11 +23,16 @@
  */
 package org.lobobrowser.html.renderer;
 
+import java.awt.Font;
 import java.awt.Graphics;
 import java.io.File;
 
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
 import org.lobobrowser.html.domimpl.InputContext;
+import org.lobobrowser.html.style.HtmlValues;
+import org.lobobrowser.html.style.JStyleProperties;
+import org.lobobrowser.html.style.RenderState;
+import org.lobobrowser.ua.UserAgentContext;
 
 import cz.vutbr.web.css.CSSProperty.VerticalAlign;
 
@@ -38,6 +43,39 @@ abstract class BaseInputControl extends BaseControl implements InputContext {
   public BaseInputControl(final HTMLBaseInputElement modelNode) {
     super(modelNode);
     this.setOpaque(false);
+  }
+
+  protected float getWebContentFontScale() {
+    final UserAgentContext uac = this.controlElement.getUserAgentContext();
+    if (uac != null) {
+      final float scale = uac.getFontScale();
+      if (Float.isFinite(scale) && (scale > 0f)) {
+        return scale;
+      }
+    }
+    return 1.0f;
+  }
+
+  /**
+   * Returns a plain (non-UIResource) {@link Font} scaled by the web content
+   * font scale so HTML form controls stay decoupled from browser UI scaling.
+   */
+  protected Font getWebContentFont(final Font fallbackFont, final float defaultUnscaledSize) {
+    final JStyleProperties style = this.controlElement.getCurrentStyle();
+    final String cssFontSize = style == null ? null : style.getFontSize();
+    final RenderState rs = this.controlElement.getRenderState();
+    if (cssFontSize != null && (rs != null)) {
+      final Font rsFont = rs.getFont();
+      if (rsFont != null) {
+        return new Font(rsFont.getName(), rsFont.getStyle(), rsFont.getSize());
+      }
+    }
+    final float scale = this.getWebContentFontScale();
+    final float scaledSize = HtmlValues.clampFontSize(defaultUnscaledSize * scale);
+    final Font base = (rs != null && rs.getFont() != null)
+        ? rs.getFont()
+        : (fallbackFont != null ? fallbackFont : new Font(Font.SANS_SERIF, Font.PLAIN, Math.round(scaledSize)));
+    return new Font(base.getName(), base.getStyle(), Math.round(scaledSize));
   }
 
   @Override

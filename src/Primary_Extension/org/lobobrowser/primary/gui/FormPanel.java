@@ -48,6 +48,12 @@ public class FormPanel extends JComponent {
   }
 
   @Override
+  public void updateUI() {
+    super.updateUI();
+    this.revalidate();
+  }
+
+  @Override
   public void revalidate() {
     this.fieldsInvalid = true;
     super.revalidate();
@@ -76,6 +82,9 @@ public class FormPanel extends JComponent {
       }
       final JLabel label = field.getLabel();
       label.setEnabled(this.isEnabled());
+      label.setPreferredSize(null);
+      label.setMinimumSize(null);
+      label.setMaximumSize(null);
       labels.add(label);
       label.setHorizontalAlignment(SwingConstants.RIGHT);
       final String tooltip = field.getToolTip();

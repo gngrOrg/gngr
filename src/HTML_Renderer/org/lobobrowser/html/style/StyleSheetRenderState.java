@@ -40,6 +40,7 @@ import java.util.StringTokenizer;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.renderer.LineBreak;
+import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.lobobrowser.util.gui.FontFactory;
 import org.w3c.dom.Element;
@@ -212,45 +213,72 @@ public class StyleSheetRenderState implements RenderState {
     // Should NOT invalidate parent render state.
   }
 
+  protected float getFontScale() {
+    final HTMLDocumentImpl doc = this.document;
+    if (doc != null) {
+      final UserAgentContext uac = doc.getUserAgentContext();
+      if (uac != null) {
+        final float scale = uac.getFontScale();
+        if (Float.isFinite(scale) && (scale > 0f)) {
+          return scale;
+        }
+      }
+    }
+    return 1.0f;
+  }
+
+  private Font getDefaultFont() {
+    final float scale = this.getFontScale();
+    if (Float.compare(scale, 1.0f) == 0) {
+      return DEFAULT_FONT;
+    }
+    final float scaledSize = HtmlValues.clampFontSize(HtmlValues.DEFAULT_FONT_SIZE * scale);
+    final HTMLDocumentImpl doc = this.document;
+    final Set<Locale> locales = doc == null ? null : doc.getLocales();
+    return FONT_FACTORY.getFont(DEFAULT_FONT_FAMILY, null, null, null, scaledSize, locales, null);
+  }
+
   public float getComputedFontSize() {
     if (this.iComputedFontSize >= 0f) {
       return this.iComputedFontSize;
     }
+    final float fontScale = this.getFontScale();
+    final float defaultSize = HtmlValues.DEFAULT_FONT_SIZE * fontScale;
     final JStyleProperties style = this.getCssProperties();
     final RenderState prs = this.prevRenderState;
     final String newFontSize = style == null ? null : style.getFontSize();
     float fs;
     if (newFontSize != null) {
       if ("inherit".equalsIgnoreCase(newFontSize.trim())) {
-        fs = prs != null ? prs.getComputedFontSize() : HtmlValues.DEFAULT_FONT_SIZE;
+        fs = prs != null ? prs.getComputedFontSize() : defaultSize;
       } else {
         try {
-          fs = HtmlValues.getUnclampedFontSize(newFontSize, prs);
+          fs = HtmlValues.getUnclampedFontSize(newFontSize, prs, fontScale);
         } catch (final Exception err) {
-          fs = HtmlValues.DEFAULT_FONT_SIZE;
+          fs = defaultSize;
         }
       }
     } else if (prs != null) {
       fs = prs.getComputedFontSize();
     } else {
-      fs = HtmlValues.DEFAULT_FONT_SIZE;
+      fs = defaultSize;
     }
     if (fs < 0f) {
-      fs = HtmlValues.DEFAULT_FONT_SIZE;
+      fs = defaultSize;
     }
     this.iComputedFontSize = fs;
     return fs;
   }
 
   public float getRootFontSize() {
-    if (this.element == null || this.document == null) {
-      return HtmlValues.DEFAULT_FONT_SIZE;
+    if ((this.element == null) || (this.document == null)) {
+      return HtmlValues.DEFAULT_FONT_SIZE * this.getFontScale();
     }
     final Element root = this.document.getDocumentElement();
     if (root instanceof HTMLElementImpl) {
       return ((HTMLElementImpl) root).getRenderState().getComputedFontSize();
     }
-    return HtmlValues.DEFAULT_FONT_SIZE;
+    return HtmlValues.DEFAULT_FONT_SIZE * this.getFontScale();
   }
 
   public Font getFont() {
@@ -265,7 +293,7 @@ public class StyleSheetRenderState implements RenderState {
         final Font font = prs.getFont();
         return font;
       }
-      f = DEFAULT_FONT;
+      f = this.getDefaultFont();
       this.iFont = f;
       return f;
     }
@@ -288,7 +316,7 @@ public class StyleSheetRenderState implements RenderState {
         if (prs != null) {
           return prs.getFont();
         } else {
-          f = DEFAULT_FONT;
+          f = this.getDefaultFont();
           this.iFont = f;
           return f;
         }

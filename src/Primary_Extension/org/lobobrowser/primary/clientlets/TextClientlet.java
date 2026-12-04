@@ -23,22 +23,59 @@
  */
 package org.lobobrowser.primary.clientlets;
 
+import java.awt.Font;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 
 import org.lobobrowser.clientlet.Clientlet;
 import org.lobobrowser.clientlet.ClientletContext;
 import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.SimpleComponentContent;
 import org.lobobrowser.html.js.Window;
+import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.primary.clientlets.html.HtmlRendererContextImpl;
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.util.io.IORoutines;
 
 public final class TextClientlet implements Clientlet {
+  private static final Set<JTextArea> ACTIVE_TEXT_AREAS = Collections.synchronizedSet(
+      Collections.newSetFromMap(new WeakHashMap<>()));
+
   public TextClientlet() {
+  }
+
+  private static void applyContentFont(final JTextArea textArea, final float scale) {
+    final int size = Math.round(HtmlValues.clampFontSize(HtmlValues.DEFAULT_FONT_SIZE * scale));
+    textArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, size));
+  }
+
+  public static void refreshAllTextViewsForFontScale() {
+    final List<JTextArea> textAreas;
+    synchronized (ACTIVE_TEXT_AREAS) {
+      textAreas = new ArrayList<>(ACTIVE_TEXT_AREAS);
+    }
+    final float scale = AppearanceSettings.getInstance().getContentFontScale();
+    final Runnable task = () -> {
+      for (final JTextArea textArea : textAreas) {
+        applyContentFont(textArea, scale);
+        textArea.revalidate();
+        textArea.repaint();
+      }
+    };
+    if (SwingUtilities.isEventDispatchThread()) {
+      task.run();
+    } else {
+      SwingUtilities.invokeLater(task);
+    }
   }
 
   public void process(final ClientletContext context) throws ClientletException {
@@ -48,6 +85,8 @@ public final class TextClientlet implements Clientlet {
       final String text = IORoutines.loadAsText(in, "ISO-8859-1");
       final JTextArea textArea = new JTextArea(text);
       textArea.setEditable(false);
+      applyContentFont(textArea, AppearanceSettings.getInstance().getContentFontScale());
+      ACTIVE_TEXT_AREAS.add(textArea);
       final JScrollPane pane = new JScrollPane(textArea);
       final HtmlRendererContextImpl rcontext = HtmlRendererContextImpl.getHtmlRendererContext(context.getNavigatorFrame());
       rcontext.getHtmlPanel().setDocument(new SimpleDocument(context.getResponse().getMimeType()), rcontext);
