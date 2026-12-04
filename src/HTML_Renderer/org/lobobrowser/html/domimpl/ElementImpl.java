@@ -24,11 +24,14 @@
 package org.lobobrowser.html.domimpl;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.lobobrowser.util.Strings;
 import org.w3c.dom.Attr;
@@ -54,6 +57,8 @@ public class ElementImpl extends NodeImpl implements Element, EventTarget {
   }
 
   protected Map<String, String> attributes;
+  private volatile Set<String> cachedClassSet = Set.of();
+  private volatile String cachedId = "";
 
   /*
    * (non-Javadoc)
@@ -486,6 +491,56 @@ public class ElementImpl extends NodeImpl implements Element, EventTarget {
   }
 
   /**
+   * Returns the cached set of whitespace-separated CSS class tokens for this element.
+   */
+  Set<String> getClassSet() {
+    return this.cachedClassSet;
+  }
+
+  /**
+   * Returns the cached {@code id} attribute value (or {@code ""} if unset).
+   */
+  String getCachedId() {
+    return this.cachedId;
+  }
+
+  private static Set<String> parseClassSet(final String classAttr) {
+    if (classAttr == null || classAttr.isEmpty()) {
+      return Set.of();
+    }
+    final int len = classAttr.length();
+    String first = null;
+    Set<String> set = null;
+    int i = 0;
+    while (i < len) {
+      while (i < len && Character.isWhitespace(classAttr.charAt(i))) {
+        i++;
+      }
+      if (i >= len) {
+        break;
+      }
+      final int start = i;
+      while (i < len && !Character.isWhitespace(classAttr.charAt(i))) {
+        i++;
+      }
+      final String token = classAttr.substring(start, i);
+      if (first == null) {
+        first = token;
+      } else {
+        if (set == null) {
+          set = new HashSet<>();
+          set.add(first);
+        }
+        set.add(token);
+      }
+    }
+    if (set != null) {
+      return Collections.unmodifiableSet(set);
+    }
+    return first == null ? Set.of() : Set.of(first);
+  }
+
+  /**
    * changes an attribute to the specified value. If the specified value is
    * null, the attribute is removed
    *
@@ -506,6 +561,12 @@ public class ElementImpl extends NodeImpl implements Element, EventTarget {
         }
 
         oldValue = attributes.put(normalName, newValue);
+      }
+
+      if ("class".equals(normalName)) {
+        this.cachedClassSet = parseClassSet(newValue);
+      } else if ("id".equals(normalName)) {
+        this.cachedId = newValue == null ? "" : newValue;
       }
     }
 

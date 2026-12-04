@@ -28,6 +28,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +71,7 @@ import cz.vutbr.web.domassign.AnalyzerUtil;
 
 public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2PropertiesContext {
   private static final MatchConditionOnElements elementMatchCondition = new MatchConditionOnElements();
+  private static final OrderedRule[] EMPTY_RULES = new OrderedRule[0];
 
   // TODO: noStyleSheet is not used. Consider removing.
   public HTMLElementImpl(final String name, final boolean noStyleSheet) {
@@ -176,12 +178,14 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
             jSheets.add((RuleSet) inlineStyle.get(0));
           }
 
-          cachedRules = AnalyzerUtil.getApplicableRules(this, doc.getClassifiedRules(), jSheets.size() > 0 ? jSheets.toArray(new RuleSet[jSheets.size()]) : null);
-          cachedHasHoverRule = hasHoverRule(cachedRules);
+          final OrderedRule[] rawRules = AnalyzerUtil.getApplicableRules(this, doc.getClassifiedRules(), jSheets.size() > 0 ? jSheets.toArray(new RuleSet[jSheets.size()]) : null);
+          cachedRules = deduplicateRules(rawRules);
+          cachedHasHoverRule = hasHoverRule(doc, cachedRules);
 
         }
 
-        final NodeData nodeData = AnalyzerUtil.getElementStyle(this, psuedoElement, doc.getMatcher(), elementMatchCondition, cachedRules);
+        final OrderedRule[] mainRules = filterRulesForPseudo(doc, cachedRules, psuedoElement);
+        final NodeData nodeData = AnalyzerUtil.getElementStyle(this, psuedoElement, doc.getMatcher(), elementMatchCondition, mainRules);
         final Node parent = this.parentNode;
         if ((parent != null) && (parent instanceof HTMLElementImpl)) {
           final HTMLElementImpl parentElement = (HTMLElementImpl) parent;
@@ -201,7 +205,11 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   }
 
   private static GeneratedElement setupGeneratedNode(final HTMLDocumentImpl doc, final NodeData nodeData, final Selector.PseudoElementType decl, final OrderedRule[] rules, final HTMLElementImpl elem) {
-    final NodeData genNodeData = AnalyzerUtil.getElementStyle(elem, decl, doc.getMatcher(), elementMatchCondition, rules);
+    final OrderedRule[] pseudoRules = filterRulesForPseudo(doc, rules, decl);
+    if (pseudoRules.length == 0) {
+      return null;
+    }
+    final NodeData genNodeData = AnalyzerUtil.getElementStyle(elem, decl, doc.getMatcher(), elementMatchCondition, pseudoRules);
     /*
      * TODO: getValue returns null when `content:inherit` is set. This gives correct behavior per spec,
      * but one of the test disagrees https://github.com/w3c/csswg-test/issues/1133
@@ -227,15 +235,89 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     return afterNode;
   }
 
-  private static boolean hasHoverRule(OrderedRule[] rules) {
-    for (final OrderedRule or : rules) {
-      final RuleSet r = or.getRule();
-      for (final CombinedSelector cs : r.getSelectors()) {
-        for (final Selector s : cs) {
-          if (s.hasPseudoClass(PseudoClassType.HOVER)) {
-            return true;
-          }
+  /**
+   * Deduplicates {@link OrderedRule} entries by {@link RuleSet} identity because jStyleParser's
+   * {@code OrderedRule} uses object identity and inserts one wrapper per classified selector.
+   */
+  private static OrderedRule[] deduplicateRules(final OrderedRule[] rules) {
+    if (rules.length <= 1) {
+      return rules;
+    }
+    final IdentityHashMap<RuleSet, Boolean> seen = new IdentityHashMap<>(rules.length);
+    OrderedRule[] deduped = null;
+    int count = 0;
+    for (int i = 0; i < rules.length; i++) {
+      final OrderedRule or = rules[i];
+      if (seen.put(or.getRule(), Boolean.TRUE) == null) {
+        if (deduped != null) {
+          deduped[count] = or;
         }
+        count++;
+      } else if (deduped == null) {
+        deduped = new OrderedRule[rules.length];
+        System.arraycopy(rules, 0, deduped, 0, i);
+        count = i;
+      }
+    }
+    if (deduped == null) {
+      return rules;
+    }
+    return count == 0 ? EMPTY_RULES : Arrays.copyOf(deduped, count);
+  }
+
+  private static OrderedRule[] filterRulesForPseudo(
+      final HTMLDocumentImpl doc, final OrderedRule[] rules, final Selector.PseudoElementType pseudo) {
+    if (rules.length == 0) {
+      return EMPTY_RULES;
+    }
+    final int flag;
+    if (pseudo == null) {
+      flag = HTMLDocumentImpl.RULE_FLAG_NORMAL;
+    } else if (pseudo == Selector.PseudoElementType.BEFORE) {
+      flag = HTMLDocumentImpl.RULE_FLAG_BEFORE;
+    } else if (pseudo == Selector.PseudoElementType.AFTER) {
+      flag = HTMLDocumentImpl.RULE_FLAG_AFTER;
+    } else {
+      flag = 0;
+    }
+
+    OrderedRule[] filtered = null;
+    int count = 0;
+    for (int i = 0; i < rules.length; i++) {
+      final OrderedRule or = rules[i];
+      final boolean matches = flag != 0
+          ? (doc.getRuleFlags(or.getRule()) & flag) != 0
+          : ruleHasPseudoElement(or.getRule(), pseudo);
+      if (matches) {
+        if (filtered != null) {
+          filtered[count] = or;
+        }
+        count++;
+      } else if (filtered == null) {
+        filtered = new OrderedRule[rules.length];
+        System.arraycopy(rules, 0, filtered, 0, i);
+        count = i;
+      }
+    }
+    if (filtered == null) {
+      return rules;
+    }
+    return count == 0 ? EMPTY_RULES : Arrays.copyOf(filtered, count);
+  }
+
+  private static boolean ruleHasPseudoElement(final RuleSet rule, final Selector.PseudoElementType pseudo) {
+    for (final CombinedSelector cs : rule.getSelectors()) {
+      if (cs.getPseudoElementType() == pseudo) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean hasHoverRule(final HTMLDocumentImpl doc, final OrderedRule[] rules) {
+    for (final OrderedRule or : rules) {
+      if ((doc.getRuleFlags(or.getRule()) & HTMLDocumentImpl.RULE_FLAG_HOVER) != 0) {
+        return true;
       }
     }
     return false;

@@ -30,7 +30,9 @@ import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
@@ -110,8 +112,13 @@ import org.xml.sax.SAXException;
 import co.uproot.css.domimpl.JStyleSheetWrapper;
 import co.uproot.css.domimpl.StyleSheetBridge;
 import cz.vutbr.web.css.CSSException;
+import cz.vutbr.web.css.CombinedSelector;
 import cz.vutbr.web.css.ElementMatcher;
 import cz.vutbr.web.css.MediaSpec;
+import cz.vutbr.web.css.Rule;
+import cz.vutbr.web.css.RuleMedia;
+import cz.vutbr.web.css.RuleSet;
+import cz.vutbr.web.css.Selector;
 import cz.vutbr.web.css.StyleSheet;
 import cz.vutbr.web.csskit.ElementMatcherSafeCS;
 import cz.vutbr.web.csskit.ElementMatcherSafeStd;
@@ -1473,7 +1480,13 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     doneAllJobs.release();
   }
 
+  static final int RULE_FLAG_NORMAL = 1;
+  static final int RULE_FLAG_BEFORE = 2;
+  static final int RULE_FLAG_AFTER = 4;
+  static final int RULE_FLAG_HOVER = 8;
+
   private Holder classifiedRules = null;
+  private IdentityHashMap<RuleSet, Integer> ruleFlagsCache = null;
   private static final StyleSheet recommendedStyle = parseStyle(CSSNorm.stdStyleSheet(), StyleSheet.Origin.AGENT, false);
   private static final StyleSheet userAgentStyle = parseStyle(CSSNorm.userStyleSheet(), StyleSheet.Origin.AGENT, false);
   private static final StyleSheet recommendedStyleXML = parseStyle(CSSNorm.stdStyleSheet(), StyleSheet.Origin.AGENT, true);
@@ -1487,14 +1500,68 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
           jSheets.add(isXML() ? userAgentStyleXML : userAgentStyle);
           jSheets.addAll(styleSheetManager.getEnabledJStyleSheets());
           classifiedRules = AnalyzerUtil.getClassifiedRules(jSheets, new MediaSpec("screen"));
+          ruleFlagsCache = buildRuleFlagsCache(jSheets);
         } catch (final Exception e) {
           // Unsupported or rarely used features in CSS might cause exceptions. For example: https://github.com/radkovo/jStyleParser/issues/56
           System.err.println("Exception while Analysing CSS");
           e.printStackTrace();
           classifiedRules = new Holder();
+          ruleFlagsCache = null;
         }
       }
     }
+  }
+
+  private static IdentityHashMap<RuleSet, Integer> buildRuleFlagsCache(final List<StyleSheet> sheets) {
+    final IdentityHashMap<RuleSet, Integer> cache = new IdentityHashMap<>();
+    for (final StyleSheet sheet : sheets) {
+      for (final Rule<?> rule : sheet) {
+        if (rule instanceof RuleSet) {
+          final RuleSet rs = (RuleSet) rule;
+          cache.put(rs, computeRuleFlags(rs));
+        } else if (rule instanceof RuleMedia) {
+          for (final RuleSet rs : (RuleMedia) rule) {
+            cache.put(rs, computeRuleFlags(rs));
+          }
+        }
+      }
+    }
+    return cache;
+  }
+
+  static int computeRuleFlags(final RuleSet rule) {
+    int flags = 0;
+    for (final CombinedSelector cs : rule.getSelectors()) {
+      final Selector.PseudoElementType ptype = cs.getPseudoElementType();
+      if (ptype == null) {
+        flags |= RULE_FLAG_NORMAL;
+      } else if (ptype == Selector.PseudoElementType.BEFORE) {
+        flags |= RULE_FLAG_BEFORE;
+      } else if (ptype == Selector.PseudoElementType.AFTER) {
+        flags |= RULE_FLAG_AFTER;
+      }
+      if ((flags & RULE_FLAG_HOVER) == 0) {
+        for (final Selector s : cs) {
+          if (s.hasPseudoClass(Selector.PseudoClassType.HOVER)) {
+            flags |= RULE_FLAG_HOVER;
+            break;
+          }
+        }
+      }
+    }
+    return flags;
+  }
+
+  int getRuleFlags(final RuleSet rule) {
+    synchronized (treeLock) {
+      if (ruleFlagsCache != null) {
+        final Integer cached = ruleFlagsCache.get(rule);
+        if (cached != null) {
+          return cached.intValue();
+        }
+      }
+    }
+    return computeRuleFlags(rule);
   }
 
   ElementMatcher getMatcher() {
@@ -1525,8 +1592,59 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     }
   }
 
-  final static ElementMatcher xhtmlMatcher = new ElementMatcherSafeCS();
-  final static ElementMatcher stdMatcher = new ElementMatcherSafeStd();
+  /**
+   * Case-sensitive element matcher backed by {@link ElementImpl}'s cached class set and ID.
+   */
+  private static class FastElementMatcherCS extends ElementMatcherSafeCS {
+    @Override
+    public Collection<String> elementClasses(final Element e) {
+      if (e instanceof ElementImpl) {
+        return ((ElementImpl) e).getClassSet();
+      }
+      return super.elementClasses(e);
+    }
+
+    @Override
+    public boolean matchesClass(final Element e, final String className) {
+      if (e instanceof ElementImpl) {
+        if (className == null || className.isEmpty()) {
+          return false;
+        }
+        final Set<String> classes = ((ElementImpl) e).getClassSet();
+        return !classes.isEmpty() && classes.contains(className);
+      }
+      return super.matchesClass(e, className);
+    }
+
+    @Override
+    public String elementID(final Element e) {
+      if (e instanceof ElementImpl) {
+        return ((ElementImpl) e).getCachedId();
+      }
+      return super.elementID(e);
+    }
+
+    @Override
+    public boolean matchesID(final Element e, final String id) {
+      if (e instanceof ElementImpl) {
+        return id.equals(((ElementImpl) e).getCachedId());
+      }
+      return super.matchesID(e, id);
+    }
+  }
+
+  /**
+   * HTML standard-mode element matcher (case-insensitive element names, case-sensitive class/ID).
+   */
+  private static final class FastElementMatcherStd extends FastElementMatcherCS {
+    @Override
+    public boolean matchesName(final Element e, final String name) {
+      return name.equalsIgnoreCase(elementName(e));
+    }
+  }
+
+  final static ElementMatcher xhtmlMatcher = new FastElementMatcherCS();
+  final static ElementMatcher stdMatcher = new FastElementMatcherStd();
 
   private static StyleSheet parseStyle(final String cssdata, final StyleSheet.Origin origin, final boolean isXML) {
     try {
@@ -1691,6 +1809,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
       }
       synchronized (treeLock) {
         HTMLDocumentImpl.this.classifiedRules = null;
+        HTMLDocumentImpl.this.ruleFlagsCache = null;
       }
       // System.out.println("Stylesheets set to null");
       allInvalidated(true);

@@ -78,6 +78,8 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
   protected UINode uiNode;
   protected ArrayList<Node> nodeList;
   protected volatile Document document;
+  // Last known index in parent's nodeList; only accessed while holding treeLock.
+  private int childIndexHint = -1;
 
   /**
    * A tree lock is less deadlock-prone than a node-level lock. This is assigned
@@ -136,7 +138,9 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
         }
         nl.add(newChild);
         if (newChild instanceof NodeImpl) {
-          ((NodeImpl) newChild).handleAddedToParent(this);
+          final NodeImpl newChildImpl = (NodeImpl) newChild;
+          newChildImpl.handleAddedToParent(this);
+          newChildImpl.childIndexHint = nl.size() - 1;
         }
       }
 
@@ -595,55 +599,87 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
     }
   }
 
+  private static int indexOfChild(final ArrayList<Node> nl, final Node node) {
+    if (nl == null) {
+      return -1;
+    }
+    if (node instanceof NodeImpl) {
+      final int hint = ((NodeImpl) node).childIndexHint;
+      if (hint >= 0 && hint < nl.size() && nl.get(hint) == node) {
+        return hint;
+      }
+    }
+    final int idx = nl.indexOf(node);
+    if (idx >= 0 && node instanceof NodeImpl) {
+      ((NodeImpl) node).childIndexHint = idx;
+    }
+    return idx;
+  }
+
   public Node getFirstChild() {
     synchronized (this.treeLock) {
       final ArrayList<Node> nl = this.nodeList;
-      try {
-        return nl == null ? null : nl.get(0);
-      } catch (final IndexOutOfBoundsException iob) {
+      if (nl == null || nl.isEmpty()) {
         return null;
       }
+      final Node child = nl.get(0);
+      if (child instanceof NodeImpl) {
+        ((NodeImpl) child).childIndexHint = 0;
+      }
+      return child;
     }
   }
 
   public Node getLastChild() {
     synchronized (this.treeLock) {
       final ArrayList<Node> nl = this.nodeList;
-      try {
-        return nl == null ? null : nl.get(nl.size() - 1);
-      } catch (final IndexOutOfBoundsException iob) {
+      if (nl == null || nl.isEmpty()) {
         return null;
       }
+      final int lastIdx = nl.size() - 1;
+      final Node child = nl.get(lastIdx);
+      if (child instanceof NodeImpl) {
+        ((NodeImpl) child).childIndexHint = lastIdx;
+      }
+      return child;
     }
   }
 
   private Node getPreviousTo(final Node node) {
     synchronized (this.treeLock) {
       final ArrayList<Node> nl = this.nodeList;
-      final int idx = nl == null ? -1 : nl.indexOf(node);
+      final int idx = indexOfChild(nl, node);
       if (idx == -1) {
         throw new DOMException(DOMException.NOT_FOUND_ERR, "node not found");
       }
-      try {
-        return nl.get(idx - 1);
-      } catch (final IndexOutOfBoundsException iob) {
+      if (idx == 0) {
         return null;
       }
+      final int prevIdx = idx - 1;
+      final Node prev = nl.get(prevIdx);
+      if (prev instanceof NodeImpl) {
+        ((NodeImpl) prev).childIndexHint = prevIdx;
+      }
+      return prev;
     }
   }
 
   private Node getNextTo(final Node node) {
     synchronized (this.treeLock) {
       final ArrayList<Node> nl = this.nodeList;
-      final int idx = nl == null ? -1 : nl.indexOf(node);
+      final int idx = indexOfChild(nl, node);
       if (idx == -1) {
         throw new DOMException(DOMException.NOT_FOUND_ERR, "node not found");
       }
-      try {
-        return nl.get(idx + 1);
-      } catch (final IndexOutOfBoundsException iob) {
+      final int nextIdx = idx + 1;
+      if (nextIdx >= nl.size()) {
         return null;
       }
+      final Node next = nl.get(nextIdx);
+      if (next instanceof NodeImpl) {
+        ((NodeImpl) next).childIndexHint = nextIdx;
+      }
+      return next;
     }
   }
 
