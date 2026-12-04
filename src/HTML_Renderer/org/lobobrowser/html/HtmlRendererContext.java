@@ -302,6 +302,14 @@ public interface HtmlRendererContext {
   public void scrollBy(int x, int y);
 
   /**
+   * Scrolls the current document to the given fragment identifier without
+   * reloading. Used as a fallback when a fragment-only link cannot resolve to
+   * a URL carrying a fragment (for example on {@code data:} or missing base URIs).
+   */
+  default public void scrollToFragment(final String fragment) {
+  }
+
+  /**
    * Resizes the window.
    *
    * @param width

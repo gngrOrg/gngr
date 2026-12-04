@@ -36,6 +36,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.logging.Level;
@@ -54,6 +55,7 @@ import org.lobobrowser.main.ExtensionManager;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.request.ClientletRequestHandler;
 import org.lobobrowser.request.ClientletRequestImpl;
+import org.lobobrowser.request.ClientletResponseImpl;
 import org.lobobrowser.request.DomainValidation;
 import org.lobobrowser.request.RequestEngine;
 import org.lobobrowser.request.RequestHandler;
@@ -68,6 +70,7 @@ import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NavigatorProgressEvent;
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.ParameterInfo;
+import org.lobobrowser.ua.ProgressType;
 import org.lobobrowser.ua.RequestStats;
 import org.lobobrowser.ua.RequestStatsListener;
 import org.lobobrowser.ua.RequestType;
@@ -77,6 +80,7 @@ import org.lobobrowser.ua.UserAgentContext.Request;
 import org.lobobrowser.util.ArrayUtilities;
 import org.lobobrowser.util.Items;
 import org.lobobrowser.util.SecurityUtil;
+import org.lobobrowser.util.Urls;
 import org.lobobrowser.util.WrapperException;
 import org.lobobrowser.util.gui.WrapperLayout;
 
@@ -569,6 +573,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     // Set this at the end, after removal and addition of components has
     // succeded.
     this.content = content;
+    this.currentDocumentUrl = response == null ? null : response.getResponseURL();
     if (content != null) {
       content.addNotify();
       this.updateContentProperties(content);
@@ -613,6 +618,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
   public void clear() {
     this.removeAll();
     this.content = null;
+    this.currentDocumentUrl = null;
   }
 
   private Window getWindow() {
@@ -738,8 +744,58 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     this.navigateLocal(event);
   }
 
+  private static boolean isSameDocumentFragmentNavigation(final NavigationEvent event, final URL loadedUrl,
+      final ComponentContent currentContent) {
+    if ((loadedUrl == null) || (currentContent == null)) {
+      return false;
+    }
+    final RequestType requestType = event.getRequestType();
+    if ((requestType == RequestType.SOFT_RELOAD) || (requestType == RequestType.HARD_RELOAD)
+        || (requestType == RequestType.DOWNLOAD)) {
+      return false;
+    }
+    if (!"GET".equalsIgnoreCase(event.getMethod()) || (event.getParamInfo() != null)) {
+      return false;
+    }
+    final URL destUrl = event.getURL();
+    if (!Urls.sameNoRefURL(loadedUrl, destUrl)) {
+      return false;
+    }
+    return (destUrl.getRef() != null) || (requestType == RequestType.HISTORY);
+  }
+
+  private boolean handleSameDocumentFragmentNavigation(final NavigationEvent event, final ComponentContent currentContent) {
+    final @NonNull URL url = event.getURL();
+    if (!currentContent.navigateToFragment(url)) {
+      return false;
+    }
+    this.currentDocumentUrl = url;
+    final RequestType requestType = event.getRequestType();
+    if (ClientletResponseImpl.isNewNavigationAction(requestType)) {
+      synchronized (this) {
+        final NavigationEntry prevEntry = this.navigationEngine.getCurrentEntry();
+        final boolean sameExactUrl = (prevEntry != null)
+            && Objects.equals(prevEntry.getUrl().toExternalForm(), url.toExternalForm());
+        if (!sameExactUrl) {
+          final NavigationEntry newEntry = new NavigationEntry(this, url, "GET",
+              currentContent.getTitle(), currentContent.getDescription());
+          this.navigationEngine.addNavigationEntry(newEntry);
+        }
+      }
+    }
+    SecurityUtil.doPrivileged(() -> {
+      this.setProgressEvent(new NavigatorProgressEvent(this, this, ProgressType.DONE, url, event.getMethod(), 0, 0));
+      final WindowCallback wc = this.getWindowCallback();
+      if (wc != null) {
+        wc.handleDocumentRendering(this, null, currentContent);
+      }
+      this.dispatchContentSet(new ContentEvent(this, currentContent, null));
+      return null;
+    });
+    return true;
+  }
+
   private void navigateLocal(final NavigationEvent event) {
-    requestManager.reset(event.getURL());
     try {
       this.dispatchBeforeLocalNavigate(event);
     } catch (final NavigationVetoException nve) {
@@ -748,6 +804,12 @@ public class FramePanel extends JPanel implements NavigatorFrame {
       }
       return;
     }
+    final ComponentContent currentContent = this.content;
+    if (isSameDocumentFragmentNavigation(event, this.currentDocumentUrl, currentContent)
+        && handleSameDocumentFragmentNavigation(event, currentContent)) {
+      return;
+    }
+    requestManager.reset(event.getURL());
     String referrer = null;
     final RequestType requestType = event.getRequestType();
     final URL url = event.getURL();
@@ -951,10 +1013,14 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     if (!"GET".equals(entry.getMethod())) {
       throw new IllegalArgumentException("Method only accepts entries with GET method.");
     }
-    this.navigateToHistoryEntry(entry.getUrl());
+    final boolean moved;
     synchronized (this) {
-      return this.navigationEngine.moveTo(entry);
+      moved = this.navigationEngine.moveTo(entry);
     }
+    if (moved) {
+      this.navigateToHistoryEntry(entry.getUrl());
+    }
+    return moved;
   }
 
   /**
@@ -975,6 +1041,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     if ((offset == 0) || (offset > 1) || (offset < -1)) {
       throw new IllegalArgumentException("offset: only +1 or -1 are allowed");
     }
+    final NavigationEntry targetEntry;
     synchronized (this) {
       NavigationEntry newEntry;
       for (;;) {
@@ -988,9 +1055,10 @@ public class FramePanel extends JPanel implements NavigatorFrame {
         }
         break;
       }
-      this.navigateToHistoryEntry(newEntry.getUrl());
-      return true;
+      targetEntry = newEntry;
     }
+    this.navigateToHistoryEntry(targetEntry.getUrl());
+    return true;
   }
 
   /**
@@ -1148,6 +1216,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
   }
 
   private volatile ComponentContent content;
+  private volatile URL currentDocumentUrl;
 
   /**
    * Gets the component content currently set in the frame.

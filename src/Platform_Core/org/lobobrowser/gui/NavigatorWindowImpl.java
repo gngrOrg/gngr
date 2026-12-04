@@ -291,17 +291,22 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
     }
   }
 
-  private static String getWindowTitle(final ClientletResponse response, final ComponentContent content) {
+  private static String getWindowTitle(final NavigatorFrame frame, final ClientletResponse response, final ComponentContent content) {
     String title = content == null ? null : content.getTitle();
     if (title == null) {
-      title = response == null ? "No response" : Urls.getNoRefForm(response.getResponseURL());
+      if (response != null) {
+        title = Urls.getNoRefForm(response.getResponseURL());
+      } else {
+        final NavigationEntry entry = frame == null ? null : frame.getCurrentNavigationEntry();
+        title = entry == null ? "No response" : Urls.getNoRefForm(entry.getUrl());
+      }
     }
     return title;
   }
 
   private void handleDocumentRenderingImpl(final NavigatorFrame frame, final ClientletResponse response, final ComponentContent content) {
     if (frame == this.framePanel) {
-      final String title = getWindowTitle(response, content);
+      final String title = getWindowTitle(frame, response, content);
       final Object window = this.browserWindow;
       if (window instanceof Frame) {
         ((Frame) window).setTitle(title);

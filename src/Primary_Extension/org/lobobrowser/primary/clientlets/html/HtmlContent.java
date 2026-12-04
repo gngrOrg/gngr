@@ -21,6 +21,7 @@
 package org.lobobrowser.primary.clientlets.html;
 
 import java.awt.Component;
+import java.net.URL;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -151,5 +152,16 @@ public class HtmlContent implements ComponentContent {
   @Override
   public void disableRenderHints() {
     this.panel.disableRenderHints();
+  }
+
+  @Override
+  public boolean navigateToFragment(final URL url) {
+    if ((url == null) || this.panel.isFrameSet() || !(this.document instanceof HTMLDocumentImpl)) {
+      return false;
+    }
+    final HTMLDocumentImpl docImpl = (HTMLDocumentImpl) this.document;
+    docImpl.updateDocumentURLForFragment(url);
+    this.panel.scrollToFragment(url.getRef());
+    return true;
   }
 }

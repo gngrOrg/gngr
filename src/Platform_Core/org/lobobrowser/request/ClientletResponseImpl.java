@@ -94,7 +94,7 @@ public class ClientletResponseImpl implements ClientletResponse {
     return isNewNavigationAction(this.requestType);
   }
 
-  static boolean isNewNavigationAction(final RequestType rt) {
+  public static boolean isNewNavigationAction(final RequestType rt) {
     return (rt != RequestType.HISTORY) && (rt != RequestType.SOFT_RELOAD) && (rt != RequestType.HARD_RELOAD);
   }
 

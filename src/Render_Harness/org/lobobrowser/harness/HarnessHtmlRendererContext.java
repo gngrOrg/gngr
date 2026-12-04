@@ -364,6 +364,11 @@ public class HarnessHtmlRendererContext implements HtmlRendererContext {
   }
 
   @Override
+  public void scrollToFragment(final String fragment) {
+    this.htmlPanel.scrollToFragment(fragment);
+  }
+
+  @Override
   public void resizeTo(final int width, final int height) {
     htmlPanel.setSize(width, height);
     htmlPanel.setBounds(0, 0, width, height);

@@ -271,6 +271,11 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
     this.htmlPanel.scrollBy(xOffset, yOffset);
   }
 
+  @Override
+  public void scrollToFragment(final String fragment) {
+    this.htmlPanel.scrollToFragment(fragment);
+  }
+
   public boolean isClosed() {
     return this.clientletFrame.isWindowClosed();
   }

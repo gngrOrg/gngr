@@ -148,7 +148,7 @@ public class HTMLLinkElementImpl extends HTMLAbstractUIElement implements HTMLLi
   }
 
   private Optional<@NonNull URL> getAbsoluteURL() {
-    final String href = this.getHref();
+    final String href = this.getHref().trim();
     if (href.startsWith("javascript:")) {
       return Optional.empty();
     } else {
@@ -180,24 +180,35 @@ public class HTMLLinkElementImpl extends HTMLAbstractUIElement implements HTMLLi
     if (this.disabled) {
       return false;
     }
-    final String href = getHref();
-    if (href.startsWith("#")) {
-      // TODO: Scroll to the element. Issue #101
-    } else if (href.startsWith("javascript:")) {
+    final String href = getHref().trim();
+    if (href.startsWith("javascript:")) {
       final String script = href.substring(11);
       // evalInScope adds the JS task
       ((Window) (((HTMLDocumentImpl) document).getDefaultView())).evalInScope(script);
-    } else {
-      final Optional<@NonNull URL> urlOpt = getAbsoluteURL();
-      if (urlOpt.isEmpty()) {
-        return false;
-      }
-      final HtmlRendererContext rcontext = this.getHtmlRendererContext();
-      final String target = this.getTarget();
-      rcontext.linkClicked(this, urlOpt.orElseThrow(), target);
-      return true;
+      return false;
     }
-    return false;
+    final HtmlRendererContext rcontext = this.getHtmlRendererContext();
+    if (rcontext == null) {
+      return false;
+    }
+    final String target = this.getTarget();
+    final Optional<@NonNull URL> urlOpt = getAbsoluteURL();
+    if (href.startsWith("#")) {
+      if (urlOpt.isPresent() && (urlOpt.get().getRef() != null)) {
+        rcontext.linkClicked(this, urlOpt.get(), target);
+        return true;
+      }
+      if ((target == null) || target.isEmpty() || "_self".equalsIgnoreCase(target)) {
+        rcontext.scrollToFragment(href.substring(1));
+        return true;
+      }
+      return false;
+    }
+    if (urlOpt.isEmpty()) {
+      return false;
+    }
+    rcontext.linkClicked(this, urlOpt.orElseThrow(), target);
+    return true;
   }
 
   /*

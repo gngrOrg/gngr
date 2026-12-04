@@ -448,6 +448,15 @@ public class ComponentSource implements NavigatorWindowListener {
       logger.info("documentRendering(): event=" + event);
     }
     if (this.window.getTopFrame() == event.getNavigatorFrame()) {
+      final URL eventUrl = event.getUrl();
+      if (eventUrl != null) {
+        this.addressField.setUrl(eventUrl);
+      } else {
+        final NavigationEntry entry = this.window.getCurrentNavigationEntry();
+        if (entry != null) {
+          this.addressField.setUrl(entry.getUrl());
+        }
+      }
       this.clearState();
       this.actionPool.updateEnabling();
     }

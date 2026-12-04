@@ -97,4 +97,15 @@ public interface ComponentContent {
   default public boolean isReadyToPaint() {
     return true;
   }
+
+  /**
+   * Attempts to handle a same-document fragment navigation in place (for
+   * example, updating the document URI and scrolling to {@code url.getRef()}).
+   *
+   * @return {@code true} if handled in place, or {@code false} to fall back to
+   *         standard navigation.
+   */
+  default public boolean navigateToFragment(final java.net.URL url) {
+    return false;
+  }
 }

@@ -444,6 +444,19 @@ public class BrowserPanel extends JPanel implements NavigatorWindow, BrowserWind
     return title;
   }
 
+  private static String getWindowTitle(final NavigatorFrame frame, final ClientletResponse response, final ComponentContent content) {
+    String title = content == null ? null : content.getTitle();
+    if (title == null) {
+      if (response != null) {
+        title = Urls.getNoRefForm(response.getResponseURL());
+      } else {
+        final NavigationEntry entry = frame == null ? null : frame.getCurrentNavigationEntry();
+        title = entry == null ? "" : Urls.getNoRefForm(entry.getUrl());
+      }
+    }
+    return title;
+  }
+
   private String documentTitle;
 
   /**
@@ -459,7 +472,7 @@ public class BrowserPanel extends JPanel implements NavigatorWindow, BrowserWind
 
   private void handleDocumentRenderingImpl(final NavigatorFrame frame, final ClientletResponse response, final ComponentContent content) {
     if (frame == this.framePanel) {
-      final String title = BrowserPanel.getWindowTitle(response, content);
+      final String title = BrowserPanel.getWindowTitle(frame, response, content);
       this.setDocumentTitle(title);
     }
 
