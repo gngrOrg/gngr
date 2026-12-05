@@ -89,8 +89,12 @@ FramePanel.navigate(url, method, paramInfo, targetType, requestType)
 - ReuseServer listens on 127.0.0.1:<random> (port persisted to <appHome>/port.dat).
 - Handles LAUNCH <url>, LAUNCH_BLANK, and GRINDER <passkey>:
   - PlatformInit.verifyAuth(reusePort, passkey) checks Base64(SHA-256(grinderKey + reusePort)) against -grinder-key=....
-  - On success, opens about:blank frame and spawns GrinderServer on a 127.0.0.1 ephemeral port, returning the port int.
-- GrinderServer handles TO <url> (navigates, waits for ProgressType.DONE + DefferedLayoutSupport.layoutCompletion(), then calls frame.allowAllFirstPartyRequests()), SET_SIZE <w> <h>, SCREENSHOT (waits isReadyToPaint(), disables render hints, paints component to PNG), CLOSE, and QUIT.
+  - On success, opens an initial `about:blank` frame (window ID `0`) and spawns `GrinderServer` on a 127.0.0.1 ephemeral port, returning the port int.
+- `GrinderServer` multiplexes multiple windows over that single port via a concurrent accept/worker pool with per-window locking:
+  - `NEW_WINDOW`: opens a new `about:blank` frame and returns its `int` window ID (`>= 1`, or `-1` on error) + ACK.
+  - `WIN <id> <command>`: targets window `<id>` with `TO <url>`, `SET_SIZE <w> <h>`, `SCREENSHOT`, or `CLOSE` (returns `0`/`1`, or PNG / `-1` for `SCREENSHOT`).
+  - Unprefixed `TO <url>` (navigates, waits for `ProgressType.DONE` + `DefferedLayoutSupport.layoutCompletion()`, then calls `frame.allowAllFirstPartyRequests()`), `SET_SIZE <w> <h>`, and `SCREENSHOT` (waits `isReadyToPaint()`, disables render hints, paints component to PNG) target default window `0`.
+  - `CLOSE` closes all managed windows and shuts down that `GrinderServer`; `QUIT` closes all managed windows, shuts down the server, and calls `PlatformInit.shutdown()`.
 
 ### 3.3 Security & Privacy Firewall (o.l.security)
 Two distinct layers:

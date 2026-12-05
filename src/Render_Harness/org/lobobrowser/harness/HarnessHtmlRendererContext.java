@@ -179,7 +179,7 @@ public class HarnessHtmlRendererContext implements HtmlRendererContext {
     @Override
     public void loadURL(final @NonNull URL url) {
       loading = true;
-      HarnessNetworkRequest.incrementActiveRequests();
+      incrementActiveRequests();
       boolean finishCalled = false;
       try {
         if ("data".equalsIgnoreCase(url.getProtocol())) {
@@ -218,10 +218,26 @@ public class HarnessHtmlRendererContext implements HtmlRendererContext {
       } finally {
         loading = false;
         loadAttempted = true;
-        HarnessNetworkRequest.decrementActiveRequests();
+        decrementActiveRequests();
         if (!finishCalled) {
           subContext.jobsFinished();
         }
+      }
+    }
+
+    private void incrementActiveRequests() {
+      if (userAgentContext instanceof HarnessUserAgentContext) {
+        ((HarnessUserAgentContext) userAgentContext).incrementActiveRequests();
+      } else {
+        HarnessNetworkRequest.incrementActiveRequests();
+      }
+    }
+
+    private void decrementActiveRequests() {
+      if (userAgentContext instanceof HarnessUserAgentContext) {
+        ((HarnessUserAgentContext) userAgentContext).decrementActiveRequests();
+      } else {
+        HarnessNetworkRequest.decrementActiveRequests();
       }
     }
 

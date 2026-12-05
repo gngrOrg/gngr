@@ -165,6 +165,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
     ACTIVE_REQUESTS.decrementAndGet();
   }
 
+  private final AtomicInteger activeRequestCounter;
   private volatile int readyState = STATE_UNINITIALIZED;
   private volatile int status = 0;
   private volatile String statusText = "";
@@ -180,6 +181,11 @@ public class HarnessNetworkRequest implements NetworkRequest {
   private final List<NetworkRequestListener> listeners = new CopyOnWriteArrayList<>();
 
   public HarnessNetworkRequest() {
+    this(ACTIVE_REQUESTS);
+  }
+
+  HarnessNetworkRequest(final AtomicInteger activeRequestCounter) {
+    this.activeRequestCounter = activeRequestCounter != null ? activeRequestCounter : ACTIVE_REQUESTS;
   }
 
   @Override
@@ -319,11 +325,11 @@ public class HarnessNetworkRequest implements NetworkRequest {
   public void send(final String content, final Request requestType) throws IOException {
     // Execute synchronously in the headless render harness so resources (such as
     // CSS background images and <img> elements) are immediately available during layout/paint.
-    ACTIVE_REQUESTS.incrementAndGet();
+    activeRequestCounter.incrementAndGet();
     try {
       executeRequest();
     } finally {
-      ACTIVE_REQUESTS.decrementAndGet();
+      activeRequestCounter.decrementAndGet();
     }
   }
 

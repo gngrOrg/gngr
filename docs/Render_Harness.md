@@ -11,11 +11,11 @@ Dependencies:
 
 | File (src/Render_Harness/) | LOC | Role |
 |---|---:|---|
-| org/lobobrowser/harness/RenderHarnessMain.java | 290 | CLI/sysprop entrypoint, `data:` URL handler registration (`registerProtocolHandlers`), port.dat creation & shutdown cleanup, 127.0.0.1 Grinder auth/discovery server, offscreen HtmlPanel factory (createOffscreenHtmlPanel) |
-| org/lobobrowser/harness/HarnessServer.java | 652 | Grinder TCP command server (TO, SET_SIZE, SCREENSHOT, CLOSE, QUIT), URL/file path resolver (resolveURL), load/layout/paint synchronization, PNG capture |
-| org/lobobrowser/harness/HarnessHtmlRendererContext.java | 487 | Minimal HtmlRendererContext: tracks currentURL, supports resizeTo/resizeBy, jobsFinished callback, getFrames() delegation, and offscreen BrowserFrame (<iframe>/<frame>) loading with per-frame child contexts |
-| org/lobobrowser/harness/HarnessNetworkRequest.java | 333 | Synchronous NetworkRequest over java.net.URLConnection; tracks static ACTIVE_REQUESTS counter, pre-decodes images via ImageIO.read(); no caching, cookies, SRI, or security checks |
-| org/lobobrowser/harness/HarnessUserAgentContext.java | 129 | Permissive UserAgentContext: isRequestPermitted() always true, external/internal CSS enabled, cookies & scripting disabled (false), isMedia() matches screen/all |
+| org/lobobrowser/harness/RenderHarnessMain.java | 308 | CLI/sysprop entrypoint, `data:` URL handler registration (`registerProtocolHandlers`), port.dat creation & shutdown cleanup, 127.0.0.1 Grinder auth/discovery server, offscreen HtmlPanel/window factory (`createOffscreenHtmlPanel`, `createOffscreenWindow`) |
+| org/lobobrowser/harness/HarnessServer.java | 970 | Concurrent single-port multi-window Grinder command server (`NEW_WINDOW`, `WIN <id> ...`, `TO`, `SET_SIZE`, `SCREENSHOT`, `CLOSE`, `QUIT`), URL/file path resolver (`resolveURL`), load/layout/paint synchronization, PNG capture |
+| org/lobobrowser/harness/HarnessHtmlRendererContext.java | 514 | Minimal HtmlRendererContext: tracks currentURL, supports resizeTo/resizeBy, jobsFinished callback, getFrames() delegation, and offscreen BrowserFrame (<iframe>/<frame>) loading with per-frame child contexts |
+| org/lobobrowser/harness/HarnessNetworkRequest.java | 423 | Synchronous NetworkRequest over java.net.URLConnection; tracks per-context active request counter (with static fallback), pre-decodes images via ImageIO.read(); no caching, cookies, SRI, or security checks |
+| org/lobobrowser/harness/HarnessUserAgentContext.java | 145 | Permissive UserAgentContext with per-window active request counter: isRequestPermitted() always true, external/internal CSS enabled, cookies & scripting disabled (false), isMedia() matches screen/all |
 | build.xml, .classpath, .project | — | Ant build/run config (run forwards gngr.grinder.key and gngr.profile to RenderHarnessMain) and Eclipse metadata |
 
 ## 2. Discovery, Command & Rendering Pipeline
@@ -26,31 +26,34 @@ RenderHarnessMain.main(args)
   ├─ Reads -grinder-key= / -profile= / -width= / -height= (fallback sysprops gngr.grinder.key, gngr.profile;
   │  defaults: 900×900, ~/.gngr/default, random 64-hex key if unset)
   ├─ Binds reuse ServerSocket on 127.0.0.1:0 ─► writes 4-byte int port to <profile>/port.dat
-  ├─ EDT: creates single offscreen HtmlPanel (createOffscreenHtmlPanel) + HarnessUserAgentContext + HarnessHtmlRendererContext
+  ├─ EDT: initializes Swing Look & Feel once (`initLookAndFeel`)
   └─ Accept loop (15s socket timeout):
        receives "GRINDER <passkey>"
        verifies Base64(SHA-256(grinderKey + reusePort)) == passkey
          ├─ Fail ─► writes int -1
-         └─ Pass ─► spawns HarnessServer(panel, ucontext, rcontext, width, height) on 127.0.0.1 ephemeral port
+         └─ Pass ─► creates initial offscreen HtmlPanel + HarnessUserAgentContext + HarnessHtmlRendererContext (window ID 0)
+                    spawns HarnessServer(..., width, height) on 127.0.0.1 ephemeral port
                     writes 4-byte int gsPort ─► reads client ACK line
 
-HarnessServer (daemon thread "HarnessGrinderServer", 120s socket timeout, 1 command per TCP connection):
-  ├─ TO <path|url>
+HarnessServer (daemon thread "HarnessGrinderServer", dispatches connections to cached worker pool with per-window lock, 120s socket timeout, 1 command per TCP connection):
+  ├─ NEW_WINDOW          ─► creates new WindowResources (HtmlPanel + HarnessUserAgentContext + HarnessHtmlRendererContext), loads blank doc, assigns ID >= 1 ─► writes int id (or -1) + ACK
+  ├─ WIN <id> <cmd>      ─► dispatches TO, SET_SIZE, SCREENSHOT, or CLOSE (clears panel & removes session, status 0/1 + ACK) to window <id>
+  ├─ TO <path|url>       ─► (also WIN <id> TO)
   │    1. resolveURL(path) ─► URLConnection (10s connect, 15s read) ─► MIME/charset fallback
   │    2. DocumentBuilderImpl.createDocument(is, mimeType) ─► doc.load(false)
   │    3. EDT: panel.setSize/setBounds + panel.setDocument(doc, rcontext)
   │    4. doc.finishModifications()
-  │    5. Poll (≤10s, 10ms) until !doc.layoutBlocked && activeRequests == 0 (timeout → status 1)
+  │    5. Poll (≤10s, 10ms) until !doc.layoutBlocked && session.getActiveRequestCount() == 0 (timeout → status 1)
   │    6. EDT: recursive layoutComponentTree(panel) validate() & doLayout()
   │    7. panel.layoutCompletion().get(10s) (timeout/failure → status 1)
-  │    8. Poll (≤5s, 20ms) until recursive isPanelTreeReadyToPaint() && activeRequests == 0 (timeout/failure → status 1)
+  │    8. Poll (≤5s, 20ms) until recursive isPanelTreeReadyToPaint() && session.getActiveRequestCount() == 0 (timeout/failure → status 1)
   │    9. Write int 0 (or 1 on timeout/error) ─► read ACK line
-  ├─ SET_SIZE <w> <h>   ─► update currentWidth/Height ─► EDT resize + layoutComponentTree ─► write 0 + ACK
-  ├─ SCREENSHOT         ─► poll (≤5s, 20ms) recursive ready & activeRequests==0 (timeout/failure → write int -1, skip paint)
+  ├─ SET_SIZE <w> <h>    ─► (also WIN <id> SET_SIZE) update session width/height ─► EDT resize + layoutComponentTree ─► write 0 + ACK
+  ├─ SCREENSHOT          ─► (also WIN <id> SCREENSHOT) poll (≤5s, 20ms) recursive ready & session.getActiveRequestCount()==0 (timeout/failure → write int -1, skip paint)
   │                       ─► EDT disableRenderHintsTree + layoutComponentTree + panel.paint(BufferedImage TYPE_INT_ARGB)
   │                       ─► (paint error → write int -1) ─► ImageIO PNG ─► write int len + bytes ─► read ACK line
-  ├─ CLOSE              ─► reload blank doc, set done=true, close command socket
-  └─ QUIT               ─► close command socket ─► RenderHarnessMain.shutdown() (delete port.dat, System.exit(0))
+  ├─ CLOSE               ─► clears all managed panels, closes command socket (does not exit JVM)
+  └─ QUIT                ─► clears all managed panels, closes command socket ─► RenderHarnessMain.shutdown() (delete port.dat, System.exit(0))
 ```
 
 ## 3. Subsystem Details
@@ -78,16 +81,16 @@ HarnessServer (daemon thread "HarnessGrinderServer", 120s socket timeout, 1 comm
 - Wraps execution with static ACTIVE_REQUESTS (AtomicInteger) so HarnessServer can wait for all subresource fetches to drain. Eagerly runs ImageIO.read() on every completed response body to populate ImageResponse (loaded or error), firing STATE_LOADING → STATE_LOADED → STATE_COMPLETE (or STATE_ABORTED with status 500 on exception).
 
 ### 3.4 Differences vs. Full Browser Grinder (Platform_Core's GrinderServer)
-- Speaks the same wire protocol (port.dat, GRINDER <passkey>, TO/SET_SIZE/SCREENSHOT/CLOSE/QUIT) so misc/GrinderTestClient.java and Grinder work unchanged against both targets.
+- Speaks the same wire protocol (port.dat, GRINDER <passkey>, NEW_WINDOW/WIN <id> .../TO/SET_SIZE/SCREENSHOT/CLOSE/QUIT) so misc/GrinderTestClient.java, Grinder, and multi-worker clients work against both targets.
 - Faster and isolated for CSS/layout regression testing: skips PlatformInit, ExtensionManager, OkHttp, H2/jOOQ DB, RequestManager firewall, LocalSecurityPolicy, and browser chrome.
 
 ## 4. Threading, Invariants & Known Quirks
 
-- **Threads:** main runs the reuse accept loop; each accepted GRINDER session spawns daemon thread HarnessGrinderServer; HTMLDocumentImpl.finishModifications() spawns its job thread; all Swing sizing/layout/painting/isReadyToPaint() calls are marshaled synchronously to EDT via SwingUtilities.invokeAndWait().
+- **Threads:** main runs the reuse accept loop; each accepted GRINDER session spawns daemon thread HarnessGrinderServer, which dispatches incoming command sockets to daemon worker threads (`HarnessGrinderServer-worker-*`) serialized per window via a `ReentrantLock`; HTMLDocumentImpl.finishModifications() spawns its job thread; all Swing sizing/layout/painting/isReadyToPaint()/clearDocument() calls are marshaled synchronously to EDT via SwingUtilities.invokeAndWait().
 - **Known Quirks & Bugs:**
-  1. **Single shared HtmlPanel:** RenderHarnessMain creates one HtmlPanel and passes it to every HarnessServer instance; concurrent Grinder sessions will contend on the panel and static HarnessNetworkRequest.ACTIVE_REQUESTS.
+  1. **Per-window isolation:** Each Grinder window receives its own `HtmlPanel`, `HarnessUserAgentContext`, `HarnessHtmlRendererContext`, and active-request counter (while direct `new HarnessNetworkRequest()` callers without a `HarnessUserAgentContext` still fall back to the static `ACTIVE_REQUESTS` counter).
   2. **No about: URL handler:** Because PlatformInit and Primary_Extension are not loaded, about: URLs are unsupported (data: URLs are supported via Common's org.lobobrowser.protocol.data.Handler).
-  3. **CLOSE / QUIT protocol asymmetry:** Unlike TO/SET_SIZE, handleClose() and handleQuit() do not write a status int or read an ACK line before closing the socket.
+  3. **CLOSE / QUIT protocol asymmetry:** Unlike TO/SET_SIZE/NEW_WINDOW/`WIN <id> CLOSE`, unprefixed `CLOSE` and `QUIT` do not write a status int or read an ACK line before closing the socket.
   4. **HarnessNetworkRequest limitations:** Ignores asyncFlag, POST content body, userName/password, SRI integrity, and Request kind; getResponseXML() always returns null; executeRequest() attempts ImageIO.read() on every response (including CSS), swallowing decode errors.
   5. **JS flag mismatch:** HarnessUserAgentContext.isScriptingEnabled() is false, while isRequestPermitted() returns true for all RequestKinds (including JavaScript).
 

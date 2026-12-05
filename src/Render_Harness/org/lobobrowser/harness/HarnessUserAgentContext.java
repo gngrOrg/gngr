@@ -18,6 +18,7 @@ package org.lobobrowser.harness;
 import java.net.URL;
 import java.security.Policy;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.UserAgentContext;
@@ -27,6 +28,7 @@ import org.lobobrowser.ua.UserAgentContext;
  * Permits all network requests, enables external CSS and images, but disables JavaScript.
  */
 public class HarnessUserAgentContext implements UserAgentContext {
+  private final AtomicInteger activeRequests = new AtomicInteger(0);
 
   @Override
   public boolean isRequestPermitted(final Request request) {
@@ -35,7 +37,19 @@ public class HarnessUserAgentContext implements UserAgentContext {
 
   @Override
   public NetworkRequest createHttpRequest() {
-    return new HarnessNetworkRequest();
+    return new HarnessNetworkRequest(activeRequests);
+  }
+
+  int getActiveRequestCount() {
+    return activeRequests.get();
+  }
+
+  void incrementActiveRequests() {
+    activeRequests.incrementAndGet();
+  }
+
+  void decrementActiveRequests() {
+    activeRequests.decrementAndGet();
   }
 
   @Override

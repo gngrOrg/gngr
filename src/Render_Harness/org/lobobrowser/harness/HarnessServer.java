@@ -40,12 +40,21 @@ import java.net.URLConnection;
 import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -71,31 +80,83 @@ import org.w3c.dom.html.HTMLCollection;
 
 /**
  * Grinder command server for the Render Harness.
- * Handles TO, SET_SIZE, SCREENSHOT, CLOSE, and QUIT commands.
+ * Handles single-window and multi-window commands (NEW_WINDOW, WIN, TO, SET_SIZE, SCREENSHOT, CLOSE, QUIT).
  */
 public class HarnessServer implements Runnable {
   private static final Logger logger = Logger.getLogger(HarnessServer.class.getName());
 
+  static final int DEFAULT_WINDOW_ID = 0;
   static final int DEFAULT_WIDTH = 900;
   static final int DEFAULT_HEIGHT = 900;
   static final long DEFAULT_LAYOUT_BLOCK_TIMEOUT_MS = 10_000L;
   static final long DEFAULT_LAYOUT_COMPLETION_TIMEOUT_MS = 10_000L;
   static final long DEFAULT_READY_TO_PAINT_TIMEOUT_MS = 5_000L;
+  private static final int SOCKET_BACKLOG = 128;
+  private static final int SOCKET_TIMEOUT_MS = 120_000;
   private static final long BLANK_DOC_TIMEOUT_MS = 2_000L;
   private static final long BLANK_DOC_POLL_INTERVAL_MS = 5L;
   private static final long LAYOUT_BLOCK_POLL_INTERVAL_MS = 10L;
   private static final long READY_POLL_INTERVAL_MS = 20L;
 
-  private final HtmlPanel panel;
-  private final UserAgentContext ucontext;
-  private final HarnessHtmlRendererContext rcontext;
+  static final class WindowResources {
+    final HtmlPanel panel;
+    final UserAgentContext ucontext;
+    final HarnessHtmlRendererContext rcontext;
+
+    WindowResources(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext) {
+      this.panel = Objects.requireNonNull(panel, "panel");
+      this.ucontext = Objects.requireNonNull(ucontext, "ucontext");
+      this.rcontext = Objects.requireNonNull(rcontext, "rcontext");
+    }
+  }
+
+  @FunctionalInterface
+  interface WindowFactory {
+    WindowResources createWindow(int width, int height) throws IOException;
+  }
+
+  private static final class WindowSession {
+    final int id;
+    final HtmlPanel panel;
+    final UserAgentContext ucontext;
+    final HarnessHtmlRendererContext rcontext;
+    final ReentrantLock lock = new ReentrantLock();
+    volatile int currentWidth;
+    volatile int currentHeight;
+    volatile boolean closed = false;
+
+    WindowSession(final int id, final HtmlPanel panel, final UserAgentContext ucontext,
+        final HarnessHtmlRendererContext rcontext, final int width, final int height) {
+      this.id = id;
+      this.panel = panel;
+      this.ucontext = ucontext;
+      this.rcontext = rcontext;
+      this.currentWidth = width;
+      this.currentHeight = height;
+    }
+
+    int getActiveRequestCount() {
+      if (ucontext instanceof HarnessUserAgentContext) {
+        return ((HarnessUserAgentContext) ucontext).getActiveRequestCount();
+      }
+      return HarnessNetworkRequest.getActiveRequestCount();
+    }
+  }
+
+  private final int initialWidth;
+  private final int initialHeight;
+  private final WindowFactory windowFactory;
+  private final Runnable shutdownHandler;
   private final ServerSocket socket;
+  private final ExecutorService workerPool;
+  private final ConcurrentHashMap<Integer, WindowSession> windows = new ConcurrentHashMap<>();
+  private final AtomicInteger nextWindowId = new AtomicInteger(1);
+  private final AtomicInteger workerThreadCounter = new AtomicInteger(1);
+  private final Object lifecycleLock = new Object();
   private final long layoutBlockTimeoutMs;
   private final long layoutCompletionTimeoutMs;
   private final long readyToPaintTimeoutMs;
 
-  private volatile int currentWidth;
-  private volatile int currentHeight;
   private volatile boolean done = false;
 
   public HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext) throws IOException {
@@ -131,20 +192,39 @@ public class HarnessServer implements Runnable {
   HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
       final int initialWidth, final int initialHeight,
       final long layoutBlockTimeoutMs, final long layoutCompletionTimeoutMs, final long readyToPaintTimeoutMs) throws IOException {
+    this(panel, ucontext, rcontext, initialWidth, initialHeight,
+        layoutBlockTimeoutMs, layoutCompletionTimeoutMs, readyToPaintTimeoutMs,
+        RenderHarnessMain::createOffscreenWindow, RenderHarnessMain::shutdown);
+  }
+
+  HarnessServer(final HtmlPanel panel, final UserAgentContext ucontext, final HarnessHtmlRendererContext rcontext,
+      final int initialWidth, final int initialHeight,
+      final long layoutBlockTimeoutMs, final long layoutCompletionTimeoutMs, final long readyToPaintTimeoutMs,
+      final WindowFactory windowFactory, final Runnable shutdownHandler) throws IOException {
     if (initialWidth <= 0 || initialHeight <= 0) {
       throw new IllegalArgumentException("Initial dimensions must be positive: " + initialWidth + "x" + initialHeight);
     }
-    this.panel = panel;
-    this.ucontext = ucontext;
-    this.rcontext = rcontext;
-    this.currentWidth = initialWidth;
-    this.currentHeight = initialHeight;
+    Objects.requireNonNull(panel, "panel");
+    Objects.requireNonNull(ucontext, "ucontext");
+    Objects.requireNonNull(rcontext, "rcontext");
+    this.windowFactory = Objects.requireNonNull(windowFactory, "windowFactory");
+    this.shutdownHandler = Objects.requireNonNull(shutdownHandler, "shutdownHandler");
+    this.initialWidth = initialWidth;
+    this.initialHeight = initialHeight;
     this.layoutBlockTimeoutMs = Math.max(0L, layoutBlockTimeoutMs);
     this.layoutCompletionTimeoutMs = Math.max(0L, layoutCompletionTimeoutMs);
     this.readyToPaintTimeoutMs = Math.max(0L, readyToPaintTimeoutMs);
-    this.socket = new ServerSocket(0, 50, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }));
+    this.socket = new ServerSocket(0, SOCKET_BACKLOG, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }));
+    this.workerPool = Executors.newCachedThreadPool(runnable -> {
+      final Thread worker = new Thread(runnable, "HarnessGrinderServer-worker-" + workerThreadCounter.getAndIncrement());
+      worker.setDaemon(true);
+      return worker;
+    });
 
-    loadBlankDocument();
+    final WindowSession initialSession = new WindowSession(
+        DEFAULT_WINDOW_ID, panel, ucontext, rcontext, initialWidth, initialHeight);
+    this.windows.put(DEFAULT_WINDOW_ID, initialSession);
+    loadBlankDocument(initialSession);
 
     final Thread t = new Thread(this, "HarnessGrinderServer");
     t.setDaemon(true);
@@ -180,21 +260,23 @@ public class HarnessServer implements Runnable {
     return socket.getLocalPort();
   }
 
-  private void loadBlankDocument() {
+  private void loadBlankDocument(final WindowSession session) {
     try {
-      rcontext.setCurrentURL("http://localhost/blank");
-      final DocumentBuilderImpl builder = new DocumentBuilderImpl(ucontext, rcontext);
+      session.rcontext.setCurrentURL("http://localhost/blank");
+      final DocumentBuilderImpl builder = new DocumentBuilderImpl(session.ucontext, session.rcontext);
       final InputSourceImpl is = new InputSourceImpl(new StringReader("<!DOCTYPE html><html><body></body></html>"), "http://localhost/blank");
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(is);
+      final int width = session.currentWidth;
+      final int height = session.currentHeight;
       SwingUtilities.invokeAndWait(() -> {
-        panel.setSize(currentWidth, currentHeight);
-        panel.setBounds(0, 0, currentWidth, currentHeight);
-        panel.setDocument(doc, rcontext);
+        session.panel.setSize(width, height);
+        session.panel.setBounds(0, 0, width, height);
+        session.panel.setDocument(doc, session.rcontext);
       });
       doc.finishModifications();
       waitUntil(() -> !doc.layoutBlocked.get(), BLANK_DOC_TIMEOUT_MS, BLANK_DOC_POLL_INTERVAL_MS,
           () -> "Timed out after " + BLANK_DOC_TIMEOUT_MS + "ms waiting for blank document layout unblock");
-      SwingUtilities.invokeAndWait(() -> layoutComponentTree(panel));
+      SwingUtilities.invokeAndWait(() -> layoutComponentTree(session.panel));
     } catch (InterruptedException ie) {
       Thread.currentThread().interrupt();
       logger.log(Level.WARNING, "Interrupted initializing blank document", ie);
@@ -205,67 +287,226 @@ public class HarnessServer implements Runnable {
 
   @Override
   public void run() {
-    while (!done) {
-      try {
-        final ServerSocket ss = socket;
-        if (ss.isClosed()) {
-          break;
-        }
-        try (final Socket s = ss.accept()) {
-          s.setSoTimeout(120000);
-          s.setTcpNoDelay(true);
-          try (final InputStream in = s.getInputStream()) {
-            final Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
-            final BufferedReader br = new BufferedReader(reader);
-            final String commandLine = br.readLine();
-            if (commandLine != null) {
-              final int blankIdx = commandLine.indexOf(' ');
-              final String command = blankIdx == -1 ? commandLine : commandLine.substring(0, blankIdx).trim();
-              logger.info("Received Harness Grinder command: " + command);
-
-              if ("TO".equals(command)) {
-                if (blankIdx != -1) {
-                  final String path = commandLine.substring(blankIdx + 1).trim();
-                  handleTo(s, br, path);
-                } else {
-                  markDoneAndWaitForAck(s, br, 1);
-                }
-              } else if ("SET_SIZE".equals(command)) {
-                if (blankIdx != -1) {
-                  final String params = commandLine.substring(blankIdx + 1).trim();
-                  handleResize(s, br, params);
-                } else {
-                  markDoneAndWaitForAck(s, br, 1);
-                }
-              } else if ("SCREENSHOT".equals(command)) {
-                handleScreenShot(s, br);
-              } else if ("CLOSE".equals(command)) {
-                handleClose(s, br);
-              } else if ("QUIT".equals(command)) {
-                handleQuit(s, br);
-              } else {
-                logger.warning("Unknown command: " + command);
-                markDoneAndWaitForAck(s, br, 1);
-              }
-            }
+    try {
+      while (!done && !socket.isClosed()) {
+        try {
+          final Socket s = socket.accept();
+          try {
+            workerPool.execute(() -> handleConnection(s));
+          } catch (final RejectedExecutionException ree) {
+            closeQuietly(s);
+          }
+        } catch (final Exception t) {
+          if (!done && !socket.isClosed()) {
+            logger.log(Level.SEVERE, "Error accepting Harness Grinder connection", t);
           }
         }
-      } catch (final Exception t) {
-        if (!done && !socket.isClosed()) {
-          logger.log(Level.SEVERE, "Error handling Grinder command", t);
-        }
       }
-    }
-
-    try {
-      if (!socket.isClosed()) {
-        socket.close();
-      }
-    } catch (IOException ignored) {
+    } finally {
+      closeQuietly(socket);
+      workerPool.shutdown();
     }
   }
 
-  private void handleResize(final Socket s, final BufferedReader br, final String params) throws IOException {
+  private void handleConnection(final Socket s) {
+    try (s;
+        final InputStream in = s.getInputStream();
+        final Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
+        final BufferedReader br = new BufferedReader(reader)) {
+      s.setSoTimeout(SOCKET_TIMEOUT_MS);
+      s.setTcpNoDelay(true);
+      final String commandLine = br.readLine();
+      if (commandLine == null) {
+        return;
+      }
+      final String trimmed = commandLine.trim();
+      if (trimmed.isEmpty()) {
+        markDoneAndWaitForAck(s, br, 1);
+        return;
+      }
+      final String[] top = splitFirstWord(trimmed);
+      final String command = top[0];
+      final String rest = top[1];
+      logger.info("Received Harness Grinder command: " + command);
+
+      if ("NEW_WINDOW".equals(command)) {
+        if (!rest.isEmpty()) {
+          logger.warning("Unexpected arguments for NEW_WINDOW: " + rest);
+          writeErrorInt(s, -1);
+          return;
+        }
+        handleNewWindow(s, br);
+      } else if ("WIN".equals(command)) {
+        handleWinCommand(s, br, rest);
+      } else if ("TO".equals(command) || "SET_SIZE".equals(command) || "SCREENSHOT".equals(command)) {
+        dispatchWindowCommand(s, br, DEFAULT_WINDOW_ID, command, rest, false);
+      } else if ("CLOSE".equals(command)) {
+        handleClose();
+      } else if ("QUIT".equals(command)) {
+        handleQuit();
+      } else {
+        logger.warning("Unknown command: " + command);
+        markDoneAndWaitForAck(s, br, 1);
+      }
+    } catch (final Exception t) {
+      if (!done) {
+        logger.log(Level.SEVERE, "Error handling Grinder command", t);
+      }
+    }
+  }
+
+  private static String[] splitFirstWord(final String text) {
+    final String trimmed = text.trim();
+    for (int i = 0; i < trimmed.length(); i++) {
+      if (Character.isWhitespace(trimmed.charAt(i))) {
+        return new String[] { trimmed.substring(0, i), trimmed.substring(i + 1).trim() };
+      }
+    }
+    return new String[] { trimmed, "" };
+  }
+
+  private void handleNewWindow(final Socket s, final BufferedReader br) throws IOException {
+    if (done) {
+      writeErrorInt(s, -1);
+      return;
+    }
+    final WindowResources res;
+    try {
+      res = windowFactory.createWindow(initialWidth, initialHeight);
+      if (res == null) {
+        logger.warning("NEW_WINDOW failed: window factory returned null.");
+        writeErrorInt(s, -1);
+        return;
+      }
+    } catch (final Exception e) {
+      logger.log(Level.WARNING, "Failed to create new offscreen window", e);
+      writeErrorInt(s, -1);
+      return;
+    }
+
+    final WindowSession newSession;
+    final int windowId;
+    synchronized (lifecycleLock) {
+      if (done) {
+        clearPanel(res.panel);
+        writeErrorInt(s, -1);
+        return;
+      }
+      windowId = nextWindowId.getAndIncrement();
+      newSession = new WindowSession(windowId, res.panel, res.ucontext, res.rcontext, initialWidth, initialHeight);
+      windows.put(windowId, newSession);
+    }
+
+    newSession.lock.lock();
+    try {
+      if (!newSession.closed && !done) {
+        loadBlankDocument(newSession);
+      }
+    } finally {
+      newSession.lock.unlock();
+    }
+    markDoneAndWaitForAck(s, br, windowId);
+  }
+
+  private void handleWinCommand(final Socket s, final BufferedReader br, final String rest) throws IOException {
+    if (rest.isEmpty()) {
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
+    final String[] idAndRest = splitFirstWord(rest);
+    final String idToken = idAndRest[0];
+    final String afterId = idAndRest[1];
+    if (afterId.isEmpty()) {
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
+    final String[] cmdAndArgs = splitFirstWord(afterId);
+    final String subCommand = cmdAndArgs[0];
+    final String subArgs = cmdAndArgs[1];
+
+    final int windowId;
+    try {
+      windowId = Integer.parseInt(idToken);
+    } catch (final NumberFormatException nfe) {
+      logger.warning("Invalid Harness Grinder window ID: " + idToken);
+      sendWindowCommandError(s, br, subCommand);
+      return;
+    }
+    if (windowId < 0) {
+      logger.warning("Negative Harness Grinder window ID: " + windowId);
+      sendWindowCommandError(s, br, subCommand);
+      return;
+    }
+    dispatchWindowCommand(s, br, windowId, subCommand, subArgs, true);
+  }
+
+  private void dispatchWindowCommand(final Socket s, final BufferedReader br, final int windowId,
+      final String subCommand, final String subArgs, final boolean explicitWin) throws IOException {
+    if ("CLOSE".equals(subCommand) && explicitWin) {
+      final WindowSession removed = windows.remove(windowId);
+      if (removed == null) {
+        markDoneAndWaitForAck(s, br, 1);
+        return;
+      }
+      removed.lock.lock();
+      try {
+        if (!removed.closed) {
+          removed.closed = true;
+          clearPanel(removed.panel);
+        }
+      } finally {
+        removed.lock.unlock();
+      }
+      markDoneAndWaitForAck(s, br, 0);
+      return;
+    }
+
+    if ("TO".equals(subCommand) || "SET_SIZE".equals(subCommand)) {
+      if (subArgs.isEmpty()) {
+        markDoneAndWaitForAck(s, br, 1);
+        return;
+      }
+    } else if (!"SCREENSHOT".equals(subCommand)) {
+      logger.warning("Invalid Harness Grinder window subcommand: " + subCommand);
+      markDoneAndWaitForAck(s, br, 1);
+      return;
+    }
+
+    final WindowSession session = windows.get(windowId);
+    if (session == null) {
+      sendWindowCommandError(s, br, subCommand);
+      return;
+    }
+
+    session.lock.lock();
+    try {
+      if (session.closed || done) {
+        sendWindowCommandError(s, br, subCommand);
+        return;
+      }
+      if ("TO".equals(subCommand)) {
+        handleTo(session, s, br, subArgs);
+      } else if ("SET_SIZE".equals(subCommand)) {
+        handleResize(session, s, br, subArgs);
+      } else {
+        handleScreenShot(session, s, br);
+      }
+    } finally {
+      session.lock.unlock();
+    }
+  }
+
+  private static void sendWindowCommandError(final Socket s, final BufferedReader br, final String subCommand)
+      throws IOException {
+    if ("SCREENSHOT".equals(subCommand)) {
+      writeScreenshotError(s);
+    } else {
+      markDoneAndWaitForAck(s, br, 1);
+    }
+  }
+
+  private void handleResize(final WindowSession session, final Socket s, final BufferedReader br, final String params)
+      throws IOException {
     final String[] parts = params.split("[,\\s]+");
     if (parts.length < 2) {
       markDoneAndWaitForAck(s, br, 1);
@@ -286,14 +527,14 @@ public class HarnessServer implements Runnable {
       markDoneAndWaitForAck(s, br, 1);
       return;
     }
-    this.currentWidth = w;
-    this.currentHeight = h;
+    session.currentWidth = w;
+    session.currentHeight = h;
 
     try {
       SwingUtilities.invokeAndWait(() -> {
-        panel.setSize(w, h);
-        panel.setBounds(0, 0, w, h);
-        layoutComponentTree(panel);
+        session.panel.setSize(w, h);
+        session.panel.setBounds(0, 0, w, h);
+        layoutComponentTree(session.panel);
       });
     } catch (InterruptedException ie) {
       Thread.currentThread().interrupt();
@@ -339,7 +580,8 @@ public class HarnessServer implements Runnable {
     return new URL("http://" + path);
   }
 
-  private void handleTo(final Socket s, final BufferedReader br, final String path) throws IOException {
+  private void handleTo(final WindowSession session, final Socket s, final BufferedReader br, final String path)
+      throws IOException {
     final URL url;
     try {
       url = resolveURL(path);
@@ -350,7 +592,7 @@ public class HarnessServer implements Runnable {
     }
 
     try {
-      rcontext.setCurrentURL(url.toExternalForm());
+      session.rcontext.setCurrentURL(url.toExternalForm());
 
       final URLConnection conn = HarnessNetworkRequest.encodeHttpUrl(url).openConnection();
       conn.setConnectTimeout(10000);
@@ -364,35 +606,37 @@ public class HarnessServer implements Runnable {
       final HTMLDocumentImpl doc;
       try (InputStream in = conn.getInputStream()) {
         final InputSourceImpl is = new InputSourceImpl(in, url.toExternalForm(), charset);
-        final DocumentBuilderImpl builder = new DocumentBuilderImpl(ucontext, rcontext);
+        final DocumentBuilderImpl builder = new DocumentBuilderImpl(session.ucontext, session.rcontext);
         doc = (HTMLDocumentImpl) builder.createDocument(is, mimeType);
         doc.load(false);
       }
 
+      final int width = session.currentWidth;
+      final int height = session.currentHeight;
       SwingUtilities.invokeAndWait(() -> {
-        panel.setSize(currentWidth, currentHeight);
-        panel.setBounds(0, 0, currentWidth, currentHeight);
-        panel.setDocument(doc, rcontext);
+        session.panel.setSize(width, height);
+        session.panel.setBounds(0, 0, width, height);
+        session.panel.setDocument(doc, session.rcontext);
       });
 
       doc.finishModifications();
 
       // Wait for layout-blocking jobs (e.g. external <link> stylesheets) and in-flight requests to finish
-      waitUntil(() -> !doc.layoutBlocked.get() && HarnessNetworkRequest.getActiveRequestCount() == 0,
+      waitUntil(() -> !doc.layoutBlocked.get() && session.getActiveRequestCount() == 0,
           layoutBlockTimeoutMs, LAYOUT_BLOCK_POLL_INTERVAL_MS, () ->
               "Timed out after " + layoutBlockTimeoutMs + "ms waiting for layout unblock/network requests for " + url
                   + " (layoutBlocked=" + doc.layoutBlocked.get()
-                  + ", activeRequests=" + HarnessNetworkRequest.getActiveRequestCount() + ")");
+                  + ", activeRequests=" + session.getActiveRequestCount() + ")");
 
       // Trigger layout on EDT now that layout is unblocked and external stylesheets are loaded
       @SuppressWarnings("unchecked")
       final Future<Boolean>[] layoutFutureHolder = new Future[1];
       SwingUtilities.invokeAndWait(() -> {
-        panel.setSize(currentWidth, currentHeight);
-        panel.setBounds(0, 0, currentWidth, currentHeight);
-        layoutComponentTree(panel);
-        if (panel.getFrameSetPanel() == null) {
-          layoutFutureHolder[0] = panel.layoutCompletion();
+        session.panel.setSize(width, height);
+        session.panel.setBounds(0, 0, width, height);
+        layoutComponentTree(session.panel);
+        if (session.panel.getFrameSetPanel() == null) {
+          layoutFutureHolder[0] = session.panel.layoutCompletion();
         }
       });
 
@@ -411,7 +655,7 @@ public class HarnessServer implements Runnable {
       }
 
       // Wait until ready to paint and no active network requests remain
-      waitUntilReadyToPaint("ready-to-paint after navigation to " + url);
+      waitUntilReadyToPaint(session, "ready-to-paint after navigation to " + url);
 
       markDoneAndWaitForAck(s, br, 0);
     } catch (InterruptedException ie) {
@@ -427,9 +671,10 @@ public class HarnessServer implements Runnable {
     }
   }
 
-  private void handleScreenShot(final Socket s, final BufferedReader br) throws IOException {
+  private void handleScreenShot(final WindowSession session, final Socket s, final BufferedReader br)
+      throws IOException {
     try {
-      waitUntilReadyToPaint("screenshot capture");
+      waitUntilReadyToPaint(session, "screenshot capture");
     } catch (InterruptedException ie) {
       Thread.currentThread().interrupt();
       logger.log(Level.WARNING, "Interrupted while waiting for screenshot readiness", ie);
@@ -445,17 +690,17 @@ public class HarnessServer implements Runnable {
       return;
     }
 
-    final int width = Math.max(1, currentWidth);
-    final int height = Math.max(1, currentHeight);
+    final int width = Math.max(1, session.currentWidth);
+    final int height = Math.max(1, session.currentHeight);
     final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
     final Graphics2D g = img.createGraphics();
     try {
       SwingUtilities.invokeAndWait(() -> {
-        panel.setSize(width, height);
-        panel.setBounds(0, 0, width, height);
-        disableRenderHintsTree(panel);
-        layoutComponentTree(panel);
-        panel.paint(g);
+        session.panel.setSize(width, height);
+        session.panel.setBounds(0, 0, width, height);
+        disableRenderHintsTree(session.panel);
+        layoutComponentTree(session.panel);
+        session.panel.paint(g);
       });
     } catch (InterruptedException ie) {
       Thread.currentThread().interrupt();
@@ -484,28 +729,99 @@ public class HarnessServer implements Runnable {
     br.readLine();
   }
 
-  private static void writeScreenshotError(final Socket s) throws IOException {
+  private static void writeErrorInt(final Socket s, final int value) throws IOException {
     final DataOutputStream dos = new DataOutputStream(s.getOutputStream());
-    dos.writeInt(-1);
+    dos.writeInt(value);
     dos.flush();
   }
 
-  private void handleClose(final Socket s, final BufferedReader br) throws IOException {
-    loadBlankDocument();
-    done = true;
-    try {
-      socket.close();
-    } catch (IOException ignored) {
+  private static void writeScreenshotError(final Socket s) throws IOException {
+    writeErrorInt(s, -1);
+  }
+
+  private void handleClose() {
+    shutdownServer(false);
+  }
+
+  private void handleQuit() {
+    shutdownServer(true);
+  }
+
+  void stop() {
+    shutdownServer(false);
+  }
+
+  int getOpenWindowCount() {
+    return windows.size();
+  }
+
+  boolean isDone() {
+    return done;
+  }
+
+  private void shutdownServer(final boolean invokeShutdownHandler) {
+    final List<WindowSession> toClose;
+    synchronized (lifecycleLock) {
+      if (done) {
+        return;
+      }
+      done = true;
+      toClose = new ArrayList<>(windows.values());
+      windows.clear();
+    }
+    closeQuietly(socket);
+    workerPool.shutdownNow();
+    // Clear interrupt status if invoked from a workerPool thread so invokeAndWait succeeds while clearing panels.
+    Thread.interrupted();
+
+    for (final WindowSession session : toClose) {
+      boolean locked = false;
+      try {
+        locked = session.lock.tryLock(1, TimeUnit.SECONDS);
+      } catch (final InterruptedException ie) {
+        Thread.interrupted();
+      }
+      try {
+        if (!session.closed) {
+          session.closed = true;
+          clearPanel(session.panel);
+        }
+      } finally {
+        if (locked) {
+          session.lock.unlock();
+        }
+      }
+    }
+    if (invokeShutdownHandler) {
+      shutdownHandler.run();
     }
   }
 
-  private void handleQuit(final Socket s, final BufferedReader br) throws IOException {
-    done = true;
-    try {
-      socket.close();
-    } catch (IOException ignored) {
+  private static void clearPanel(final HtmlPanel panel) {
+    if (panel == null) {
+      return;
     }
-    RenderHarnessMain.shutdown();
+    if (SwingUtilities.isEventDispatchThread()) {
+      panel.clearDocument();
+      return;
+    }
+    try {
+      SwingUtilities.invokeAndWait(panel::clearDocument);
+    } catch (final InterruptedException ie) {
+      Thread.currentThread().interrupt();
+      logger.log(Level.WARNING, "Interrupted clearing HtmlPanel", ie);
+    } catch (final InvocationTargetException | RuntimeException e) {
+      logger.log(Level.WARNING, "Error clearing HtmlPanel", e);
+    }
+  }
+
+  private static void closeQuietly(final java.io.Closeable closeable) {
+    if (closeable != null) {
+      try {
+        closeable.close();
+      } catch (final IOException ignored) {
+      }
+    }
   }
 
   @FunctionalInterface
@@ -529,29 +845,37 @@ public class HarnessServer implements Runnable {
     }
   }
 
-  private void waitUntilReadyToPaint(final String context)
+  private void waitUntilReadyToPaint(final WindowSession session, final String context)
       throws TimeoutException, InterruptedException, InvocationTargetException {
     final boolean[] lastReady = { false };
     waitUntil(() -> {
-      final boolean ready = isReadyToPaint();
+      final boolean ready = isReadyToPaint(session);
       lastReady[0] = ready;
-      return ready && HarnessNetworkRequest.getActiveRequestCount() == 0;
+      return ready && session.getActiveRequestCount() == 0;
     }, readyToPaintTimeoutMs, READY_POLL_INTERVAL_MS, () ->
         "Timed out after " + readyToPaintTimeoutMs + "ms waiting for " + context
             + " (readyToPaint=" + lastReady[0]
-            + ", activeRequests=" + HarnessNetworkRequest.getActiveRequestCount() + ")");
+            + ", activeRequests=" + session.getActiveRequestCount() + ")");
   }
 
-  private class ReadyChecker implements Runnable {
+  private static final class ReadyChecker implements Runnable {
+    private final HtmlPanel targetPanel;
+    private final UserAgentContext ucontext;
     boolean isReady = false;
+
+    ReadyChecker(final HtmlPanel targetPanel, final UserAgentContext ucontext) {
+      this.targetPanel = targetPanel;
+      this.ucontext = ucontext;
+    }
 
     @Override
     public void run() {
-      isReady = isPanelTreeReadyToPaint(panel, new HashSet<>());
+      isReady = isPanelTreeReadyToPaint(targetPanel, ucontext, new HashSet<>());
     }
   }
 
-  private boolean isPanelTreeReadyToPaint(final HtmlPanel targetPanel, final Set<HtmlPanel> visited) {
+  private static boolean isPanelTreeReadyToPaint(final HtmlPanel targetPanel, final UserAgentContext ucontext,
+      final Set<HtmlPanel> visited) {
     if (targetPanel == null || !visited.add(targetPanel)) {
       return true;
     }
@@ -612,7 +936,7 @@ public class HarnessServer implements Runnable {
         final Component comp = bf.getComponent();
         if (comp instanceof HtmlPanel) {
           final HtmlPanel subPanel = (HtmlPanel) comp;
-          if (subPanel.getRootNode() != null && !isPanelTreeReadyToPaint(subPanel, visited)) {
+          if (subPanel.getRootNode() != null && !isPanelTreeReadyToPaint(subPanel, ucontext, visited)) {
             return false;
           }
         }
@@ -660,8 +984,9 @@ public class HarnessServer implements Runnable {
     }
   }
 
-  private boolean isReadyToPaint() throws InterruptedException, InvocationTargetException {
-    final ReadyChecker checker = new ReadyChecker();
+  private static boolean isReadyToPaint(final WindowSession session)
+      throws InterruptedException, InvocationTargetException {
+    final ReadyChecker checker = new ReadyChecker(session.panel, session.ucontext);
     SwingUtilities.invokeAndWait(checker);
     return checker.isReady;
   }

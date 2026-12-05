@@ -150,27 +150,16 @@ public final class RenderHarnessMain {
       return;
     }
 
-    // Initialize UI components on EDT
+    // Initialize Look & Feel once on EDT
     final int initW = width;
     final int initH = height;
-    final HtmlPanel[] panelHolder = new HtmlPanel[1];
     try {
-      SwingUtilities.invokeAndWait(() -> {
-        initLookAndFeel();
-        final HtmlPanel panel = createOffscreenHtmlPanel();
-        panel.setSize(initW, initH);
-        panel.setBounds(0, 0, initW, initH);
-        panelHolder[0] = panel;
-      });
+      SwingUtilities.invokeAndWait(RenderHarnessMain::initLookAndFeel);
     } catch (InvocationTargetException | InterruptedException e) {
-      logger.log(Level.SEVERE, "Failed to initialize HtmlPanel", e);
+      logger.log(Level.SEVERE, "Failed to initialize Look & Feel", e);
       System.exit(1);
       return;
     }
-
-    final HtmlPanel panel = panelHolder[0];
-    final HarnessUserAgentContext ucontext = new HarnessUserAgentContext();
-    final HarnessHtmlRendererContext rcontext = new HarnessHtmlRendererContext(panel, ucontext);
 
     // Reuse server loop
     final String finalGrinderKey = grinderKey;
@@ -194,7 +183,9 @@ public final class RenderHarnessMain {
               final String suppliedPasskey = line.substring(blankIdx + 1).trim();
               if (verifyAuth(reusePort, suppliedPasskey, finalGrinderKey)) {
                 logger.info("Grinder authentication succeeded.");
-                final HarnessServer harnessServer = new HarnessServer(panel, ucontext, rcontext, initW, initH);
+                final HarnessServer.WindowResources initial = createOffscreenWindow(initW, initH);
+                final HarnessServer harnessServer = new HarnessServer(
+                    initial.panel, initial.ucontext, initial.rcontext, initW, initH);
                 final int gsPort = harnessServer.getPort();
                 dos.writeInt(gsPort);
                 dos.flush();
@@ -222,6 +213,32 @@ public final class RenderHarnessMain {
         }
       }
     }
+  }
+
+  static HarnessServer.WindowResources createOffscreenWindow(final int width, final int height) throws IOException {
+    final HtmlPanel[] panelHolder = new HtmlPanel[1];
+    final Runnable createPanel = () -> {
+      final HtmlPanel panel = createOffscreenHtmlPanel();
+      panel.setSize(width, height);
+      panel.setBounds(0, 0, width, height);
+      panelHolder[0] = panel;
+    };
+    if (SwingUtilities.isEventDispatchThread()) {
+      createPanel.run();
+    } else {
+      try {
+        SwingUtilities.invokeAndWait(createPanel);
+      } catch (final InterruptedException ie) {
+        Thread.currentThread().interrupt();
+        throw new IOException("Interrupted creating offscreen HtmlPanel", ie);
+      } catch (final InvocationTargetException ite) {
+        throw new IOException("Failed to create offscreen HtmlPanel", ite);
+      }
+    }
+    final HtmlPanel panel = panelHolder[0];
+    final HarnessUserAgentContext ucontext = new HarnessUserAgentContext();
+    final HarnessHtmlRendererContext rcontext = new HarnessHtmlRendererContext(panel, ucontext);
+    return new HarnessServer.WindowResources(panel, ucontext, rcontext);
   }
 
   static int parsePositiveDimension(final String flag, final String rawValue) {

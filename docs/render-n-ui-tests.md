@@ -25,13 +25,16 @@ standalone [misc/GrinderTestClient.java](../misc/GrinderTestClient.java) as a
 starting point for one-off browser tests; it uses only the Java standard
 library and speaks the local Grinder protocol. See
 [misc/runTest.sh](../misc/runTest.sh) for the project's rendering-test setup.
-The interface supports:
+The interface supports both single-window commands (targeting initial default window `0`) and multiplexed multi-window commands over the single Grinder port:
 
-- TO <url> to navigate and wait for navigation/layout completion.
-- SET_SIZE <width> <height> to set the browser viewport.
-- SCREENSHOT to return a PNG of the page's content component after it is
-  ready to paint.
-- CLOSE to close the test window, or QUIT to shut down gngr.
+- `NEW_WINDOW` to open a new window and return its `int` window ID (`>= 1`, or `-1` on failure) followed by client ACK.
+- `WIN <id> <command>` to target window `<id>` with `TO <url>`, `SET_SIZE <width> <height>`, `SCREENSHOT`, or `CLOSE` (closes only window `<id>` and returns status `0`/`1` + ACK).
+- `TO <url>` to navigate default window `0` and wait for navigation/layout completion.
+- `SET_SIZE <width> <height>` to set default window `0`'s viewport.
+- `SCREENSHOT` to return a PNG of default window `0`'s page content after it is ready to paint.
+- `CLOSE` to close all managed windows and shut down the Grinder session server (without exiting gngr), or `QUIT` to close all managed windows and shut down gngr.
+
+A single client can authenticate once via `GRINDER <passkey>`, open one window per worker with `NEW_WINDOW`, and run `WIN <id> ...` commands concurrently across workers over that single port.
 
 It does not provide commands for querying DOM elements or retrieving logs.
 Collect process output separately where useful, but note that gngr redirects
