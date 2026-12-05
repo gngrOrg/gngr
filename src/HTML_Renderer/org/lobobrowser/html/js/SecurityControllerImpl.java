@@ -32,6 +32,7 @@ import java.security.SecureClassLoader;
 import org.mozilla.javascript.Callable;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.GeneratedClassLoader;
+import org.mozilla.javascript.Script;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.SecurityController;
 
@@ -44,6 +45,19 @@ public class SecurityControllerImpl extends SecurityController {
     this.url = url;
     this.policy = policy;
     this.codesource = new CodeSource(this.url, (java.security.cert.Certificate[]) null);
+  }
+
+  @Override
+  public Object callWithDomain(final Object securityDomain, final Context ctx, final Script script, final Scriptable scope,
+      final Scriptable thisObj, final Object[] args) {
+    return callWithDomain(securityDomain, ctx,
+        new Callable() {
+          @Override
+          public Object call(final Context c, final Scriptable s, final Scriptable t, final Object[] a) {
+            return script.exec(c, s, t);
+          }
+        },
+        scope, thisObj, args);
   }
 
   @Override

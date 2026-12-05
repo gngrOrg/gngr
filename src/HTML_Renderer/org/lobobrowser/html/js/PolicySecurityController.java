@@ -17,6 +17,7 @@ import org.mozilla.classfile.ClassFileWriter;
 import org.mozilla.javascript.Callable;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.GeneratedClassLoader;
+import org.mozilla.javascript.Script;
 import org.mozilla.javascript.Scriptable;
 import org.mozilla.javascript.SecurityController;
 
@@ -74,6 +75,20 @@ public class PolicySecurityController extends SecurityController {
 
   @Override
   public Object callWithDomain(final Object securityDomain, final Context cx,
+      final Script script, final Scriptable scope, final Scriptable thisObj,
+      final Object[] args) {
+    return callWithDomain(securityDomain, cx,
+        new Callable() {
+          @Override
+          public Object call(final Context c, final Scriptable s, final Scriptable t, final Object[] a) {
+            return script.exec(c, s, t);
+          }
+        },
+        scope, thisObj, args);
+  }
+
+  @Override
+  public Object callWithDomain(final Object securityDomain, final Context cx,
       final Callable callable, final Scriptable scope, final Scriptable thisObj,
       final Object[] args) {
     System.out.println("Calling with domain: " + securityDomain);
@@ -126,7 +141,7 @@ public class PolicySecurityController extends SecurityController {
     cfw.addALoad(0);
     cfw.addInvoke(ByteCode.INVOKESPECIAL, secureCallerClassName, "<init>", "()V");
     cfw.add(ByteCode.RETURN);
-    cfw.stopMethod((short) 1);
+    cfw.stopMethod(1);
 
     final String callableCallSig = "Lorg/mozilla/javascript/Context;" +
         "Lorg/mozilla/javascript/Scriptable;" +
@@ -142,7 +157,7 @@ public class PolicySecurityController extends SecurityController {
 
     cfw.addInvoke(ByteCode.INVOKEINTERFACE, "org/mozilla/javascript/Callable", "call", "(" + callableCallSig);
     cfw.add(ByteCode.ARETURN);
-    cfw.stopMethod((short) 6);
+    cfw.stopMethod(6);
     return cfw.toByteArray();
   }
 }
