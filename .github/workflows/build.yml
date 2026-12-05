@@ -29,14 +29,17 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java-version }}
 
-      - name: Install Ant
-        run: sudo apt-get update && sudo apt-get install --yes ant
+      - name: Install build and test dependencies
+        run: sudo apt-get update && sudo apt-get install --yes ant xvfb xauth
 
       - name: Compile project
         run: ant build
 
       - name: Run unit tests
         run: ant test
+
+      - name: Run GUI unit tests
+        run: xvfb-run -a ant test-gui
 
   test:
     if: (github.event_name == 'push') || (github.event_name == 'issue_comment' && github.event.issue.pull_request && github.event.comment.body == '!run-test')
