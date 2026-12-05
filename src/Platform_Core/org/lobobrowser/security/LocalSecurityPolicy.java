@@ -449,7 +449,11 @@ public class LocalSecurityPolicy extends Policy {
         permissions.add(new PropertyPermission("java.vm.name", "read"));
         permissions.add(new PropertyPermission("line.separator", "read"));
         permissions.add(new PropertyPermission("rhino.stack.style", "read"));
+        permissions.add(new PropertyPermission("rhino.debugConfig", "read"));
         permissions.add(new RuntimePermission("getClassLoader"));
+        // Allow ServiceLoader in RhinoProperties.init() to read META-INF/services/ from browser extensions/classpath
+        copyPermissions(EXTENSION_PERMISSIONS, permissions);
+        copyPermissions(CP_READ_PERMISSIONS, permissions);
 
       } else if (path.endsWith("okhttp-urlconnection-3.13.1.jar")) {
         permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
