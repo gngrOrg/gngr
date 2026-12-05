@@ -87,5 +87,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: grinder-report-jdk${{ matrix.java-version }}-${{ matrix.test-mode }}
-          path: ~/grinderTest/grinder-report/
+          path: |
+            ~/grinderTest/grinder-report/
+            ~/grinderTest/browser.log
           retention-days: 30

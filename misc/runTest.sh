@@ -37,10 +37,10 @@ esac
 
 ant -f src/build.xml build
 
-xvfb-run -s "-dpi 96 -screen 0 900x900x24+32" ant -f src/build.xml -Dgngr.profile="$PROFILE_DIR" -Dgngr.grinder.key="$GRINDER_KEY" $TARGET &> /dev/null  &
+mkdir -p "$TEST_DIR"
+xvfb-run -s "-dpi 96 -screen 0 900x900x24+32" ant -f src/build.xml -Dgngr.profile="$PROFILE_DIR" -Dgngr.grinder.key="$GRINDER_KEY" $TARGET &> "$TEST_DIR/browser.log" &
 
-mkdir -p $TEST_DIR
-cd $TEST_DIR
+cd "$TEST_DIR"
 GRINDER_VERSION="1.5.0"
 GRINDER_JAR="grinder-assembly-$GRINDER_VERSION.jar"
 wget -nc "https://github.com/gngrOrg/grinder/releases/download/v${GRINDER_VERSION}/grinder-assembly-${GRINDER_VERSION}.jar"
