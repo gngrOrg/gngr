@@ -320,7 +320,9 @@ class GrinderServerTest {
 
     sendFireAndForget(port, "CLOSE");
     assertTrue(initialFrame.awaitClosed(5, TimeUnit.SECONDS));
+    assertTrue(server.awaitShutdown(5, TimeUnit.SECONDS));
     assertTrue(server.isDone());
+    assertEquals(0, server.getOpenWindowCount());
     assertEquals(0, shutdownCalls.get());
   }
 

@@ -47,6 +47,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -153,6 +154,7 @@ public class HarnessServer implements Runnable {
   private final AtomicInteger nextWindowId = new AtomicInteger(1);
   private final AtomicInteger workerThreadCounter = new AtomicInteger(1);
   private final Object lifecycleLock = new Object();
+  private final CountDownLatch shutdownComplete = new CountDownLatch(1);
   private final long layoutBlockTimeoutMs;
   private final long layoutCompletionTimeoutMs;
   private final long readyToPaintTimeoutMs;
@@ -759,41 +761,49 @@ public class HarnessServer implements Runnable {
     return done;
   }
 
+  boolean awaitShutdown(final long timeout, final TimeUnit unit) throws InterruptedException {
+    return shutdownComplete.await(timeout, unit);
+  }
+
   private void shutdownServer(final boolean invokeShutdownHandler) {
     final List<WindowSession> toClose;
     synchronized (lifecycleLock) {
       if (done) {
         return;
       }
-      done = true;
       toClose = new ArrayList<>(windows.values());
       windows.clear();
+      done = true;
     }
-    closeQuietly(socket);
-    workerPool.shutdownNow();
-    // Clear interrupt status if invoked from a workerPool thread so invokeAndWait succeeds while clearing panels.
-    Thread.interrupted();
+    try {
+      closeQuietly(socket);
+      workerPool.shutdownNow();
+      // Clear interrupt status if invoked from a workerPool thread so invokeAndWait succeeds while clearing panels.
+      Thread.interrupted();
 
-    for (final WindowSession session : toClose) {
-      boolean locked = false;
-      try {
-        locked = session.lock.tryLock(1, TimeUnit.SECONDS);
-      } catch (final InterruptedException ie) {
-        Thread.interrupted();
-      }
-      try {
-        if (!session.closed) {
-          session.closed = true;
-          clearPanel(session.panel);
+      for (final WindowSession session : toClose) {
+        boolean locked = false;
+        try {
+          locked = session.lock.tryLock(1, TimeUnit.SECONDS);
+        } catch (final InterruptedException ie) {
+          Thread.interrupted();
         }
-      } finally {
-        if (locked) {
-          session.lock.unlock();
+        try {
+          if (!session.closed) {
+            session.closed = true;
+            clearPanel(session.panel);
+          }
+        } finally {
+          if (locked) {
+            session.lock.unlock();
+          }
         }
       }
-    }
-    if (invokeShutdownHandler) {
-      shutdownHandler.run();
+      if (invokeShutdownHandler) {
+        shutdownHandler.run();
+      }
+    } finally {
+      shutdownComplete.countDown();
     }
   }
 

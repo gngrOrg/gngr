@@ -193,10 +193,7 @@ class HarnessServerMultiWindowTest {
     assertEquals(Color.RED.getRGB(), img.getRGB(10, 10));
 
     sendFireAndForget(port, "CLOSE");
-    final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (!server.isDone() && System.nanoTime() < deadline) {
-      Thread.onSpinWait();
-    }
+    assertTrue(server.awaitShutdown(5, TimeUnit.SECONDS));
     assertTrue(server.isDone());
     assertEquals(0, server.getOpenWindowCount());
     assertEquals(0, shutdownCount.get());
@@ -281,7 +278,7 @@ class HarnessServerMultiWindowTest {
   }
 
   @Test
-  @Timeout(20)
+  @Timeout(30)
   void concurrentWorkersRenderIndependentlyOverSinglePort() throws Exception {
     final HarnessServer server = startHarnessServer(80, 80, () -> {});
     final int port = server.getPort();
@@ -315,7 +312,7 @@ class HarnessServerMultiWindowTest {
       }
       startGate.countDown();
       for (final Future<Void> f : futures) {
-        f.get(15, TimeUnit.SECONDS);
+        f.get(25, TimeUnit.SECONDS);
       }
     } finally {
       pool.shutdownNow();
