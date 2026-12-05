@@ -67,6 +67,9 @@ trap 'exit 143' TERM
 python3 -m http.server 8000 &> /dev/null &
 HTTP_SERVER_PID=$!
 
+CPU_CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+WINDOWS=$((CPU_CORES + 1))
+
 "$GRINDER_JAVA" -jar ${GRINDER_JAR} prepare
-"$GRINDER_JAVA" -jar ${GRINDER_JAR} compare gngr --windows=2 $GRINDER_KEY --baseLine=$TEST_DIR/grinderBaselines/gngr --profileDir="$PROFILE_DIR" --uploadImg=y $EXTRA_GRINDER_PARAMS
+"$GRINDER_JAVA" -jar ${GRINDER_JAR} compare gngr --windows="$WINDOWS" $GRINDER_KEY --baseLine=$TEST_DIR/grinderBaselines/gngr --profileDir="$PROFILE_DIR" --uploadImg=y $EXTRA_GRINDER_PARAMS
 "$GRINDER_JAVA" -jar ${GRINDER_JAR} checkBase data $TEST_DIR/grinderBaselines/gngr
