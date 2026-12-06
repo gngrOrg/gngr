@@ -806,7 +806,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
       cx.setClassShutter(myClassShutter);
       // cx.setOptimizationLevel(9);
       cx.setOptimizationLevel(-1);
-      cx.setLanguageVersion(Context.VERSION_1_8);
+      cx.setLanguageVersion(Context.VERSION_ECMASCRIPT);
 
       // Make Rhino runtime to call observeInstructionCount each 100_000 bytecode instructions
       cx.setInstructionObserverThreshold(100_000);
