@@ -22,6 +22,11 @@
  */
 package org.lobobrowser.html.domimpl;
 
+import java.awt.DisplayMode;
+import java.awt.GraphicsDevice;
+import java.awt.GraphicsEnvironment;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
 import java.io.IOException;
 import java.io.LineNumberReader;
 import java.io.Reader;
@@ -63,6 +68,7 @@ import org.lobobrowser.html.js.Window;
 import org.lobobrowser.html.js.Window.JSRunnableTask;
 import org.lobobrowser.html.parser.HtmlParser;
 import org.lobobrowser.html.style.CSSNorm;
+import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.StyleElements;
 import org.lobobrowser.html.style.StyleSheetRenderState;
@@ -114,6 +120,7 @@ import co.uproot.css.domimpl.StyleSheetBridge;
 import cz.vutbr.web.css.CSSException;
 import cz.vutbr.web.css.CombinedSelector;
 import cz.vutbr.web.css.ElementMatcher;
+import cz.vutbr.web.css.MediaQuery;
 import cz.vutbr.web.css.MediaSpec;
 import cz.vutbr.web.css.Rule;
 import cz.vutbr.web.css.RuleMedia;
@@ -943,23 +950,27 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     }
   }
 
+  private void forgetAllStylesLocked() {
+    // Need to invalidate all children up to
+    // this point.
+    this.forgetRenderState();
+    // TODO: this might be ineffcient.
+    final ArrayList<Node> nl = this.nodeList;
+    if (nl != null) {
+      final Iterator<Node> i = nl.iterator();
+      while (i.hasNext()) {
+        final Object node = i.next();
+        if (node instanceof HTMLElementImpl) {
+          ((HTMLElementImpl) node).forgetStyle(true);
+        }
+      }
+    }
+  }
+
   public void allInvalidated(final boolean forgetRenderStates) {
     if (forgetRenderStates) {
       synchronized (this.treeLock) {
-        // Need to invalidate all children up to
-        // this point.
-        this.forgetRenderState();
-        // TODO: this might be ineffcient.
-        final ArrayList<Node> nl = this.nodeList;
-        if (nl != null) {
-          final Iterator<Node> i = nl.iterator();
-          while (i.hasNext()) {
-            final Object node = i.next();
-            if (node instanceof HTMLElementImpl) {
-              ((HTMLElementImpl) node).forgetStyle(true);
-            }
-          }
-        }
+        forgetAllStylesLocked();
       }
     }
     this.allInvalidated();
@@ -1494,21 +1505,68 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   static final int RULE_FLAG_AFTER = 4;
   static final int RULE_FLAG_HOVER = 8;
 
+  private float viewportWidth = -1;
+  private float viewportHeight = -1;
   private Holder classifiedRules = null;
   private IdentityHashMap<RuleSet, Integer> ruleFlagsCache = null;
   private static final StyleSheet recommendedStyle = parseStyle(CSSNorm.stdStyleSheet(), StyleSheet.Origin.AGENT, false);
   private static final StyleSheet userAgentStyle = parseStyle(CSSNorm.userStyleSheet(), StyleSheet.Origin.AGENT, false);
   private static final StyleSheet recommendedStyleXML = parseStyle(CSSNorm.stdStyleSheet(), StyleSheet.Origin.AGENT, true);
   private static final StyleSheet userAgentStyleXML = parseStyle(CSSNorm.userStyleSheet(), StyleSheet.Origin.AGENT, true);
+
+  @HideFromJS
+  public boolean updateViewportSize(final float width, final float height) {
+    if ((width <= 0) || (height <= 0)) {
+      return false;
+    }
+    synchronized (this.treeLock) {
+      if ((this.viewportWidth == width) && (this.viewportHeight == height)) {
+        return false;
+      }
+      this.viewportWidth = width;
+      this.viewportHeight = height;
+      this.classifiedRules = null;
+      this.ruleFlagsCache = null;
+      forgetAllStylesLocked();
+      return true;
+    }
+  }
+
+  private MediaSpec createMediaSpec() {
+    final MediaSpec mediaSpec = new MediaSpec("screen");
+    if (!GraphicsEnvironment.isHeadless()) {
+      try {
+        final GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
+        final DisplayMode dm = gd.getDisplayMode();
+        if ((dm != null) && (dm.getWidth() > 0) && (dm.getHeight() > 0)) {
+          mediaSpec.setDeviceDimensions(
+              HtmlValues.scaleToCssPixels(dm.getWidth()),
+              HtmlValues.scaleToCssPixels(dm.getHeight()));
+        }
+        final int dpi = Toolkit.getDefaultToolkit().getScreenResolution();
+        if (dpi > 0) {
+          mediaSpec.setResolution(dpi);
+        }
+      } catch (final HeadlessException | SecurityException ignored) {
+        // Keep jStyleParser defaults in headless or sandboxed contexts
+      }
+    }
+    if ((this.viewportWidth > 0) && (this.viewportHeight > 0)) {
+      mediaSpec.setDimensions(this.viewportWidth, this.viewportHeight);
+    }
+    return mediaSpec;
+  }
+
   private void updateStyleRules() {
     synchronized (treeLock) {
       if (classifiedRules == null) {
         try {
+          final MediaSpec mediaSpec = createMediaSpec();
           final List<StyleSheet> jSheets = new ArrayList<>();
           jSheets.add(isXML() ? recommendedStyleXML : recommendedStyle);
           jSheets.add(isXML() ? userAgentStyleXML : userAgentStyle);
-          jSheets.addAll(styleSheetManager.getEnabledJStyleSheets());
-          classifiedRules = AnalyzerUtil.getClassifiedRules(jSheets, new MediaSpec("screen"));
+          jSheets.addAll(styleSheetManager.getEnabledJStyleSheets(mediaSpec));
+          classifiedRules = AnalyzerUtil.getClassifiedRules(jSheets, mediaSpec);
           ruleFlagsCache = buildRuleFlagsCache(jSheets);
         } catch (final Exception e) {
           // Unsupported or rarely used features in CSS might cause exceptions. For example: https://github.com/radkovo/jStyleParser/issues/56
@@ -1788,33 +1846,45 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
       }
     }
 
-    private volatile List<cz.vutbr.web.css.StyleSheet> enabledJStyleSheets = null;
-
-    // TODO enabled style sheets can be cached
-    List<cz.vutbr.web.css.StyleSheet> getEnabledJStyleSheets() {
+    List<cz.vutbr.web.css.StyleSheet> getEnabledJStyleSheets(final MediaSpec mediaSpec) {
       synchronized (this) {
-        if (enabledJStyleSheets != null) {
-          return enabledJStyleSheets;
-        }
         final List<JStyleSheetWrapper> documentStyles = this.getDocStyleSheetList();
         final List<cz.vutbr.web.css.StyleSheet> jStyleSheets = new ArrayList<>();
         for (final JStyleSheetWrapper style : documentStyles) {
-          if ((!style.getDisabled()) && (style.getJStyleSheet() != null)) {
+          if ((!style.getDisabled()) && (style.getJStyleSheet() != null) && matchesOwnerMedia(style, mediaSpec)) {
             jStyleSheets.add(style.getJStyleSheet());
           }
         }
-        enabledJStyleSheets = jStyleSheets;
         return jStyleSheets;
       }
+    }
+
+    private boolean matchesOwnerMedia(final JStyleSheetWrapper style, final MediaSpec mediaSpec) {
+      String mediaAttr = null;
+      final Node ownerNode = style.getOwnerNode();
+      if (ownerNode instanceof HTMLStyleElementImpl) {
+        mediaAttr = ((HTMLStyleElementImpl) ownerNode).getMedia();
+      } else if (ownerNode instanceof HTMLLinkElementImpl) {
+        mediaAttr = ((HTMLLinkElementImpl) ownerNode).getMedia();
+      }
+      if (mediaAttr == null) {
+        return true;
+      }
+      final String trimmed = mediaAttr.trim();
+      if (trimmed.isEmpty()) {
+        return true;
+      }
+      final List<MediaQuery> queries = CSSParserFactory.getInstance().parseMediaQuery(trimmed);
+      if ((queries == null) || queries.isEmpty()) {
+        return false;
+      }
+      return mediaSpec.matchesOneOf(queries);
     }
 
     void invalidateStyles() {
       synchronized (treeLock) {
         this.styleSheets = null;
         getDocStyleSheetList();
-      }
-      synchronized (this) {
-        this.enabledJStyleSheets = null;
       }
       synchronized (treeLock) {
         HTMLDocumentImpl.this.classifiedRules = null;

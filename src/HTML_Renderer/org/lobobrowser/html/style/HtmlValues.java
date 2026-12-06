@@ -598,6 +598,10 @@ public class HtmlValues {
     return (int) Math.round(cssPixels * getDpi() / 96.0);
   }
 
+  public static float scaleToCssPixels(final double devicePixels) {
+    return (float) (devicePixels * 96.0 / getDpi());
+  }
+
   // TODO: move this functionality to the attribute -> CSS style functionality
   public static int getOldSyntaxPixelSize(String spec, final int availSize, final int errorValue) {
     if (spec == null) {

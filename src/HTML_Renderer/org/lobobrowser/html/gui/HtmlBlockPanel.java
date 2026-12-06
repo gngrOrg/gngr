@@ -87,6 +87,7 @@ import org.lobobrowser.html.renderer.RenderableContainer;
 import org.lobobrowser.html.renderer.RenderableSpot;
 import org.lobobrowser.html.renderer.ScrollableRenderable;
 import org.lobobrowser.html.renderer.TranslatedRenderable;
+import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.Nodes;
@@ -941,6 +942,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
 
   @Override
   public void doLayout() {
+    final Dimension size = this.getSize();
     final NodeImpl rootNode = getRootNode();
     if (rootNode instanceof HTMLDocumentImpl) {
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) rootNode;
@@ -949,13 +951,23 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
         return;
       }
 
+      if ((size.width > 0) && (size.height > 0)) {
+        final float cssWidth = HtmlValues.scaleToCssPixels(size.width);
+        final float cssHeight = HtmlValues.scaleToCssPixels(size.height);
+        if (doc.updateViewportSize(cssWidth, cssHeight)) {
+          final RBlock block = this.rblock;
+          if (block != null) {
+            block.invalidateLayoutDeep();
+          }
+        }
+      }
+
       // Note: There were issues with this previously. See GH #147
       doc.primeNodeData();
 
     }
 
     try {
-      final Dimension size = this.getSize();
       this.clearComponents();
       final RBlock block = this.rblock;
       if (block != null) {

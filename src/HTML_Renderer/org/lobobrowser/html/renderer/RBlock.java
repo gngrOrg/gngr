@@ -519,6 +519,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     final boolean vauto = overflowY == RenderState.OVERFLOW_AUTO;
     boolean hscroll = overflowX == RenderState.OVERFLOW_SCROLL;
     final boolean hauto = overflowX == RenderState.OVERFLOW_AUTO;
+    final boolean hhidden = overflowX == RenderState.OVERFLOW_HIDDEN;
     boolean vscroll = overflowY == RenderState.OVERFLOW_SCROLL;
 
     Insets insets = this.getInsetsMarginBorder(hscroll, vscroll);
@@ -733,8 +734,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     int resultingHeight;
     if (adjDeclaredWidth == -1) {
       resultingWidth = expandWidth ? Math.max(prelimBlockWidth, tentativeWidth) : prelimBlockWidth;
-      if ((tentativeWidth > 0) && hscroll && (resultingWidth > tentativeWidth)) {
-        resultingWidth = Math.max(tentativeWidth, SCROLL_BAR_THICKNESS);
+      if ((tentativeWidth > 0) && (hscroll || (hhidden && expandWidth)) && (resultingWidth > tentativeWidth)) {
+        resultingWidth = hscroll ? Math.max(tentativeWidth, SCROLL_BAR_THICKNESS) : tentativeWidth;
       }
     } else {
       // resultingWidth = visibleX ? Math.max(prelimBlockWidth, adjDeclaredWidth) : adjDeclaredWidth;
@@ -893,7 +894,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
   @Override
   public int getVisualWidth() {
-    if (hasHScrollBar) {
+    final int effOverflowX = (this.overflowX == RenderState.OVERFLOW_NONE) ? this.defaultOverflowX : this.overflowX;
+    if (hasHScrollBar || (effOverflowX == RenderState.OVERFLOW_HIDDEN)) {
       return super.getVisualWidth();
     } else {
       return Math.max(super.getVisualWidth(), bodyLayout.getVisualWidth());
@@ -902,7 +904,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
   @Override
   public int getVisualHeight() {
-    if (hasVScrollBar) {
+    final int effOverflowY = (this.overflowY == RenderState.OVERFLOW_NONE) ? this.defaultOverflowY : this.overflowY;
+    if (hasVScrollBar || (effOverflowY == RenderState.OVERFLOW_HIDDEN)) {
       return super.getVisualHeight();
     } else {
       return Math.max(super.getVisualHeight(), bodyLayout.getVisualHeight());

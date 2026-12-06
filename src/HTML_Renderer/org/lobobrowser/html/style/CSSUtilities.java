@@ -49,7 +49,7 @@ import org.w3c.dom.stylesheets.MediaList;
 
 import cz.vutbr.web.css.CSSException;
 import cz.vutbr.web.css.CSSFactory;
-import cz.vutbr.web.css.MediaSpec;
+import cz.vutbr.web.css.MediaSpecType;
 import cz.vutbr.web.css.NetworkProcessor;
 import cz.vutbr.web.css.RuleFactory;
 import cz.vutbr.web.css.StyleSheet;
@@ -150,7 +150,7 @@ public class CSSUtilities {
 
     try {
       final URL base = new URL(cssURI);
-      CSSFactory.setAutoImportMedia(new MediaSpec("screen"));
+      CSSFactory.setAutoImportMedia(new MediaSpecType("screen"));
       return CSSParserFactory.getInstance().parse(processedText, new SafeNetworkProcessor(bcontext), "utf-8", SourceType.EMBEDDED, base);
     } catch (IOException | CSSException e) {
       logger.log(Level.SEVERE, "Unable to parse CSS. URI=[" + cssURI + "].", e);
