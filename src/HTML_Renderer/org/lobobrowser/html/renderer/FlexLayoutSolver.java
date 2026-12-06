@@ -285,6 +285,16 @@ final class FlexLayoutSolver {
     }
   }
 
+  static final class StaticPosition {
+    final int x;
+    final int y;
+
+    StaticPosition(final int x, final int y) {
+      this.x = x;
+      this.y = y;
+    }
+  }
+
   private FlexLayoutSolver() {
   }
 
@@ -972,6 +982,59 @@ final class FlexLayoutSolver {
     default:
       return AlignSelf.STRETCH;
     }
+  }
+
+  /**
+   * Computes the CSS Flexbox §4.1 static position of an out-of-flow
+   * absolutely positioned child relative to the flex container's content-box origin.
+   */
+  static StaticPosition computeAbsoluteStaticPosition(final ContainerSpec container,
+      final int containerInnerWidth, final int containerInnerHeight,
+      final int childOuterWidth, final int childOuterHeight,
+      final AlignSelf childAlignSelf) {
+    final int containerMain = container.isRow ? containerInnerWidth : containerInnerHeight;
+    final int containerCross = container.isRow ? containerInnerHeight : containerInnerWidth;
+    final int childMain = container.isRow ? childOuterWidth : childOuterHeight;
+    final int childCross = container.isRow ? childOuterHeight : childOuterWidth;
+
+    final int freeMain = containerMain - childMain;
+    final int flowMainPos;
+    switch (container.justifyContent) {
+    case FLEX_END:
+      flowMainPos = freeMain;
+      break;
+    case CENTER:
+    case SPACE_AROUND:
+      flowMainPos = freeMain / 2;
+      break;
+    case SPACE_BETWEEN:
+    case FLEX_START:
+    default:
+      flowMainPos = 0;
+      break;
+    }
+
+    final int freeCross = containerCross - childCross;
+    final AlignSelf effectiveAlign = resolveEffectiveAlign(childAlignSelf, container.alignItems);
+    final int flowCrossPos;
+    switch (effectiveAlign) {
+    case FLEX_END:
+      flowCrossPos = freeCross;
+      break;
+    case CENTER:
+      flowCrossPos = freeCross / 2;
+      break;
+    case STRETCH:
+    case BASELINE:
+    case FLEX_START:
+    default:
+      flowCrossPos = 0;
+      break;
+    }
+
+    final int physMainPos = container.mainReverse ? (containerMain - (flowMainPos + childMain)) : flowMainPos;
+    final int physCrossPos = container.crossReverse ? (containerCross - (flowCrossPos + childCross)) : flowCrossPos;
+    return container.isRow ? new StaticPosition(physMainPos, physCrossPos) : new StaticPosition(physCrossPos, physMainPos);
   }
 
   private static void roundWithLargestRemainder(final double[] target, final int[] minMain, final int[] maxMain,

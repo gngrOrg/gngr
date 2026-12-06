@@ -119,7 +119,14 @@ public class DelayedPair {
 
     // final java.awt.Point tp = parent.translateDescendentPoint((BoundableRenderable)(immediateContainingBlock), initX, initY);
     // final java.awt.Point tp = immediateContainingBlock.getOriginRelativeTo(((RBlock)parent).bodyLayout);
-    final java.awt.Point tp = immediateContainingBlock.getOriginRelativeToAbs((RCollection) parent);
+    final java.awt.Point tp;
+    if ((parent instanceof RFlex) && (this.immediateContainingBlock != parent)) {
+      tp = immediateContainingBlock.getOriginRelativeTo((RCollection) parent);
+      final Insets parentInsets = parent.getInsetsMarginBorder(false, false);
+      tp.translate(-parentInsets.left, -parentInsets.top);
+    } else {
+      tp = immediateContainingBlock.getOriginRelativeToAbs((RCollection) parent);
+    }
     tp.translate(initX, initY);
 
     if (this.immediateContainingBlock != parent) {

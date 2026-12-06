@@ -1,15 +1,18 @@
 package org.lobobrowser.html.renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.image.BufferedImage;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -179,6 +182,11 @@ class RFlexLayoutTest {
 
   private static HTMLDocumentImpl layoutHtml(final String html, final int viewportW, final int viewportH)
       throws Exception {
+    return (HTMLDocumentImpl) layoutWithRoot(html, viewportW, viewportH).getModelNode();
+  }
+
+  private static RBlock layoutWithRoot(final String html, final int viewportW, final int viewportH)
+      throws Exception {
     final FakeUserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
     final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac);
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(
@@ -186,7 +194,21 @@ class RFlexLayoutTest {
     final RBlock root = new RBlock(doc, 0, uac, null, STUB_FRAME_CONTEXT,
         new StubRenderableContainer(viewportW, viewportH));
     root.layout(viewportW, viewportH, true, true, null, false);
-    return doc;
+    return root;
+  }
+
+  private static BufferedImage paintRoot(final RBlock root, final int w, final int h) {
+    final BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+    final Graphics2D g = img.createGraphics();
+    try {
+      g.setClip(0, 0, w, h);
+      g.setColor(Color.WHITE);
+      g.fillRect(0, 0, w, h);
+      root.paint(g);
+    } finally {
+      g.dispose();
+    }
+    return img;
   }
 
   private static BaseElementRenderable renderable(final HTMLDocumentImpl doc, final String id) {
@@ -905,5 +927,287 @@ class RFlexLayoutTest {
     // Column: baseline falls back to flex-start
     assertEquals(0, renderable(doc, "colA").getX());
     assertEquals(0, renderable(doc, "colB").getX());
+  }
+
+  @Test
+  void relativePositionFlexItemsPreserveFlowAndHitTestAtVisualPosition() throws Exception {
+    final RBlock root = layoutWithRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+        // Positioned flex container with relative items (px and % offsets)
+        + "<div id='posFlex' style='position:relative; display:flex; width:200px; height:100px;'>"
+        + "  <div id='relPx' style='position:relative; left:15px; top:10px; width:40px; height:30px; background:#ff0000;'></div>"
+        + "  <div id='relPct' style='position:relative; right:10%; bottom:20%; width:40px; height:30px; background:#00ff00;'></div>"
+        + "  <div id='sib' style='width:40px; height:30px; background:#0000ff;'></div>"
+        + "</div>"
+        // Static flex container inside positioned RBlock: relative item bubbles up to RBlock
+        + "<div id='ancBlock' style='position:relative; width:220px; height:120px; padding:10px;'>"
+        + "  <div id='statFlex' style='display:flex; width:160px; height:60px; margin:5px;'>"
+        + "    <div id='bubbledRel' style='position:relative; left:25px; top:15px; width:30px; height:20px; background:#ff0000;'></div>"
+        + "    <div id='statSib' style='width:30px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>", 400, 400);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+
+    final BaseElementRenderable relPx = renderable(doc, "relPx");
+    final BaseElementRenderable relPct = renderable(doc, "relPct");
+    final BaseElementRenderable sib = renderable(doc, "sib");
+
+    // Layout origins remain at unshifted flex slots; siblings unaffected
+    assertEquals(0, relPx.getX());
+    assertEquals(0, relPx.getY());
+    assertEquals(px(40), relPct.getX());
+    assertEquals(0, relPct.getY());
+    assertEquals(px(80), sib.getX());
+    assertEquals(0, sib.getY());
+
+    // Visual origins reflect px and % relative offsets (10% of 200 = 20 -> -20, 20% of 100 = 20 -> -20)
+    assertTrue(relPx.isDelegated());
+    assertTrue(relPct.isDelegated());
+    assertFalse(sib.isDelegated());
+    assertEquals(px(15), relPx.getVisualX());
+    assertEquals(px(10), relPx.getVisualY());
+    assertEquals(px(20), relPct.getVisualX());
+    assertEquals(px(-20), relPct.getVisualY());
+
+    // Hit testing hits relPx at shifted spot (20, 35) and NOT at vacated old slot (5, 5)
+    final RFlex posFlex = assertInstanceOf(RFlex.class, renderable(doc, "posFlex"));
+    assertEquals(doc.getElementById("relPx"), posFlex.hitTest(px(20), px(35)).renderable.getModelNode());
+    assertEquals(doc.getElementById("posFlex"), posFlex.hitTest(px(5), px(5)).renderable.getModelNode());
+
+    // Static flex item bubbles relative item up to ancBlock (statFlex has margin:5px)
+    final BaseElementRenderable bubbledRel = renderable(doc, "bubbledRel");
+    final BaseElementRenderable statSib = renderable(doc, "statSib");
+    assertTrue(bubbledRel.isDelegated());
+    assertEquals(px(5), bubbledRel.getX());
+    assertEquals(px(5) + px(25), bubbledRel.getVisualX());
+    assertEquals(px(5) + px(15), bubbledRel.getVisualY());
+    assertEquals(px(5) + px(30), statSib.getX());
+
+    // Paint and check bubbled relative item paints at (ancPad 10 + flexMargin 5 + left 25, posFlex 100 + ancPad 10 + flexMargin 5 + top 15)
+    final int bubbledX = px(10) + px(5) + px(25) + 5;
+    final int bubbledY = px(100) + px(10) + px(5) + px(15) + 5;
+    final BufferedImage img = paintRoot(root, 400, 400);
+    assertEquals(Color.RED.getRGB(), img.getRGB(bubbledX, bubbledY));
+    assertEquals(doc.getElementById("bubbledRel"), root.hitTest(bubbledX, bubbledY).renderable.getModelNode());
+  }
+
+  @Test
+  void zIndexPaintingAndHitTestingInRFlex() throws Exception {
+    final RBlock root = layoutWithRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+        + "<div id='flex1' style='position:relative; display:flex; width:200px; height:80px;'>"
+        // Negative z-index behind normal flex items
+        + "  <div id='negZ' style='position:absolute; left:10px; top:10px; width:60px; height:60px; z-index:-1; background:#ff0000;'></div>"
+        // Normal flex item (static, z-index 0) at x=0..50
+        + "  <div id='norm' style='width:50px; height:50px; background:#00ff00;'></div>"
+        // Static flex item with positive z-index (CSS Flexbox 5.4) at x=50..100
+        + "  <div id='staticZ3' style='width:50px; height:50px; z-index:3; background:#0000ff;'></div>"
+        // Relative item with z-index 1 shifted left into staticZ3: x=70..120 (paints behind staticZ3)
+        + "  <div id='relZ1' style='position:relative; left:-30px; width:50px; height:50px; z-index:1; background:#ffff00;'></div>"
+        // Absolute item with z-index 5 at x=60..90, y=15..45 (paints on top of everything)
+        + "  <div id='absZ5' style='position:absolute; left:60px; top:15px; width:30px; height:30px; z-index:5; background:#ff00ff;'></div>"
+        + "</div>"
+        // Equal z-index tie-breaking: order:2 paints after order:1; DOM order breaks ties between rel & abs
+        + "<div id='flexTie' style='position:relative; display:flex; width:200px; height:80px;'>"
+        + "  <div id='ord2' style='position:relative; order:2; left:-30px; width:40px; height:40px; z-index:1; background:#ff0000;'></div>"
+        + "  <div id='ord1' style='position:relative; order:1; width:40px; height:40px; z-index:1; background:#00ff00;'></div>"
+        + "</div>"
+        + "<div id='flexDomTie' style='position:relative; display:flex; width:200px; height:80px;'>"
+        + "  <div id='domRel' style='position:relative; width:40px; height:40px; z-index:1; background:#ff0000;'></div>"
+        + "  <div id='domAbs' style='position:absolute; left:10px; top:0; width:40px; height:40px; z-index:1; background:#0000ff;'></div>"
+        + "</div>"
+        + "</body></html>", 300, 300);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+    final BufferedImage img = paintRoot(root, 300, 300);
+    final RFlex flex1 = assertInstanceOf(RFlex.class, renderable(doc, "flex1"));
+
+    // Inside norm (x=15, y=15): norm (green) covers negZ (red)
+    assertEquals(Color.GREEN.getRGB(), img.getRGB(px(15), px(15)));
+    assertEquals(doc.getElementById("norm"), flex1.hitTest(px(15), px(15)).renderable.getModelNode());
+
+    // Outside norm but inside negZ (x=15, y=55): negZ (red) is visible and hittable
+    assertEquals(Color.RED.getRGB(), img.getRGB(px(15), px(55)));
+    assertEquals(doc.getElementById("negZ"), flex1.hitTest(px(15), px(55)).renderable.getModelNode());
+
+    // Static flex item staticZ3 (x=50..100): covers relZ1 (z=1, x=70..120) at x=80, y=5
+    assertEquals(Color.BLUE.getRGB(), img.getRGB(px(80), px(5)));
+    assertEquals(doc.getElementById("staticZ3"), flex1.hitTest(px(80), px(5)).renderable.getModelNode());
+
+    // absZ5 (x=60..90, y=15..45) covers staticZ3 (z=3) at x=75, y=25
+    assertEquals(Color.MAGENTA.getRGB(), img.getRGB(px(75), px(25)));
+    assertEquals(doc.getElementById("absZ5"), flex1.hitTest(px(75), px(25)).renderable.getModelNode());
+
+    // relZ1 alone at x=110, y=25
+    assertEquals(Color.YELLOW.getRGB(), img.getRGB(px(110), px(25)));
+    assertEquals(doc.getElementById("relZ1"), flex1.hitTest(px(110), px(25)).renderable.getModelNode());
+
+    // flexTie: ord1 is at x=0..40, ord2 is at x=40..80 shifted left:-30 -> overlap -> ord2 paints on top
+    assertEquals(Color.RED.getRGB(), img.getRGB(px(20), px(80) + px(20)));
+
+    // flexDomTie: domRel (DOM 0) vs domAbs (DOM 1), both z=1 -> domAbs paints on top
+    assertEquals(Color.BLUE.getRGB(), img.getRGB(px(20), px(80) + px(80) + px(20)));
+  }
+
+  @Test
+  void positionedRFlexContainingBlockExplicitStaticMixedAndPercentageSizes() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        // 1. Explicit insets with margin, border, padding (padding-box coords)
+        + "<div id='cb1' style='position:relative; display:flex; width:200px; height:100px; margin:10px; border:5px solid black; padding:15px;'>"
+        + "  <div id='aTL' style='position:absolute; left:0; top:0; width:20px; height:20px;'></div>"
+        + "  <div id='aRB' style='position:absolute; right:0; bottom:0; width:20px; height:20px;'></div>"
+        + "</div>"
+        // 2. Static position with justify-content:center, align-items:center + margin/border/padding
+        + "<div id='cb2' style='position:relative; display:flex; justify-content:center; align-items:center; width:200px; height:100px; margin:10px; border:5px solid black; padding:15px;'>"
+        + "  <div id='aStaticCenter' style='position:absolute; width:40px; height:20px;'></div>"
+        + "  <div id='aSelfEnd' style='position:absolute; align-self:flex-end; width:40px; height:20px;'></div>"
+        + "  <div id='aMixedTop' style='position:absolute; top:10px; width:40px; height:20px;'></div>"
+        + "  <div id='aMixedLeft' style='position:absolute; left:10px; width:40px; height:20px;'></div>"
+        + "</div>"
+        // 3. Column + row-reverse + wrap-reverse static position
+        + "<div id='cbCol' style='position:relative; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; width:120px; height:100px;'>"
+        + "  <div id='aCol' style='position:absolute; width:40px; height:20px;'></div>"
+        + "</div>"
+        + "<div id='cbRev' style='position:relative; display:flex; flex-direction:row-reverse; flex-wrap:wrap-reverse; justify-content:flex-start; align-items:flex-start; width:120px; height:80px;'>"
+        + "  <div id='aRev' style='position:absolute; width:30px; height:20px;'></div>"
+        + "</div>"
+        // 4. Auto-height positioned RFlex with % width and % height on abs child
+        + "<div id='cbAutoH' style='position:relative; display:flex; width:200px; padding:10px;'>"
+        + "  <div style='width:50px; height:80px;'></div>"
+        + "  <div id='aPct' style='position:absolute; left:0; top:0; width:50%; height:50%;'></div>"
+        + "</div>"
+        + "</body></html>", 600, 800);
+
+    // cb1 padding box starts at (margin 10 + border 5) and has inner size (200 + 2*15)x(100 + 2*15)
+    final int cb1PadOrigin = px(10) + px(5);
+    final int cb1InnerW = px(200) + 2 * px(15);
+    final int cb1InnerH = px(100) + 2 * px(15);
+    assertEquals(cb1PadOrigin, renderable(doc, "aTL").getX());
+    assertEquals(cb1PadOrigin, renderable(doc, "aTL").getY());
+    assertEquals(cb1PadOrigin + cb1InnerW - px(20), renderable(doc, "aRB").getX());
+    assertEquals(cb1PadOrigin + cb1InnerH - px(20), renderable(doc, "aRB").getY());
+
+    // cb2 content box starts at (margin 10 + border 5 + padding 15), content size 200x100
+    final int cb2PadOrigin = px(10) + px(5);
+    final int cb2ContentOrigin = cb2PadOrigin + px(15);
+    assertEquals(cb2ContentOrigin + (px(200) - px(40)) / 2, renderable(doc, "aStaticCenter").getX());
+    assertEquals(cb2ContentOrigin + (px(100) - px(20)) / 2, renderable(doc, "aStaticCenter").getY());
+    assertEquals(cb2ContentOrigin + (px(200) - px(40)) / 2, renderable(doc, "aSelfEnd").getX());
+    assertEquals(cb2ContentOrigin + (px(100) - px(20)), renderable(doc, "aSelfEnd").getY());
+    assertEquals(cb2ContentOrigin + (px(200) - px(40)) / 2, renderable(doc, "aMixedTop").getX());
+    assertEquals(cb2PadOrigin + px(10), renderable(doc, "aMixedTop").getY());
+    assertEquals(cb2PadOrigin + px(10), renderable(doc, "aMixedLeft").getX());
+    assertEquals(cb2ContentOrigin + (px(100) - px(20)) / 2, renderable(doc, "aMixedLeft").getY());
+
+    // Column & reverse
+    assertEquals((px(120) - px(40)) / 2, renderable(doc, "aCol").getX());
+    assertEquals(px(100) - px(20), renderable(doc, "aCol").getY());
+    assertEquals(px(120) - px(30), renderable(doc, "aRev").getX());
+    assertEquals(px(80) - px(20), renderable(doc, "aRev").getY());
+
+    // Auto-height positioned RFlex: padding-box is (200 + 2*10)x(80 + 2*10) -> 50%
+    assertEquals((px(200) + 2 * px(10)) / 2, renderable(doc, "aPct").getWidth());
+    assertEquals((px(80) + 2 * px(10)) / 2, renderable(doc, "aPct").getHeight());
+  }
+
+  @Test
+  void nestedAbsDescendantStaticFlexEscapeAndFixedRoot() throws Exception {
+    final RBlock root = layoutWithRoot(
+        "<html><body style='margin:0'>"
+        // 1. Nested position:absolute inside a static flex item of a positioned RFlex
+        + "<div id='posFlex' style='position:relative; display:flex; width:300px; height:100px; padding:10px;'>"
+        + "  <div id='item1' style='width:80px; height:40px;'></div>"
+        + "  <div id='item2' style='width:100px; height:50px; margin-left:20px; padding:5px;'>"
+        + "    <div id='nestedExplicit' style='position:absolute; left:12px; top:8px; width:20px; height:20px;'></div>"
+        + "    <div id='nestedStatic' style='position:absolute; width:20px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // 2. Abs child of a static RFlex inside a positioned RBlock escapes to RBlock with flex static position
+        + "<div id='posBlock' style='position:relative; width:300px; height:120px; padding:10px;'>"
+        + "  <div id='staticFlex' style='display:flex; justify-content:flex-end; align-items:center; width:200px; height:80px;'>"
+        + "    <div id='escapedAbs' style='position:absolute; width:30px; height:20px;'></div>"
+        + "    <div id='fixedChild' style='position:fixed; left:5px; top:5px; width:15px; height:15px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>", 500, 500);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+
+    final BaseElementRenderable nestedExplicit = renderable(doc, "nestedExplicit");
+    final BaseElementRenderable nestedStatic = renderable(doc, "nestedStatic");
+    // Explicit left:12, top:8 relative to posFlex padding-box (0, 0)
+    assertEquals(px(12), nestedExplicit.getX());
+    assertEquals(px(8), nestedExplicit.getY());
+    // Static pos of nestedStatic inside item2 relative to posFlex padding-box
+    assertEquals(px(10) + px(80) + px(20) + px(5), nestedStatic.getX());
+    assertEquals(px(10) + px(5), nestedStatic.getY());
+
+    // No duplicate entries in posFlex.getRenderables(false)
+    final RFlex posFlex = assertInstanceOf(RFlex.class, renderable(doc, "posFlex"));
+    final List<Renderable> posFlexRenderables = new ArrayList<>();
+    posFlex.getRenderables(false).forEachRemaining(posFlexRenderables::add);
+    assertEquals(4, posFlexRenderables.size());
+
+    // escapedAbs escapes staticFlex to posBlock; staticFlex starts at posBlock padding-box (px(10), px(10))
+    assertEquals(px(10) + (px(200) - px(30)), renderable(doc, "escapedAbs").getX());
+    assertEquals(px(10) + (px(80) - px(20)) / 2, renderable(doc, "escapedAbs").getY());
+
+    // fixedChild escapes to root RBlock
+    assertEquals(px(5), renderable(doc, "fixedChild").getX());
+    assertEquals(px(5), renderable(doc, "fixedChild").getY());
+  }
+
+  @Test
+  void overflowHiddenClippingAndPositionedRFlexItself() throws Exception {
+    final RBlock root = layoutWithRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+        // 1. Positioned RFlex with overflow:hidden clips abs & rel children in paint & hitTest
+        + "<div id='clipPosFlex' style='position:relative; display:flex; overflow:hidden; width:100px; height:60px;'>"
+        + "  <div id='clipRel' style='position:relative; left:80px; width:40px; height:40px; background:#ff0000;'></div>"
+        + "  <div id='clipAbs' style='position:absolute; left:80px; top:40px; width:40px; height:40px; background:#00ff00;'></div>"
+        + "</div>"
+        // 2. Static RFlex with overflow:hidden clips bubbled rel item but NOT escaped abs item
+        + "<div id='ancRBlock' style='position:relative; width:200px; height:100px;'>"
+        + "  <div id='clipStatFlex' style='display:flex; overflow:hidden; width:80px; height:50px;'>"
+        + "    <div id='statClipRel' style='position:relative; left:60px; width:40px; height:30px; background:#ff0000;'></div>"
+        + "    <div id='statFreeAbs' style='position:absolute; left:120px; top:10px; width:30px; height:30px; background:#0000ff;'></div>"
+        + "  </div>"
+        + "</div>"
+        // 3. RFlex itself positioned relative and absolute inside RBlock
+        + "<div id='relSelfFlex' style='position:relative; left:20px; top:10px; display:flex; width:100px; height:30px;'>"
+        + "  <div id='relSelfChild' style='width:40px; height:20px;'></div>"
+        + "</div>"
+        + "<div id='absAnc' style='position:relative; width:200px; height:100px;'>"
+        + "  <div id='absSelfFlex' style='position:absolute; left:20px; right:40px; top:15px; height:40px; display:flex;'>"
+        + "    <div style='width:30px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>", 300, 400);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+    final BufferedImage img = paintRoot(root, 300, 400);
+
+    final RFlex clipPosFlex = assertInstanceOf(RFlex.class, renderable(doc, "clipPosFlex"));
+    // Inside clipPosFlex -> red/green; outside right/bottom edge -> clipped (white)
+    assertEquals(Color.RED.getRGB(), img.getRGB(px(80) + 2, 10));
+    assertEquals(Color.WHITE.getRGB(), img.getRGB(px(100) + 2, 10));
+    assertEquals(Color.GREEN.getRGB(), img.getRGB(px(80) + 2, px(40) + 5));
+    assertEquals(Color.WHITE.getRGB(), img.getRGB(px(80) + 2, px(60) + 5));
+    assertEquals(doc.getElementById("clipRel"), clipPosFlex.hitTest(px(80) + 2, 10).renderable.getModelNode());
+    assertEquals(doc.getElementById("clipPosFlex"), clipPosFlex.hitTest(px(100) + 2, 10).renderable.getModelNode());
+
+    // Static RFlex overflow:hidden clips bubbled relative item at px(80), leaves escaped abs visible
+    assertEquals(Color.RED.getRGB(), img.getRGB(px(60) + 5, px(60) + 10));
+    assertEquals(Color.WHITE.getRGB(), img.getRGB(px(80) + 5, px(60) + 10));
+    assertEquals(Color.BLUE.getRGB(), img.getRGB(px(120) + 5, px(60) + px(10) + 5));
+
+    // RFlex itself positioned relative & absolute
+    final RFlex relSelfFlex = assertInstanceOf(RFlex.class, renderable(doc, "relSelfFlex"));
+    assertTrue(relSelfFlex.isDelegated());
+    assertEquals(px(20), relSelfFlex.getVisualX());
+    final RFlex absSelfFlex = assertInstanceOf(RFlex.class, renderable(doc, "absSelfFlex"));
+    assertEquals(px(20), absSelfFlex.getX());
+    assertEquals(px(15), absSelfFlex.getY());
+    assertEquals(px(200) - px(20) - px(40), absSelfFlex.getWidth());
+    assertEquals(px(40), absSelfFlex.getHeight());
   }
 }

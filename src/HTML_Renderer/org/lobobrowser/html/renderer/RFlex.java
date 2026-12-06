@@ -69,6 +69,33 @@ class RFlex extends BaseBlockyRenderable {
   private int otherOrdinal;
   private Integer firstBaselineOffset = null;
 
+  private static final class FlexEntry {
+    final @NonNull BaseElementRenderable renderable;
+    final int domIndex;
+
+    FlexEntry(final @NonNull BaseElementRenderable renderable, final int domIndex) {
+      this.renderable = renderable;
+      this.domIndex = domIndex;
+    }
+  }
+
+  private static final class AbsChild {
+    final HTMLElementImpl element;
+    final @NonNull BaseElementRenderable renderable;
+    final RenderState renderState;
+    final int position;
+    final int domIndex;
+
+    AbsChild(final HTMLElementImpl element, final @NonNull BaseElementRenderable renderable,
+        final RenderState renderState, final int position, final int domIndex) {
+      this.element = element;
+      this.renderable = renderable;
+      this.renderState = renderState;
+      this.position = position;
+      this.domIndex = domIndex;
+    }
+  }
+
   public RFlex(final HTMLElementImpl modelNode, final int listNesting, final UserAgentContext pcontext,
       final HtmlRendererContext rcontext, final FrameContext frameContext, final RenderableContainer container) {
     super(container, modelNode, pcontext);
@@ -206,15 +233,24 @@ class RFlex extends BaseBlockyRenderable {
     }
 
     try {
+      final Collection<PositionedRenderable> prs = this.positionedRenderables;
+      if (prs != null) {
+        for (final PositionedRenderable pr : prs) {
+          if (pr.renderable.getZIndex() < 0) {
+            pr.paint(paintG);
+          }
+        }
+      }
       for (final BaseElementRenderable item : this.flexItems) {
         if (!item.isDelegated()) {
           item.paintTranslated(paintG);
         }
       }
-      final Collection<PositionedRenderable> prs = this.positionedRenderables;
       if (prs != null) {
         for (final PositionedRenderable pr : prs) {
-          pr.paint(paintG);
+          if (pr.renderable.getZIndex() >= 0) {
+            pr.paint(paintG);
+          }
         }
       }
     } finally {
@@ -248,6 +284,7 @@ class RFlex extends BaseBlockyRenderable {
     }
     this.otherOrdinal = 0;
     this.firstBaselineOffset = null;
+    this.setDelegator(null);
     this.clearGUIComponents();
     this.clearDelayedPairs();
     this.flexItems.clear();
@@ -364,13 +401,18 @@ class RFlex extends BaseBlockyRenderable {
     this.setActiveDefiniteContentSize(definiteInnerW != null, definiteInnerH != null);
     try {
       final NodeImpl rootNode = (NodeImpl) this.modelNode;
+      final List<FlexEntry> flexEntries = new ArrayList<>();
+      final List<AbsChild> absChildren = new ArrayList<>();
       if (rootNode != null) {
-        collectChildren(rootNode, availItemW, availItemH, insets.left, insets.top, sizeOnly);
+        collectChildren(rootNode, flexEntries, absChildren, new int[] { 0 });
       }
       // CSS Flexbox §5.4: Visual/layout order follows `order`, stable on DOM order.
-      this.flexItems.sort((a, b) -> Integer.compare(
-          a.getModelNode().getRenderState().getOrder(),
-          b.getModelNode().getRenderState().getOrder()));
+      flexEntries.sort((a, b) -> Integer.compare(
+          a.renderable.getModelNode().getRenderState().getOrder(),
+          b.renderable.getModelNode().getRenderState().getOrder()));
+      for (final FlexEntry entry : flexEntries) {
+        this.flexItems.add(entry.renderable);
+      }
 
       count = this.flexItems.size();
       Integer effectiveInnerW = definiteInnerW;
@@ -742,9 +784,24 @@ class RFlex extends BaseBlockyRenderable {
       final int finalAvailW = Math.max(0, layoutResult.containerInnerWidth);
       final int finalAvailH = Math.max(0, layoutResult.containerInnerHeight);
 
+      this.clearDelayedPairs();
+      this.clearGUIComponents();
+
+      int absIdx = 0;
+      final int absCount = absChildren.size();
       for (int i = 0; i < count; i++) {
-        final BaseElementRenderable item = this.flexItems.get(i);
+        final FlexEntry entry = flexEntries.get(i);
+        while (absIdx < absCount && absChildren.get(absIdx).domIndex < entry.domIndex) {
+          layoutAndScheduleAbsChild(absChildren.get(absIdx++), effectiveContainerSpec,
+              layoutResult.containerInnerWidth, layoutResult.containerInnerHeight,
+              availItemW, availItemH, sizeOnly);
+        }
+
+        final BaseElementRenderable item = entry.renderable;
         final FlexLayoutSolver.ItemPlacement placement = layoutResult.items.get(i);
+
+        item.setDelegator(null);
+        bubbleUpIfRelativeOrZIndexed(item);
 
         try {
           item.setFlexLayoutOverrides(Integer.valueOf(placement.contentWidth),
@@ -762,6 +819,11 @@ class RFlex extends BaseBlockyRenderable {
         if (item instanceof RUIControl) {
           this.addComponent(((RUIControl) item).widget.getComponent());
         }
+      }
+      while (absIdx < absCount) {
+        layoutAndScheduleAbsChild(absChildren.get(absIdx++), effectiveContainerSpec,
+            layoutResult.containerInnerWidth, layoutResult.containerInnerHeight,
+            availItemW, availItemH, sizeOnly);
       }
 
       // CSS Flexbox §8.5: Export container first baseline from first-line baseline participant (or first item).
@@ -808,8 +870,8 @@ class RFlex extends BaseBlockyRenderable {
     this.sendDelayedPairsToParent();
   }
 
-  private void collectChildren(final NodeImpl node, final int availItemW, final int availItemH,
-      final int contentOriginX, final int contentOriginY, final boolean sizeOnly) {
+  private void collectChildren(final NodeImpl node, final List<FlexEntry> flexEntries,
+      final List<AbsChild> absChildren, final int[] domCounter) {
     final NodeImpl[] children = RBlockViewport.getAllNodeChildren(node);
     if (children == null) {
       return;
@@ -820,17 +882,18 @@ class RFlex extends BaseBlockyRenderable {
       if (nodeType == Node.TEXT_NODE) {
         pendingText.add(child);
       } else if (nodeType == Node.DOCUMENT_FRAGMENT_NODE) {
-        flushPendingText(node, pendingText);
-        collectChildren(child, availItemW, availItemH, contentOriginX, contentOriginY, sizeOnly);
+        flushPendingText(node, pendingText, flexEntries, domCounter);
+        collectChildren(child, flexEntries, absChildren, domCounter);
       } else if (nodeType == Node.ELEMENT_NODE && child instanceof HTMLElementImpl) {
-        flushPendingText(node, pendingText);
-        processElementChild((HTMLElementImpl) child, availItemW, availItemH, contentOriginX, contentOriginY, sizeOnly);
+        flushPendingText(node, pendingText, flexEntries, domCounter);
+        processElementChild((HTMLElementImpl) child, flexEntries, absChildren, domCounter);
       }
     }
-    flushPendingText(node, pendingText);
+    flushPendingText(node, pendingText, flexEntries, domCounter);
   }
 
-  private void flushPendingText(final NodeImpl parentNode, final List<NodeImpl> pendingText) {
+  private void flushPendingText(final NodeImpl parentNode, final List<NodeImpl> pendingText,
+      final List<FlexEntry> flexEntries, final int[] domCounter) {
     if (pendingText.isEmpty()) {
       return;
     }
@@ -860,13 +923,13 @@ class RFlex extends BaseBlockyRenderable {
       anonBlock.setOriginalParent(this);
       anonBlock.setCollapseTop(false);
       anonBlock.setCollapseBottom(false);
-      this.flexItems.add(anonBlock);
+      flexEntries.add(new FlexEntry(anonBlock, domCounter[0]++));
     }
     pendingText.clear();
   }
 
-  private void processElementChild(final HTMLElementImpl element, final int availItemW, final int availItemH,
-      final int contentOriginX, final int contentOriginY, final boolean sizeOnly) {
+  private void processElementChild(final HTMLElementImpl element, final List<FlexEntry> flexEntries,
+      final List<AbsChild> absChildren, final int[] domCounter) {
     final String upperTag = element.getNodeName().toUpperCase();
     if (RBlockViewport.isNonRenderedTag(upperTag, this.userAgentContext)) {
       return;
@@ -886,25 +949,13 @@ class RFlex extends BaseBlockyRenderable {
     if (renderable == null) {
       return;
     }
+    renderable.setDelegator(null);
     renderable.setOriginalParent(this);
     renderable.setParent(this);
 
     final int position = childRs.getPosition();
     if (position == RenderState.POSITION_ABSOLUTE || position == RenderState.POSITION_FIXED) {
-      final JStyleProperties style = element.getCurrentStyle();
-      final boolean absolute = position == RenderState.POSITION_ABSOLUTE;
-      final RenderableContainer containingBlock = absolute
-          ? RBlockViewport.getPositionedAncestor(this)
-          : RBlockViewport.getRootContainer(this);
-      final DelayedPair pair = new DelayedPair(this, containingBlock, renderable,
-          style.getLeft(), style.getRight(), style.getTop(), style.getBottom(),
-          style.getWidth(), style.getHeight(), childRs, contentOriginX, contentOriginY, position);
-      this.addDelayedPair(pair);
-      if (renderable instanceof BaseBlockyRenderable) {
-        ((BaseBlockyRenderable) renderable).layout(availItemW, availItemH, false, false, null, sizeOnly);
-      } else {
-        renderable.layout(availItemW, availItemH, sizeOnly);
-      }
+      absChildren.add(new AbsChild(element, renderable, childRs, position, domCounter[0]++));
       return;
     }
 
@@ -913,7 +964,82 @@ class RFlex extends BaseBlockyRenderable {
       rb.setCollapseTop(false);
       rb.setCollapseBottom(false);
     }
-    this.flexItems.add(renderable);
+    flexEntries.add(new FlexEntry(renderable, domCounter[0]++));
+  }
+
+  private void bubbleUpIfRelativeOrZIndexed(final @NonNull BaseElementRenderable item) {
+    final ModelNode node = item.getModelNode();
+    if (!(node instanceof HTMLElementImpl)) {
+      return;
+    }
+    final RenderState itemRs = node.getRenderState();
+    if (itemRs == null) {
+      return;
+    }
+    final int position = itemRs.getPosition();
+    final boolean isRelative = position == RenderState.POSITION_RELATIVE;
+    final boolean isZIndexedStatic = (position == RenderState.POSITION_STATIC) && (item.getZIndex() != 0);
+    if (isRelative || isZIndexedStatic) {
+      final RenderableContainer containingBlock = RBlockViewport.getPositionedAncestor(this);
+      this.addDelayedPair(new DelayedPair(this, containingBlock, item,
+          null, null, null, null, null, null, null, 0, 0, RenderState.POSITION_RELATIVE));
+      if (item instanceof RUIControl) {
+        this.addComponent(((RUIControl) item).widget.getComponent());
+      }
+    }
+  }
+
+  private void layoutAndScheduleAbsChild(final AbsChild absChild, final FlexLayoutSolver.ContainerSpec containerSpec,
+      final int containerInnerWidth, final int containerInnerHeight,
+      final int availItemW, final int availItemH, final boolean sizeOnly) {
+    final boolean absolute = absChild.position == RenderState.POSITION_ABSOLUTE;
+    final RenderableContainer containingBlock = absolute
+        ? RBlockViewport.getPositionedAncestor(this)
+        : RBlockViewport.getRootContainer(this);
+    final int absAvailW = (containingBlock == this) ? Math.max(0, this.getInnerWidth()) : availItemW;
+    final int absAvailH = (containingBlock == this) ? Math.max(0, this.getInnerHeight()) : availItemH;
+    final int pairsBefore = this.delayedPairs == null ? 0 : this.delayedPairs.size();
+    final boolean prevDefW = this.hasDefiniteContentWidth();
+    final boolean prevDefH = this.hasDefiniteContentHeight();
+    if (containingBlock == this) {
+      this.setActiveDefiniteContentSize(true, true);
+    }
+    try {
+      if (absChild.renderable instanceof BaseBlockyRenderable) {
+        ((BaseBlockyRenderable) absChild.renderable).layout(absAvailW, absAvailH, false, false, null, sizeOnly);
+      } else {
+        absChild.renderable.layout(absAvailW, absAvailH, sizeOnly);
+      }
+    } finally {
+      if (containingBlock == this) {
+        this.setActiveDefiniteContentSize(prevDefW, prevDefH);
+      }
+    }
+    if (absChild.renderable instanceof RUIControl) {
+      this.addComponent(((RUIControl) absChild.renderable).widget.getComponent());
+    }
+    final FlexLayoutSolver.StaticPosition staticPos = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        containerSpec, containerInnerWidth, containerInnerHeight,
+        absChild.renderable.getWidth(), absChild.renderable.getHeight(),
+        mapAlignSelf(absChild.renderState.getAlignSelf()));
+    final int padLeft = this.paddingInsets != null ? this.paddingInsets.left : 0;
+    final int padTop = this.paddingInsets != null ? this.paddingInsets.top : 0;
+    final int initX = padLeft + staticPos.x;
+    final int initY = padTop + staticPos.y;
+    final JStyleProperties style = absChild.element.getCurrentStyle();
+    final DelayedPair pair = new DelayedPair(this, containingBlock, absChild.renderable,
+        style.getLeft(), style.getRight(), style.getTop(), style.getBottom(),
+        style.getWidth(), style.getHeight(), absChild.renderState, initX, initY, absChild.position);
+    insertDelayedPairAt(pairsBefore, pair);
+  }
+
+  @SuppressWarnings("unchecked")
+  private void insertDelayedPairAt(final int index, final DelayedPair pair) {
+    if (this.delayedPairs instanceof List && index >= 0 && index < this.delayedPairs.size()) {
+      ((List<DelayedPair>) this.delayedPairs).add(index, pair);
+    } else {
+      this.addDelayedPair(pair);
+    }
   }
 
   private BaseElementRenderable getOrCreateChildRenderable(final HTMLElementImpl element,
@@ -1278,12 +1404,17 @@ class RFlex extends BaseBlockyRenderable {
     others.add(new PositionedRenderable(renderable, verticalAlignable, this.otherOrdinal++, isFloat, isFixed, false));
     renderable.setParent(this);
     if (renderable instanceof RUIControl) {
-      this.container.addComponent(((RUIControl) renderable).widget.getComponent());
+      this.addComponent(((RUIControl) renderable).widget.getComponent());
     }
   }
 
   private void importDelayedPair(final DelayedPair pair) {
     final BoundableRenderable r = pair.positionPairChild();
+    if (!pair.isRelative) {
+      final Insets mb = this.getInsetsMarginBorder(false, false);
+      r.setX(r.getX() + mb.left);
+      r.setY(r.getY() + mb.top);
+    }
     this.addPositionedRenderable(r, false, false, pair.isFixed);
   }
 
@@ -1298,31 +1429,153 @@ class RFlex extends BaseBlockyRenderable {
   }
 
   @Override
-  public RenderableSpot getLowestRenderableSpot(final int x, final int y) {
+  public Rectangle getClipBounds() {
+    final boolean xVisible = isOverflowVisible(this.overflowX);
+    final boolean yVisible = isOverflowVisible(this.overflowY);
+    if (xVisible && yVisible) {
+      return null;
+    }
+    final Insets insets = this.getInsetsMarginBorder(false, false);
+    return new Rectangle(insets.left, insets.top,
+        Math.max(0, this.width - insets.left - insets.right),
+        Math.max(0, this.height - insets.top - insets.bottom));
+  }
+
+  @Override
+  public Rectangle getClipBoundsWithoutInsets() {
+    return this.getClipBounds();
+  }
+
+  @Override
+  public int getVisualWidth() {
+    int maxW = super.getVisualWidth();
+    if (!isOverflowVisible(this.overflowX)) {
+      return maxW;
+    }
+    for (final BaseElementRenderable item : this.flexItems) {
+      if (!item.isDelegated()) {
+        maxW = Math.max(maxW, item.getVisualX() + item.getVisualWidth());
+      }
+    }
     final Collection<PositionedRenderable> prs = this.positionedRenderables;
     if (prs != null) {
       for (final PositionedRenderable pr : prs) {
-        final BoundableRenderable r = pr.renderable;
-        final RenderableSpot spot = r.getLowestRenderableSpot(x - r.getVisualX(), y - r.getVisualY());
-        if (spot != null) {
-          return spot;
+        if (!pr.isDelegated()) {
+          final Rectangle vb = pr.getVisualBounds();
+          maxW = Math.max(maxW, vb.x + vb.width);
         }
       }
     }
+    return maxW;
+  }
+
+  @Override
+  public int getVisualHeight() {
+    int maxH = super.getVisualHeight();
+    if (!isOverflowVisible(this.overflowY)) {
+      return maxH;
+    }
+    for (final BaseElementRenderable item : this.flexItems) {
+      if (!item.isDelegated()) {
+        maxH = Math.max(maxH, item.getVisualY() + item.getVisualHeight());
+      }
+    }
+    final Collection<PositionedRenderable> prs = this.positionedRenderables;
+    if (prs != null) {
+      for (final PositionedRenderable pr : prs) {
+        if (!pr.isDelegated()) {
+          final Rectangle vb = pr.getVisualBounds();
+          maxH = Math.max(maxH, vb.y + vb.height);
+        }
+      }
+    }
+    return maxH;
+  }
+
+  @Override
+  public void setInnerWidth(final Integer newWidth) {
+    if (newWidth == null) {
+      return;
+    }
+    final Insets insets = this.getInsets(false, false);
+    final RenderState rs = this.modelNode == null ? null : this.modelNode.getRenderState();
+    this.width = adjustWidthForBoxSizing(rs, newWidth.intValue()) + insets.left + insets.right;
+  }
+
+  @Override
+  public void setInnerHeight(final Integer newHeight) {
+    if (newHeight == null) {
+      return;
+    }
+    final Insets insets = this.getInsets(false, false);
+    final RenderState rs = this.modelNode == null ? null : this.modelNode.getRenderState();
+    this.height = adjustHeightForBoxSizing(rs, newHeight.intValue()) + insets.top + insets.bottom;
+  }
+
+  @Override
+  public RenderableSpot getLowestRenderableSpot(final int x, final int y) {
+    final SortedSet<PositionedRenderable> prs = this.positionedRenderables;
+    final PositionedRenderable[] prArray = prs == null || prs.isEmpty() ? null : prs.toArray(PositionedRenderable.EMPTY_ARRAY);
+    int index = prArray == null ? -1 : prArray.length - 1;
+
+    if (prArray != null) {
+      for (; index >= 0; index--) {
+        final PositionedRenderable pr = prArray[index];
+        if (pr.renderable.getZIndex() < 0) {
+          break;
+        }
+        if (!pr.isDelegated()) {
+          final Rectangle vb = pr.getVisualBounds();
+          if (vb.contains(x, y)) {
+            final RenderableSpot spot = pr.renderable.getLowestRenderableSpot(x - vb.x, y - vb.y);
+            if (spot != null) {
+              return spot;
+            }
+          }
+        }
+      }
+    }
+
     for (int i = this.flexItems.size() - 1; i >= 0; i--) {
       final BaseElementRenderable item = this.flexItems.get(i);
-      if (!item.isDelegated()) {
+      if (!item.isDelegated() && item.contains(x, y)) {
         final RenderableSpot spot = item.getLowestRenderableSpot(x - item.getVisualX(), y - item.getVisualY());
         if (spot != null) {
           return spot;
         }
       }
     }
+
+    if (prArray != null) {
+      for (; index >= 0; index--) {
+        final PositionedRenderable pr = prArray[index];
+        if (!pr.isDelegated()) {
+          final Rectangle vb = pr.getVisualBounds();
+          if (vb.contains(x, y)) {
+            final RenderableSpot spot = pr.renderable.getLowestRenderableSpot(x - vb.x, y - vb.y);
+            if (spot != null) {
+              return spot;
+            }
+          }
+        }
+      }
+    }
+
     return new RenderableSpot(this, x, y);
   }
 
   @Override
   public RenderableSpot hitTest(final int x, final int y) {
+    final boolean xVisible = isOverflowVisible(this.overflowX);
+    final boolean yVisible = isOverflowVisible(this.overflowY);
+    if (!(xVisible && yVisible)) {
+      final Insets insets = this.getInsetsMarginBorder(false, false);
+      if (x < insets.left || x >= (this.width - insets.right)
+          || y < insets.top || y >= (this.height - insets.bottom)) {
+        return new RenderableSpot(this, x, y);
+      }
+    }
+
     final SortedSet<PositionedRenderable> prs = this.positionedRenderables;
     final PositionedRenderable[] prArray = prs == null || prs.isEmpty() ? null : prs.toArray(PositionedRenderable.EMPTY_ARRAY);
     int index = prArray == null ? -1 : prArray.length - 1;
@@ -1385,12 +1638,16 @@ class RFlex extends BaseBlockyRenderable {
       return list.iterator();
     }
     final List<@NonNull Renderable> all = new ArrayList<>(this.flexItems.size() + prs.size());
-    for (final BaseElementRenderable item : this.flexItems) {
-      all.add(item);
-    }
+    final List<@NonNull Renderable> nonNeg = new ArrayList<>();
     for (final PositionedRenderable pr : prs) {
-      all.add(pr.renderable);
+      if (pr.renderable.getZIndex() < 0) {
+        all.add(pr.renderable);
+      } else {
+        nonNeg.add(pr.renderable);
+      }
     }
+    all.addAll(this.flexItems);
+    all.addAll(nonNeg);
     if (topFirst) {
       Collections.reverse(all);
     }

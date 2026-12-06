@@ -17,6 +17,7 @@ import org.lobobrowser.html.renderer.FlexLayoutSolver.ItemSpec;
 import org.lobobrowser.html.renderer.FlexLayoutSolver.JustifyContent;
 import org.lobobrowser.html.renderer.FlexLayoutSolver.LayoutResult;
 import org.lobobrowser.html.renderer.FlexLayoutSolver.MainAxisResult;
+import org.lobobrowser.html.renderer.FlexLayoutSolver.StaticPosition;
 
 class FlexLayoutSolverTest {
 
@@ -777,5 +778,75 @@ class FlexLayoutSolverTest {
     assertEquals(90, FlexLayoutSolver.resolveShrinkToFitMainSize(nowrapSpec, List.of(a, b), 60));
     assertEquals(60, FlexLayoutSolver.resolveShrinkToFitMainSize(wrapSpec, List.of(a, b), 60));
     assertEquals(50, FlexLayoutSolver.resolveShrinkToFitMainSize(wrapSpec, List.of(a, b), 30));
+  }
+
+  @Test
+  void computeAbsoluteStaticPositionCoversAxesJustifyAlignAndReverse() {
+    // Row direction: all JustifyContent values and AlignSelf/AlignItems
+    assertEquals(0, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.FLEX_START, AlignItems.FLEX_START),
+        200, 100, 40, 20, AlignSelf.AUTO).x);
+    assertEquals(160, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.FLEX_END, AlignItems.FLEX_START),
+        200, 100, 40, 20, AlignSelf.AUTO).x);
+    assertEquals(80, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.CENTER, AlignItems.FLEX_START),
+        200, 100, 40, 20, AlignSelf.AUTO).x);
+    assertEquals(0, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.SPACE_BETWEEN, AlignItems.FLEX_START),
+        200, 100, 40, 20, AlignSelf.AUTO).x);
+    assertEquals(80, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.SPACE_AROUND, AlignItems.FLEX_START),
+        200, 100, 40, 20, AlignSelf.AUTO).x);
+
+    assertEquals(0, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.FLEX_START, AlignItems.STRETCH),
+        200, 100, 40, 20, AlignSelf.AUTO).y);
+    assertEquals(0, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.FLEX_START, AlignItems.BASELINE),
+        200, 100, 40, 20, AlignSelf.AUTO).y);
+    assertEquals(40, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.FLEX_START, AlignItems.CENTER),
+        200, 100, 40, 20, AlignSelf.AUTO).y);
+    assertEquals(80, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.FLEX_START, AlignItems.FLEX_END),
+        200, 100, 40, 20, AlignSelf.AUTO).y);
+
+    // AlignSelf overrides AlignItems
+    final StaticPosition selfOverride = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.CENTER, AlignItems.FLEX_START),
+        200, 100, 40, 20, AlignSelf.FLEX_END);
+    assertEquals(80, selfOverride.x);
+    assertEquals(80, selfOverride.y);
+
+    // Column direction
+    final StaticPosition colCenterEnd = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        columnContainer(100, 200, JustifyContent.FLEX_END, AlignItems.CENTER),
+        200, 100, 40, 20, AlignSelf.AUTO);
+    assertEquals(80, colCenterEnd.x);
+    assertEquals(80, colCenterEnd.y);
+
+    // row-reverse + wrap-reverse mirrors both axes
+    final ContainerSpec rowRevWrapRev = wrappedContainer(true, true, true, 200, 100,
+        JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.FLEX_START);
+    final StaticPosition revPos = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowRevWrapRev, 200, 100, 40, 20, AlignSelf.AUTO);
+    assertEquals(160, revPos.x);
+    assertEquals(80, revPos.y);
+
+    // column-reverse + wrap-reverse
+    final ContainerSpec colRevWrapRev = wrappedContainer(false, true, true, 100, 200,
+        JustifyContent.FLEX_END, AlignItems.FLEX_START, AlignContent.FLEX_START);
+    final StaticPosition colRevPos = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        colRevWrapRev, 200, 100, 40, 20, AlignSelf.AUTO);
+    assertEquals(160, colRevPos.x);
+    assertEquals(0, colRevPos.y);
+
+    // Overflowing child (childSize > containerSize)
+    final StaticPosition overflowEnd = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(100, 50, JustifyContent.FLEX_END, AlignItems.FLEX_END),
+        100, 50, 140, 80, AlignSelf.AUTO);
+    assertEquals(-40, overflowEnd.x);
+    assertEquals(-30, overflowEnd.y);
   }
 }
