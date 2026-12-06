@@ -56,7 +56,7 @@ import org.w3c.dom.html.HTMLHtmlElement;
  * Immediately below an <code>RBlock</code> you will find a node of type
  * {@link RBlockViewport}.
  */
-public class RBlock extends BaseBlockyRenderable {
+public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable {
   // private static final int MAX_CACHE_SIZE = 10;
 
   protected final FrameContext frameContext;
@@ -1200,7 +1200,7 @@ public class RBlock extends BaseBlockyRenderable {
   // return new LayoutValue(resultingWidth, resultingHeight, hscroll, vscroll);
   // }
 
-  private static int getVUnitIncrement(final RenderState renderState) {
+  static int getVUnitIncrement(final RenderState renderState) {
     if (renderState != null) {
       return renderState.getFontMetrics().getHeight();
     } else {
@@ -1576,7 +1576,7 @@ public class RBlock extends BaseBlockyRenderable {
     }
   }
 
-  private static @Nullable Integer computeAlignedOrigin(final int elemStart, final int elemSize, final int vpSize,
+  static @Nullable Integer computeAlignedOrigin(final int elemStart, final int elemSize, final int vpSize,
       final int insetStart, final int currentOrigin, final ScrollLogicalPosition alignment) {
     switch (alignment) {
     case START:
@@ -1623,14 +1623,24 @@ public class RBlock extends BaseBlockyRenderable {
   }
 
   @Override
+  public RCollection getScrollViewport() {
+    return this.bodyLayout;
+  }
+
+  @Override
+  public Point getScrollContentOrigin() {
+    return new Point(0, 0);
+  }
+
+  @Override
   public boolean extractSelectionText(final StringBuffer buffer, final boolean inSelection, final RenderableSpot startPoint,
       final RenderableSpot endPoint) {
-    final boolean result = super.extractSelectionText(buffer, inSelection, startPoint, endPoint);
     final String br = System.getProperty("line.separator");
-    if (inSelection) {
-      buffer.insert(0, br);
+    if (inSelection && (buffer.length() > 0) && !endsWith(buffer, br)) {
+      buffer.append(br);
     }
-    if (result) {
+    final boolean result = super.extractSelectionText(buffer, inSelection, startPoint, endPoint);
+    if (result && (buffer.length() > 0) && !endsWith(buffer, br)) {
       buffer.append(br);
     }
     return result;

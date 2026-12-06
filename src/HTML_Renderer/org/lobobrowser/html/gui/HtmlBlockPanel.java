@@ -85,6 +85,7 @@ import org.lobobrowser.html.renderer.RElement;
 import org.lobobrowser.html.renderer.Renderable;
 import org.lobobrowser.html.renderer.RenderableContainer;
 import org.lobobrowser.html.renderer.RenderableSpot;
+import org.lobobrowser.html.renderer.ScrollableRenderable;
 import org.lobobrowser.html.renderer.TranslatedRenderable;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.ua.UserAgentContext;
@@ -212,16 +213,16 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
    *          If this parameter is true, scrolling will only occur if the
    *          requested bounds are not currently visible vertically.
    */
-  private @Nullable RBlock getDocumentScrollBlock() {
+  private @Nullable ScrollableRenderable getDocumentScrollBlock() {
     final NodeImpl rootNode = getRootNode();
-    RBlock htmlBlock = null;
+    ScrollableRenderable htmlBlock = null;
     if (rootNode instanceof HTMLDocumentImpl) {
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) rootNode;
       final Element docElement = doc.getDocumentElement();
       if (docElement instanceof HTMLElementImpl) {
         final UINode uiNode = ((HTMLElementImpl) docElement).getUINode();
-        if (uiNode instanceof RBlock) {
-          htmlBlock = (RBlock) uiNode;
+        if (uiNode instanceof ScrollableRenderable) {
+          htmlBlock = (ScrollableRenderable) uiNode;
           if (htmlBlock.isScrollable()) {
             return htmlBlock;
           }
@@ -230,8 +231,8 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
       final Element body = doc.getBody();
       if (body instanceof HTMLElementImpl) {
         final UINode uiNode = ((HTMLElementImpl) body).getUINode();
-        if (uiNode instanceof RBlock) {
-          final RBlock bodyBlock = (RBlock) uiNode;
+        if (uiNode instanceof ScrollableRenderable) {
+          final ScrollableRenderable bodyBlock = (ScrollableRenderable) uiNode;
           if (bodyBlock.isScrollable()) {
             return bodyBlock;
           }
@@ -266,7 +267,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
   }
 
   public void scrollTo(final Rectangle bounds, final boolean xIfNeeded, final boolean yIfNeeded) {
-    final RBlock scrollBlock = this.getDocumentScrollBlock();
+    final ScrollableRenderable scrollBlock = this.getDocumentScrollBlock();
     if (scrollBlock != null) {
       scrollBlock.scrollTo(bounds, xIfNeeded, yIfNeeded);
     }
@@ -277,7 +278,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
   }
 
   public void scrollBy(final int xOffset, final int yOffset) {
-    final RBlock block = this.getDocumentScrollBlock();
+    final ScrollableRenderable block = this.getDocumentScrollBlock();
     if (block != null) {
       if (xOffset != 0) {
         block.scrollBy(Adjustable.HORIZONTAL, xOffset);
@@ -337,23 +338,24 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
       return;
     }
     final BoundableRenderable anchorRenderable = (BoundableRenderable) uiNode;
-    final List<RBlock> scrollableBlocks = new ArrayList<>();
+    final List<ScrollableRenderable> scrollableBlocks = new ArrayList<>();
     RCollection curr = node == currentNode ? getParentOrOriginalParent(anchorRenderable)
         : (anchorRenderable instanceof RCollection ? (RCollection) anchorRenderable : getParentOrOriginalParent(anchorRenderable));
     while (curr != null) {
-      if ((curr instanceof RBlock) && ((RBlock) curr).isScrollable()) {
-        scrollableBlocks.add((RBlock) curr);
+      if ((curr instanceof ScrollableRenderable) && ((ScrollableRenderable) curr).isScrollable()) {
+        scrollableBlocks.add((ScrollableRenderable) curr);
       }
       curr = getParentOrOriginalParent(curr);
     }
     if (scrollableBlocks.isEmpty()) {
-      if ((node == currentNode) && (anchorRenderable instanceof RBlock) && ((RBlock) anchorRenderable).isScrollable()) {
-        ((RBlock) anchorRenderable).scrollTo(new Rectangle(0, 0, 0, 0), block, inline);
+      if ((node == currentNode) && (anchorRenderable instanceof ScrollableRenderable)
+          && ((ScrollableRenderable) anchorRenderable).isScrollable()) {
+        ((ScrollableRenderable) anchorRenderable).scrollTo(new Rectangle(0, 0, 0, 0), block, inline);
       }
       return;
     }
-    for (final RBlock sb : scrollableBlocks) {
-      final RCollection viewport = (RCollection) sb.getRBlockViewport();
+    for (final ScrollableRenderable sb : scrollableBlocks) {
+      final RCollection viewport = sb.getScrollViewport();
       final Rectangle bounds;
       if (node == currentNode) {
         final Point origin = getOriginRelativeTo(anchorRenderable, viewport);
@@ -364,6 +366,8 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
         bounds = null;
       }
       if (bounds != null) {
+        final Point contentOrigin = sb.getScrollContentOrigin();
+        bounds.translate(-contentOrigin.x, -contentOrigin.y);
         sb.scrollTo(bounds, block, inline);
       }
     }
@@ -468,17 +472,23 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
     if (uiNode == null) {
       return null;
     }
-    final RBlock scrollBlock = relativeToScrollable ? this.getDocumentScrollBlock() : block;
-    final RBlock effectiveScrollBlock = scrollBlock != null ? scrollBlock : block;
-    final RCollection relativeTo = relativeToScrollable ? (RCollection) effectiveScrollBlock.getRBlockViewport() : (RCollection) block;
+    final ScrollableRenderable scrollBlock = relativeToScrollable ? this.getDocumentScrollBlock() : block;
+    final ScrollableRenderable effectiveScrollBlock = scrollBlock != null ? scrollBlock : block;
+    final RCollection relativeTo = relativeToScrollable ? effectiveScrollBlock.getScrollViewport() : block;
+    final Rectangle bounds;
     if (node == currentNode) {
       final BoundableRenderable br = (BoundableRenderable) uiNode;
       final Point guiPoint = getOriginRelativeTo(br, relativeTo);
       final Dimension size = br.getSize();
-      return new Rectangle(guiPoint, size);
+      bounds = new Rectangle(guiPoint, size);
     } else {
-      return this.scanNodeBounds((RCollection) uiNode, node, relativeTo);
+      bounds = this.scanNodeBounds((RCollection) uiNode, node, relativeTo);
     }
+    if (bounds != null && relativeToScrollable) {
+      final Point contentOrigin = effectiveScrollBlock.getScrollContentOrigin();
+      bounds.translate(-contentOrigin.x, -contentOrigin.y);
+    }
+    return bounds;
   }
 
   /**
@@ -791,15 +801,15 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
     }
   }
 
-  private RBlock getContainingBlock(final Renderable r) {
-    if (r instanceof RBlock) {
-      return (RBlock) r;
+  private @Nullable ScrollableRenderable getContainingScrollable(final Renderable r) {
+    if (r instanceof ScrollableRenderable) {
+      return (ScrollableRenderable) r;
     } else if (r instanceof TranslatedRenderable) {
-      return getContainingBlock(((TranslatedRenderable) r).getChild());
+      return getContainingScrollable(((TranslatedRenderable) r).getChild());
     } else if (r == null) {
       return null;
     } else if (r instanceof BoundableRenderable) {
-      return getContainingBlock(((BoundableRenderable)r).getParent());
+      return getContainingScrollable(((BoundableRenderable) r).getParent());
     } else {
       return null;
     }
@@ -815,13 +825,13 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
         final RenderableSpot hit = this.hitTest(mwe.getX(), mwe.getY());
         final Renderable innerMostRenderable = hit == null ? null : hit.renderable;
         boolean consumed = false;
-        RBlock innerBlock = getContainingBlock(innerMostRenderable);
+        ScrollableRenderable innerScrollable = getContainingScrollable(innerMostRenderable);
         do {
-          if (innerBlock != null) {
-            consumed = innerBlock.scrollByUnits(Adjustable.VERTICAL, units);
-            innerBlock = getContainingBlock(innerBlock.getParent());
+          if (innerScrollable != null) {
+            consumed = innerScrollable.scrollByUnits(Adjustable.VERTICAL, units);
+            innerScrollable = getContainingScrollable(innerScrollable.getParent());
           }
-        } while ((!consumed) && (innerBlock != null));
+        } while ((!consumed) && (innerScrollable != null));
         break;
       }
     }

@@ -87,6 +87,27 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
     }
   }
 
+  protected Iterator<@NonNull ? extends Renderable> getSelectionRenderables() {
+    return this.getRenderables(true);
+  }
+
+  static boolean endsWith(final StringBuffer buffer, final String suffix) {
+    final int suffixLen = suffix.length();
+    if (suffixLen == 0) {
+      return true;
+    }
+    final int bufLen = buffer.length();
+    if (bufLen < suffixLen) {
+      return false;
+    }
+    for (int i = 0; i < suffixLen; i++) {
+      if (buffer.charAt(bufLen - suffixLen + i) != suffix.charAt(i)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   public boolean paintSelection(final Graphics g, boolean inSelection, final RenderableSpot startPoint, final RenderableSpot endPoint) {
     // TODO: Does this work with renderables that are absolutely positioned?
     Point checkPoint1 = null;
@@ -109,7 +130,7 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
         checkPoint1 = endPoint.getPoint();
       }
     }
-    final Iterator<? extends Renderable> i = this.getRenderables(true);
+    final Iterator<? extends Renderable> i = this.getSelectionRenderables();
     if (i != null) {
       while (i.hasNext()) {
         final Object robj = i.next();
@@ -181,7 +202,7 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
         checkPoint1 = endPoint.getPoint();
       }
     }
-    final Iterator<? extends Renderable> i = this.getRenderables(true);
+    final Iterator<? extends Renderable> i = this.getSelectionRenderables();
     if (i != null) {
       while (i.hasNext()) {
         final Renderable rn = i.next();

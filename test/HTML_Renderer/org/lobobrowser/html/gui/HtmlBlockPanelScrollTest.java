@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.awt.Cursor;
 import java.awt.Rectangle;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.io.StringReader;
 import java.net.URL;
 import java.util.Optional;
@@ -32,6 +33,7 @@ import org.lobobrowser.html.parser.InputSourceImpl;
 import org.lobobrowser.html.renderer.FrameContext;
 import org.lobobrowser.html.renderer.RBlock;
 import org.lobobrowser.html.renderer.RenderableSpot;
+import org.lobobrowser.html.renderer.ScrollableRenderable;
 import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.test.FakeUserAgentContext;
 import org.lobobrowser.ua.UserAgentContext;
@@ -371,5 +373,88 @@ class HtmlBlockPanelScrollTest {
     // tbody target scrolls cleanly to top of tbody
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(tbody, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
     assertTrue(Math.abs(scrollOffsetY(htmlBlock) - textStartScroll) <= 4);
+  }
+
+  @Test
+  void scrollToFragmentScrollsNestedScrollableRFlexAndOuterDocument() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='height:300px'>outer spacer</div>"
+        + "<div id='flexScroller' style='display:flex; flex-direction:column; overflow:auto; height:120px; width:300px;'>"
+        + "  <div style='height:250px; flex-shrink:0;'>flex spacer</div>"
+        + "  <div id='flexTarget' style='height:40px; flex-shrink:0;'>Flex Target</div>"
+        + "  <div style='height:250px; flex-shrink:0;'>flex tail</div>"
+        + "</div>"
+        + "<div style='height:400px'>outer tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/flex-frag.html", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    final ScrollableRenderable flexScroller = assertInstanceOf(ScrollableRenderable.class,
+        ((HTMLElementImpl) lp.doc.getElementById("flexScroller")).getUINode());
+    assertTrue(flexScroller.isScrollable());
+
+    scrollToFragmentOnEdt(lp.panel, "flexTarget");
+    assertTrue(-flexScroller.getScrollContentOrigin().y >= px(200),
+        "Inner RFlex should scroll to #flexTarget, originY=" + flexScroller.getScrollContentOrigin().y);
+    assertTrue(scrollOffsetY(htmlBlock) >= px(200),
+        "Outer document should scroll #flexScroller into view, offset=" + scrollOffsetY(htmlBlock));
+  }
+
+  @Test
+  void mouseWheelScrollsNestedRFlexAndBubblesToOuterDocumentAtLimit() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div id='flexScroller' style='display:flex; flex-direction:column; overflow:auto; height:100px; width:300px;'>"
+        + "  <div style='height:150px; flex-shrink:0;'>top</div>"
+        + "  <div style='height:150px; flex-shrink:0;'>bottom</div>"
+        + "</div>"
+        + "<div style='height:500px'>outer tail</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/flex-wheel.html", html);
+    final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    final ScrollableRenderable flexScroller = assertInstanceOf(ScrollableRenderable.class,
+        ((HTMLElementImpl) lp.doc.getElementById("flexScroller")).getUINode());
+    assertTrue(flexScroller.isScrollable());
+    assertEquals(0, flexScroller.getScrollContentOrigin().y);
+    assertEquals(0, scrollOffsetY(htmlBlock));
+
+    // Wheel down inside RFlex scrolls RFlex without scrolling outer document
+    SwingUtilities.invokeAndWait(() -> lp.panel.dispatchEvent(new MouseWheelEvent(
+        lp.panel, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0,
+        50, 50, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 2, 1)));
+    assertTrue(flexScroller.getScrollContentOrigin().y < 0, "Expected RFlex to scroll on wheel down");
+    assertEquals(0, scrollOffsetY(htmlBlock));
+
+    // Scroll RFlex to bottom, then wheel down must bubble to outer document
+    SwingUtilities.invokeAndWait(() -> {
+      flexScroller.scrollTo(new Rectangle(0, 5000, 1, 1), false, false);
+      lp.panel.dispatchEvent(new MouseWheelEvent(
+          lp.panel, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0,
+          50, 50, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 1));
+    });
+    assertTrue(scrollOffsetY(htmlBlock) > 0, "Expected wheel to bubble to outer document at RFlex bottom");
+  }
+
+  @Test
+  void getSelectionTextExtractsAcrossFlexItemsInHtmlBlockPanel() throws Exception {
+    final String html = "<!DOCTYPE html><html><body style='margin:0; font-size:14px;'>"
+        + "<div id='row' style='display:flex; width:300px;'>"
+        + "  <div id='a' style='width:100px;'>Alpha</div>"
+        + "  <div id='b' style='width:100px;'>Beta</div>"
+        + "</div>"
+        + "</body></html>";
+    final LaidOutPanel lp = createAndLayout("https://example.com/flex-sel.html", html);
+    final AtomicReference<String> selectedRef = new AtomicReference<>();
+    SwingUtilities.invokeAndWait(() -> {
+      final RenderableSpot start = lp.panel.getRootRenderable().getLowestRenderableSpot(2, 5);
+      final RenderableSpot end = lp.panel.getRootRenderable().getLowestRenderableSpot(180, 5);
+      lp.panel.setSelectionStart(start);
+      lp.panel.setSelectionEnd(end);
+      selectedRef.set(lp.panel.getSelectionText());
+    });
+    final String selected = selectedRef.get();
+    assertNotNull(selected);
+    assertTrue(selected.contains("Alpha") && selected.contains("Beta"),
+        "Expected Alpha and Beta in selection text, got: " + selected);
+    assertTrue(selected.indexOf("Alpha") < selected.indexOf("Beta"),
+        "Expected Alpha before Beta, got: " + selected);
   }
 }

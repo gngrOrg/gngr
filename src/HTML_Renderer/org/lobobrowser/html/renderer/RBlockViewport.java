@@ -1489,6 +1489,25 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
+  @Override
+  protected Iterator<@NonNull ? extends Renderable> getSelectionRenderables() {
+    final SortedSet<PositionedRenderable> others = this.positionedRenderables;
+    final ArrayList<@NonNull ? extends Renderable> sr = this.seqRenderables;
+    if ((others == null) || others.isEmpty()) {
+      return sr == null ? null : sr.iterator();
+    }
+    final ArrayList<@NonNull Renderable> result = new ArrayList<>((sr == null ? 0 : sr.size()) + others.size());
+    if (sr != null) {
+      result.addAll(sr);
+    }
+    for (final PositionedRenderable pr : others) {
+      if (!pr.isDelegated() && !(pr.renderable instanceof TranslatedRenderable)) {
+        result.add(pr);
+      }
+    }
+    return result.iterator();
+  }
+
   private Iterator<Renderable> getRenderables(final Rectangle clipBounds) {
     final ArrayList<BoundableRenderable> sr = this.seqRenderables;
     Iterator<Renderable> baseIterator = null;
