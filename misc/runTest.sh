@@ -9,7 +9,7 @@ INIT_DIR=`pwd`
 # Install fonts
 mkdir -p ~/.fonts
 cd ~/.fonts
-wget -nc "https://github.com/gngrOrg/grinder/releases/download/v1.0/css-testsuite-fonts-v2.zip"
+wget -nv -nc "https://github.com/gngrOrg/grinder/releases/download/v1.0/css-testsuite-fonts-v2.zip"
 unzip -n css-testsuite-fonts-v2.zip
 rm -rf AhemExtra/
 fc-cache -f
@@ -43,7 +43,7 @@ xvfb-run -s "-dpi 96 -screen 0 900x900x24+32" ant -f src/build.xml -Dgngr.profil
 cd "$TEST_DIR"
 GRINDER_VERSION="1.5.0"
 GRINDER_JAR="grinder-assembly-$GRINDER_VERSION.jar"
-wget -nc "https://github.com/gngrOrg/grinder/releases/download/v${GRINDER_VERSION}/grinder-assembly-${GRINDER_VERSION}.jar"
+wget -nv -nc "https://github.com/gngrOrg/grinder/releases/download/v${GRINDER_VERSION}/grinder-assembly-${GRINDER_VERSION}.jar"
 #cp ~/grinder/target/scala-3.9.0/$GRINDER_JAR ./
 
 if [ -d grinderBaselines ]; then
