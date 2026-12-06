@@ -2,6 +2,7 @@
 * Don't attempt to access any files or processes outside this repository. If necessary, explain the reason and plan, and ask before going ahead.
 * Don't try to disassemble binaries or jar files, unless explicitly commanded to do so. Exceptions to this rule are the * jar files in `src/XAMJ_Build/ext/`.
 * Prefer running standalone or one-off Java source files directly with `java <file.java>` (supported in modern JDKs) instead of compiling them separately with `javac`.
+* Don't mention website URLs or website names, which might have been used during debugging, in comments and commit messages.
 
 
 # Documentation
