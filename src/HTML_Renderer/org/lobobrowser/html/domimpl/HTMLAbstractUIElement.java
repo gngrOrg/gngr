@@ -11,6 +11,7 @@ import org.lobobrowser.html.js.Executor;
 import org.lobobrowser.html.js.Window;
 import org.lobobrowser.js.HideFromJS;
 import org.lobobrowser.js.JavaScript;
+import org.lobobrowser.js.JSBeautifier;
 import org.lobobrowser.ua.UserAgentContext;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.EcmaError;
@@ -274,6 +275,7 @@ public class HTMLAbstractUIElement extends HTMLElementImpl {
             throw new IllegalStateException("Element does not belong to a document.");
           }
           final Window window = ((HTMLDocumentImpl) doc).getWindow();
+          final String compiledFunctionCode = JSBeautifier.beautifyIfDebug(functionCode);
           final Context ctx = Executor.createContext(this.getDocumentURL(), uac, window.getContextFactory());
           try {
             final Scriptable scope = window.getWindowScope();
@@ -285,7 +287,7 @@ public class HTMLAbstractUIElement extends HTMLElementImpl {
               // TODO: Get right line number for script. //TODO: Optimize this
               // in case it's called multiple times? Is that done?
               final CodeSource cs = new CodeSource(this.getDocumentURL(), (Certificate[]) null);
-              f = ctx.compileFunction(thisScope, functionCode, this.getTagName() + "[" + this.getId() + "]." + attributeName, 1, cs);
+              f = ctx.compileFunction(thisScope, compiledFunctionCode, this.getTagName() + "[" + this.getId() + "]." + attributeName, 1, cs);
             } catch (final EcmaError ecmaError) {
               logger.log(Level.WARNING, "Javascript error at " + ecmaError.sourceName() + ":" + ecmaError.lineNumber() + ": "
                   + ecmaError.getMessage(), ecmaError);
