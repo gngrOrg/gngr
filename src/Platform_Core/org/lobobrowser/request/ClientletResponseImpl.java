@@ -221,7 +221,7 @@ public class ClientletResponseImpl implements ClientletResponse {
         monitoredIn = rawIn;
       }
       final InputStream decodedIn = isHttp
-          ? IORoutines.getDecodedStream(monitoredIn, connection.getContentEncoding())
+          ? IORoutines.getDecodedStream(monitoredIn, IORoutines.getContentEncoding(connection))
           : monitoredIn;
       // TODO Buffer size too big if contentLength small
       final InputStream bis = new BufferedInputStream(decodedIn, bufferSize);
@@ -258,7 +258,8 @@ public class ClientletResponseImpl implements ClientletResponse {
   }
 
   public int getContentLength() {
-    if ((this.connection instanceof HttpURLConnection) && IORoutines.isDecodedContentEncoding(this.connection.getContentEncoding())) {
+    if ((this.connection instanceof HttpURLConnection)
+        && IORoutines.isDecodedContentEncoding(IORoutines.getContentEncoding(this.connection))) {
       return -1;
     }
     return this.connection.getContentLength();

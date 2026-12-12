@@ -106,15 +106,14 @@ final class Utils {
     buffer.flip();
   }
 
+  // Local modification (see org/brotli/NOTE): upstream read these from
+  // system properties (BROTLI_32_BIT_CPU / BROTLI_ENABLE_ASSERTS) at
+  // class-initialization time. Under a SecurityManager that lookup can throw
+  // from untrusted callers and poison BitReader, so use compile-time
+  // constants instead: 64-bit build (log bitness 6), asserts disabled (0).
+  // Being constant expressions, references to them are inlined and do not
+  // trigger Utils class initialization (preserving JIT dead-code pruning).
   static final int LOG_BITNESS = 6;
   static final int DEBUG = 0;
-
-  static int getLogBintness() {
-    return LOG_BITNESS;
-  }
-
-  static int isDebugMode() {
-    return DEBUG;
-  }
 
 }

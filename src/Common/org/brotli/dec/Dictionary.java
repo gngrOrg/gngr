@@ -21,7 +21,10 @@ public final class Dictionary {
   static final int MIN_DICTIONARY_WORD_LENGTH = 4;
   static final int MAX_DICTIONARY_WORD_LENGTH = 31;
 
-  private static ByteBuffer data = ByteBuffer.allocateDirect(0);
+  // volatile: setData() populates offsets/sizeBits and the buffer before the
+  // write to this field, so the volatile write safely publishes them to
+  // threads concurrently decoding (which read data.capacity() in getData()).
+  private static volatile ByteBuffer data = ByteBuffer.allocateDirect(0);
   static final int[] offsets = new int[32];
   static final int[] sizeBits = new int[32];
 

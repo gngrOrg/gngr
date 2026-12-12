@@ -13,11 +13,11 @@ final class BitReader {
 
   // Possible values: {5, 6}.  5 corresponds to 32-bit build, 6 to 64-bit. This value is used for
   // JIT conditional compilation.
-  private static final int LOG_BITNESS = Utils.getLogBintness();
+  private static final int LOG_BITNESS = Utils.LOG_BITNESS;
 
   // Not only Java compiler prunes "if (const false)" code, but JVM as well.
   // Code under "if (DEBUG != 0)" have zero performance impact (outside unit tests).
-  private static final int DEBUG = Utils.isDebugMode();
+  private static final int DEBUG = Utils.DEBUG;
 
   static final int BITNESS = 1 << LOG_BITNESS;
 

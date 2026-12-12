@@ -3,13 +3,18 @@ package org.lobobrowser.util.io;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,7 +34,8 @@ class IORoutinesTest {
       + "8fb93edfdf1f846004c57082a46886e57841946445d574c3b46cc7f5fc208ce224cdf2a2aceaa6edfa619ce665ddf6e3"
       + "bceee7fd7c7f7f00c1088ae10449d10ccbf18228c98aaae98669d98eebf94118c5499ae54559d54ddbf5c338cdcbbaed"
       + "c779ddcffbfd4b01";
-  // Brotli stream encoded with a large window (28), quality 5.
+  // Brotli stream encoded with a large window (28), quality 5. Large-window
+  // streams are non-RFC-7932 for HTTP and must be rejected (see test below).
   private static final String BR_LARGE_WINDOW = "115c5c6d0010a893a57a217d4b42b131824d261e8c07082600ac93f13f624b00";
   // Wire bytes for Content-Encoding: gzip, br (gzip applied first, then brotli).
   private static final String BR_OF_GZIP_DICT_TEXT =
@@ -48,8 +54,9 @@ class IORoutinesTest {
   }
 
   private static byte[] decode(final String hex, final String contentEncoding) throws IOException {
-    final InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(hexToBytes(hex)), contentEncoding);
-    return in.readAllBytes();
+    try (InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(hexToBytes(hex)), contentEncoding)) {
+      return in.readAllBytes();
+    }
   }
 
   private static byte[] dictText() {
@@ -90,9 +97,10 @@ class IORoutinesTest {
   }
 
   @Test
-  void brotliDecodesLargeWindowStream() throws IOException {
-    final byte[] expected = "The lazy dog. ".repeat(500).getBytes(StandardCharsets.UTF_8);
-    assertArrayEquals(expected, decode(BR_LARGE_WINDOW, "br"));
+  void brotliRejectsLargeWindowStream() {
+    // Large-window Brotli (windowBits > 24) is not enabled for HTTP "br":
+    // a crafted stream could otherwise force a huge ring-buffer allocation.
+    assertThrows(IOException.class, () -> decode(BR_LARGE_WINDOW, "br"));
   }
 
   @Test
@@ -114,8 +122,83 @@ class IORoutinesTest {
   @Test
   void unknownCodingLeavesStreamUnchanged() throws IOException {
     final byte[] raw = "identity content".getBytes(StandardCharsets.UTF_8);
-    final InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(raw), "identity");
-    assertArrayEquals(raw, in.readAllBytes());
+    try (InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(raw), "identity")) {
+      assertArrayEquals(raw, in.readAllBytes());
+    }
+  }
+
+  @Test
+  void unknownOuterCodingStopsDecoding() throws IOException {
+    // "gzip, zstd": zstd is the outer coding and is unknown, so the gzip
+    // bytes must be left untouched rather than fed to GZIPInputStream.
+    final byte[] gzipBytes = hexToBytes(GZIP_DICT_TEXT);
+    try (InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(gzipBytes), "gzip, zstd")) {
+      assertArrayEquals(gzipBytes, in.readAllBytes());
+    }
+    // "br, zstd": likewise, the brotli bytes are left untouched.
+    final byte[] brBytes = hexToBytes(BR_HELLO_WORLD);
+    try (InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(brBytes), "br, zstd")) {
+      assertArrayEquals(brBytes, in.readAllBytes());
+    }
+  }
+
+  @Test
+  void unknownInnerCodingStillDecodesOuter() throws IOException {
+    // "zstd, br": br is outer and known, so it is removed; the remaining
+    // (still zstd-coded) payload is returned as-is.
+    assertArrayEquals("hello world".getBytes(StandardCharsets.UTF_8), decode(BR_HELLO_WORLD, "zstd, br"));
+  }
+
+  @Test
+  void identityOuterCodingIsSkipped() throws IOException {
+    assertArrayEquals("hello world".getBytes(StandardCharsets.UTF_8), decode(BR_HELLO_WORLD, "br, identity"));
+    assertArrayEquals("hello world".getBytes(StandardCharsets.UTF_8), decode(BR_HELLO_WORLD, "identity, br"));
+  }
+
+  @Test
+  void emptyInputWithBrotliThrows() {
+    assertThrows(IOException.class, () -> decode("", "br"));
+  }
+
+  @Test
+  void brotliSingleByteReads() throws IOException {
+    try (InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(hexToBytes(BR_HELLO_WORLD)), "br")) {
+      final ByteArrayOutputStream out = new ByteArrayOutputStream();
+      int b;
+      while ((b = in.read()) != -1) {
+        out.write(b);
+      }
+      assertArrayEquals("hello world".getBytes(StandardCharsets.UTF_8), out.toByteArray());
+    }
+  }
+
+  @Test
+  void multipleContentEncodingHeadersAreJoined() throws IOException {
+    final URLConnection connection = new URLConnection(new URL("http://127.0.0.1/")) {
+      @Override
+      public void connect() {
+      }
+
+      @Override
+      public InputStream getInputStream() {
+        return new ByteArrayInputStream(hexToBytes(BR_OF_GZIP_DICT_TEXT));
+      }
+
+      @Override
+      public Map<String, List<String>> getHeaderFields() {
+        return Map.of("Content-Encoding", List.of("gzip", "br"));
+      }
+
+      @Override
+      public String getContentEncoding() {
+        // URLConnection returns only the last header line.
+        return "br";
+      }
+    };
+    assertEquals("gzip, br", IORoutines.getContentEncoding(connection));
+    try (InputStream in = IORoutines.getDecodedStream(connection)) {
+      assertArrayEquals(dictText(), in.readAllBytes());
+    }
   }
 
   @ParameterizedTest
@@ -132,7 +215,12 @@ class IORoutinesTest {
       " br , true",
       "'gzip, deflate, br', true",
       "'gzip, br', true",
-      "'identity, br', true"
+      "'identity, br', true",
+      "'br, identity', true",
+      "'identity, gzip', true",
+      "'gzip, zstd', false",
+      "'br, zstd', false",
+      "'zstd, br', true"
   })
   void isDecodedContentEncodingCoversBrotliAndLists(final String contentEncoding, final boolean expected) {
     assertEquals(expected, IORoutines.isDecodedContentEncoding(contentEncoding));
@@ -146,8 +234,9 @@ class IORoutinesTest {
   @Test
   void nullContentEncodingLeavesStreamUnchanged() throws IOException {
     final byte[] raw = "plain".getBytes(StandardCharsets.UTF_8);
-    final InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(raw), null);
-    assertArrayEquals(raw, in.readAllBytes());
-    assertTrue(IORoutines.getDecodedStream(null, "br") == null);
+    try (InputStream in = IORoutines.getDecodedStream(new ByteArrayInputStream(raw), null)) {
+      assertArrayEquals(raw, in.readAllBytes());
+    }
+    assertNull(IORoutines.getDecodedStream(null, "br"));
   }
 }

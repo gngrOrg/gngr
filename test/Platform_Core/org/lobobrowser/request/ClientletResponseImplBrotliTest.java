@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
@@ -111,9 +112,10 @@ class ClientletResponseImplBrotliTest {
       }
     });
     server.start();
+    URLConnection connection = null;
     try {
       final URL url = new URL("http://127.0.0.1:" + server.getAddress().getPort() + "/page.html");
-      final URLConnection connection = url.openConnection();
+      connection = url.openConnection();
       connection.addRequestProperty("Accept-Encoding", RequestEngine.getAcceptEncoding(url));
       assertEquals(200, ((HttpURLConnection) connection).getResponseCode());
 
@@ -122,9 +124,14 @@ class ClientletResponseImplBrotliTest {
 
       // The decoded length differs from the compressed Content-Length.
       assertEquals(-1, response.getContentLength());
-      assertArrayEquals(expected, response.getInputStream().readAllBytes());
+      try (InputStream in = response.getInputStream()) {
+        assertArrayEquals(expected, in.readAllBytes());
+      }
       assertEquals("gzip, deflate", seenAcceptEncoding.get());
     } finally {
+      if (connection instanceof HttpURLConnection) {
+        ((HttpURLConnection) connection).disconnect();
+      }
       server.stop(0);
     }
   }

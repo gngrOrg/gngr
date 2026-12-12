@@ -1,0 +1,24 @@
+Vendored Brotli decoder provenance
+==================================
+
+Source: google/brotli v1.1.0 (commit ed738e842d2fbdf2d6459e39267a633c4a9b2f5d),
+production Java sources from java/org/brotli/dec only (no upstream tests or
+build files). License: MIT, see LICENSE in this directory.
+
+Local modifications relative to v1.1.0 (everything else is verbatim):
+
+- File headers: the license-reference line was shortened to
+  "See file LICENSE for detail."
+- dec/Utils.java: upstream read BROTLI_32_BIT_CPU / BROTLI_ENABLE_ASSERTS from
+  system properties at class-initialization time. Replaced with compile-time
+  constants LOG_BITNESS=6 and DEBUG=0 (getLogBintness()/isDebugMode() removed),
+  so class initialization cannot throw under a SecurityManager when first
+  triggered from untrusted code.
+- dec/BitReader.java: LOG_BITNESS/DEBUG now reference the Utils constants
+  directly (inlined constant expressions, no Utils initialization).
+- dec/Dictionary.java: Dictionary.data is volatile, so setData() safely
+  publishes offsets/sizeBits/the dictionary buffer to concurrent decoders.
+
+Note: BrotliInputStream.enableLargeWindow() is retained from upstream but is
+intentionally not called by IORoutines, keeping HTTP "br" decoding within
+the RFC 7932 window limit (see IORoutines.getDecodedStream).
