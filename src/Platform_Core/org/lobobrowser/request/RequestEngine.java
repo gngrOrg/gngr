@@ -307,12 +307,17 @@ public final class RequestEngine {
     }
   }
 
+  // Brotli is only advertised for secure requests, mirroring other browsers.
+  static String getAcceptEncoding(final URL url) {
+    return "https".equalsIgnoreCase(url.getProtocol()) ? "gzip, deflate, br" : "gzip, deflate";
+  }
+
   private static void addRequestProperties(final URLConnection connection, final ClientletRequest request, final CacheInfo cacheInfo,
       final String requestMethod,
       final URL lastRequestURL, final RequestHandler rhandler) throws ProtocolException {
     final UserAgent userAgent = request.getUserAgent();
     connection.addRequestProperty("User-Agent", userAgent.toString());
-    connection.addRequestProperty("Accept-Encoding", "gzip, deflate");
+    connection.addRequestProperty("Accept-Encoding", getAcceptEncoding(connection.getURL()));
 
     // The following two headers are for GH #174
     connection.addRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
