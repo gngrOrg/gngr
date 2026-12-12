@@ -69,6 +69,7 @@ import org.lobobrowser.js.JavaClassWrapperFactory;
 import org.lobobrowser.js.JavaInstantiator;
 import org.lobobrowser.js.JavaObjectWrapper;
 import org.lobobrowser.js.JavaScript;
+import org.lobobrowser.js.JSBeautifier;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.ua.UserAgentContext.Request;
 import org.lobobrowser.ua.UserAgentContext.RequestKind;
@@ -727,8 +728,9 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
           final URL currURL = getCurrURL();
           final CodeSource cs = new CodeSource(currURL, (Certificate[]) null);
           final String scriptURI = "window.eval";
+          final String scriptText = JSBeautifier.beautifyIfDebug(javascript);
           final Context ctx = Executor.createContext(currURL, Window.this.uaContext, windowContextFactory);
-          ctx.evaluateString(getWindowScope(), javascript, scriptURI, 1, cs);
+          ctx.evaluateString(getWindowScope(), scriptText, scriptURI, 1, cs);
         } finally {
           Context.exit();
         }

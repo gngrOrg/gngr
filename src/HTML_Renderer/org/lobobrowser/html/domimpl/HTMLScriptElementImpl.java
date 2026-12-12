@@ -37,6 +37,7 @@ import org.lobobrowser.html.js.Event;
 import org.lobobrowser.html.js.Executor;
 import org.lobobrowser.html.js.Window;
 import org.lobobrowser.html.js.Window.JSRunnableTask;
+import org.lobobrowser.js.JSBeautifier;
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.ua.UserAgentContext.Request;
@@ -215,6 +216,7 @@ public class HTMLScriptElementImpl extends HTMLElementImpl implements HTMLScript
         window.addJSTaskUnchecked(new JSRunnableTask(0, "script: " + textSub, new Runnable() {
           public void run() {
             // final Context ctx = Executor.createContext(HTMLScriptElementImpl.this.getDocumentURL(), bcontext);
+            final String scriptText = JSBeautifier.beautifyIfDebug(textUnesc);
             final Context ctx = Executor.createContext(HTMLScriptElementImpl.this.getDocumentURL(), bcontext, window.getContextFactory());
             try {
               final Scriptable scope = window.getWindowScope();
@@ -223,7 +225,7 @@ public class HTMLScriptElementImpl extends HTMLElementImpl implements HTMLScript
               }
               try {
                 final CodeSource cs = new CodeSource(new URL(scriptURI), (Certificate[]) null);
-                ctx.evaluateString(scope, textUnesc, scriptURI, baseLineNumber, cs);
+                ctx.evaluateString(scope, scriptText, scriptURI, baseLineNumber, cs);
                 // Why catch this?
                 // } catch (final EcmaError ecmaError) {
                 // logger.log(Level.WARNING,
