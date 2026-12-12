@@ -37,6 +37,8 @@ import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 
+import org.brotli.dec.BrotliInputStream;
+
 /**
  * @author J. H. S.
  */
@@ -124,22 +126,38 @@ public class IORoutines {
     if (contentEncoding == null) {
       return false;
     }
-    final String enc = contentEncoding.trim();
-    return "gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc) || "deflate".equalsIgnoreCase(enc);
+    for (final String coding : contentEncoding.split(",")) {
+      final String enc = coding.trim();
+      if ("gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc) || "deflate".equalsIgnoreCase(enc)
+          || "br".equalsIgnoreCase(enc)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static InputStream getDecodedStream(final InputStream cis, final String contentEncoding) throws IOException {
     if ((cis == null) || (contentEncoding == null)) {
       return cis;
     }
-    final String enc = contentEncoding.trim();
-    if ("gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc)) {
-      return new GZIPInputStream(cis);
-    } else if ("deflate".equalsIgnoreCase(enc)) {
-      return new InflaterInputStream(cis);
-    } else {
-      return cis;
+    // Content-Encoding lists the codings in the order they were applied,
+    // so they must be removed in reverse order.
+    InputStream in = cis;
+    final String[] codings = contentEncoding.split(",");
+    for (int i = codings.length - 1; i >= 0; i--) {
+      final String enc = codings[i].trim();
+      if ("gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc)) {
+        in = new GZIPInputStream(in);
+      } else if ("deflate".equalsIgnoreCase(enc)) {
+        in = new InflaterInputStream(in);
+      } else if ("br".equalsIgnoreCase(enc)) {
+        final BrotliInputStream brotliIn = new BrotliInputStream(in);
+        brotliIn.enableLargeWindow();
+        in = brotliIn;
+      }
+      // Unknown codings (e.g. identity) leave the stream as-is.
     }
+    return in;
   }
 
   public static InputStream getDecodedStream(final URLConnection connection) throws IOException {
