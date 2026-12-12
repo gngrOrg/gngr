@@ -34,8 +34,10 @@ import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -123,6 +125,7 @@ import cz.vutbr.web.css.ElementMatcher;
 import cz.vutbr.web.css.MediaQuery;
 import cz.vutbr.web.css.MediaSpec;
 import cz.vutbr.web.css.Rule;
+import cz.vutbr.web.css.RuleLayer;
 import cz.vutbr.web.css.RuleMedia;
 import cz.vutbr.web.css.RuleSet;
 import cz.vutbr.web.css.Selector;
@@ -1579,16 +1582,29 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     }
   }
 
-  private static IdentityHashMap<RuleSet, Integer> buildRuleFlagsCache(final List<StyleSheet> sheets) {
+  static IdentityHashMap<RuleSet, Integer> buildRuleFlagsCache(final List<StyleSheet> sheets) {
     final IdentityHashMap<RuleSet, Integer> cache = new IdentityHashMap<>();
+    final Deque<Iterable<? extends Rule<?>>> stack = new ArrayDeque<>(sheets.size());
     for (final StyleSheet sheet : sheets) {
-      for (final Rule<?> rule : sheet) {
+      if (sheet != null && !sheet.isEmpty()) {
+        stack.push(sheet);
+      }
+    }
+    while (!stack.isEmpty()) {
+      final Iterable<? extends Rule<?>> rules = stack.pop();
+      for (final Rule<?> rule : rules) {
         if (rule instanceof RuleSet) {
           final RuleSet rs = (RuleSet) rule;
           cache.put(rs, computeRuleFlags(rs));
         } else if (rule instanceof RuleMedia) {
-          for (final RuleSet rs : (RuleMedia) rule) {
-            cache.put(rs, computeRuleFlags(rs));
+          final RuleMedia media = (RuleMedia) rule;
+          if (!media.isEmpty()) {
+            stack.push(media);
+          }
+        } else if (rule instanceof RuleLayer) {
+          final RuleLayer layer = (RuleLayer) rule;
+          if (!layer.isEmpty()) {
+            stack.push(layer);
           }
         }
       }
