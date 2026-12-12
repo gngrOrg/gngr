@@ -106,14 +106,15 @@ final class Utils {
     buffer.flip();
   }
 
-  static int isDebugMode() {
-    boolean assertsEnabled = Boolean.parseBoolean(System.getProperty("BROTLI_ENABLE_ASSERTS"));
-    return assertsEnabled ? 1 : 0;
+  static final int LOG_BITNESS = 6;
+  static final int DEBUG = 0;
+
+  static int getLogBintness() {
+    return LOG_BITNESS;
   }
 
-  // See BitReader.LOG_BITNESS
-  static int getLogBintness() {
-    boolean isLongExpensive = Boolean.parseBoolean(System.getProperty("BROTLI_32_BIT_CPU"));
-    return isLongExpensive ? 5 : 6;
+  static int isDebugMode() {
+    return DEBUG;
   }
+
 }
