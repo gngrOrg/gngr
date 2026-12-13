@@ -69,13 +69,17 @@ import org.lobobrowser.js.JavaClassWrapperFactory;
 import org.lobobrowser.js.JavaInstantiator;
 import org.lobobrowser.js.JavaObjectWrapper;
 import org.lobobrowser.js.JavaScript;
+import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.ua.UserAgentContext.Request;
 import org.lobobrowser.ua.UserAgentContext.RequestKind;
 import org.lobobrowser.util.ID;
 import org.mozilla.javascript.ClassShutter;
+import org.mozilla.javascript.CompilerEnvirons;
 import org.mozilla.javascript.Context;
 import org.mozilla.javascript.ContextFactory;
+import org.mozilla.javascript.ErrorReporter;
+import org.mozilla.javascript.Evaluator;
 import org.mozilla.javascript.Function;
 import org.mozilla.javascript.ScriptRuntime;
 import org.mozilla.javascript.Scriptable;
@@ -802,7 +806,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     @Override
     protected Context makeContext()
     {
-      final Context cx = super.makeContext();
+      final Context cx = new DebugBeautifyingContext(this);
       cx.setClassShutter(myClassShutter);
       // cx.setOptimizationLevel(9);
       cx.setOptimizationLevel(-1);
@@ -833,6 +837,25 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
         return true;
       }
       return super.hasFeature(cx, featureIndex);
+    }
+  }
+
+  private static final class DebugBeautifyingContext extends Context {
+    DebugBeautifyingContext(final ContextFactory factory) {
+      super(factory);
+    }
+
+    @Override
+    protected Object compileImpl(final Scriptable scope, final String sourceString, final String sourceName,
+        final int lineno, final Object securityDomain, final boolean returnFunction, final Evaluator compiler,
+        final ErrorReporter compilationErrorReporter,
+        final Consumer<CompilerEnvirons> compilerEnvironsProcessor) {
+      final String effectiveSource = (PlatformInit.getInstance().debugOn && sourceString != null
+          && !sourceString.isBlank())
+              ? DebugJSBeautifier.beautifyAndDump(sourceString, sourceName)
+              : sourceString;
+      return super.compileImpl(scope, effectiveSource, sourceName, lineno, securityDomain, returnFunction,
+          compiler, compilationErrorReporter, compilerEnvironsProcessor);
     }
   }
 
