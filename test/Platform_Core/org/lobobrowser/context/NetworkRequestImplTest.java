@@ -209,6 +209,48 @@ class NetworkRequestImplTest {
     assertTrue(AlgorithmDigest.validate(null, null));
   }
 
+  @Test
+  void getResponseTextDefaultsToUtf8AndStripsUtf8Bom() throws Exception {
+    final byte[] utf8Payload = "— £ €".getBytes(StandardCharsets.UTF_8);
+    final byte[] bomPayload = new byte[3 + utf8Payload.length];
+    bomPayload[0] = (byte) 0xEF;
+    bomPayload[1] = (byte) 0xBB;
+    bomPayload[2] = (byte) 0xBF;
+    System.arraycopy(utf8Payload, 0, bomPayload, 3, utf8Payload.length);
+
+    final NetworkRequestImpl nullCharsetRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    final FakeClientletResponse nullCharsetResponse = new FakeClientletResponse(
+        new URL("https://example.test/null-charset.js"),
+        utf8Payload.length,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(utf8Payload));
+    nullCharsetResponse.charset = null;
+    nullCharsetRequest.setResponse(nullCharsetResponse, valid -> assertTrue(valid));
+    assertEquals("— £ €", nullCharsetRequest.getResponseText());
+
+    final NetworkRequestImpl invalidCharsetRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    final FakeClientletResponse invalidCharsetResponse = new FakeClientletResponse(
+        new URL("https://example.test/bom-invalid-charset.js"),
+        bomPayload.length,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(bomPayload));
+    invalidCharsetResponse.charset = "NO_SUCH_CHARSET";
+    invalidCharsetRequest.setResponse(invalidCharsetResponse, valid -> assertTrue(valid));
+    assertEquals("— £ €", invalidCharsetRequest.getResponseText());
+
+    final NetworkRequestImpl bomUtf8Request = new NetworkRequestImpl(new FakeUserAgentContext());
+    final FakeClientletResponse bomUtf8Response = new FakeClientletResponse(
+        new URL("https://example.test/bom-utf8.js"),
+        bomPayload.length,
+        "application/javascript",
+        200,
+        new EofTrackingInputStream(bomPayload));
+    bomUtf8Request.setResponse(bomUtf8Response, valid -> assertTrue(valid));
+    assertEquals("— £ €", bomUtf8Request.getResponseText());
+  }
+
   private static final class EofTrackingInputStream extends InputStream {
     private final ByteArrayInputStream delegate;
     final AtomicBoolean reachedEof = new AtomicBoolean(false);
@@ -244,6 +286,7 @@ class NetworkRequestImplTest {
     private final int responseCode;
     private final InputStream inputStream;
     boolean fromCache;
+    String charset = "UTF-8";
     Object transientCachedObject;
     Object newTransientCachedObject;
 
@@ -317,7 +360,7 @@ class NetworkRequestImplTest {
 
     @Override
     public String getCharset() {
-      return "UTF-8";
+      return charset;
     }
 
     @Override

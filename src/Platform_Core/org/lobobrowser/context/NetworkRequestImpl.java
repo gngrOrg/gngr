@@ -33,6 +33,7 @@ import java.io.UnsupportedEncodingException;
 import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.EventObject;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -505,18 +506,32 @@ public class NetworkRequestImpl implements NetworkRequest {
       if (bytes == null) {
         return null;
       }
+      final String effectiveCharset = (charset == null || charset.isBlank()) ? "UTF-8" : charset;
       try {
-        responseText = new String(bytes, charset);
+        if (isUtf8Charset(effectiveCharset) && hasUtf8Bom(bytes)) {
+          responseText = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
+        } else {
+          responseText = new String(bytes, effectiveCharset);
+        }
       } catch (final UnsupportedEncodingException uee) {
         logger.log(Level.WARNING, "getResponseText()", uee);
-        try {
-          responseText = new String(bytes, "ISO-8859-1");
-        } catch (final UnsupportedEncodingException uee2) {
-          // ignore
-        }
+        responseText = hasUtf8Bom(bytes)
+            ? new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8)
+            : new String(bytes, StandardCharsets.UTF_8);
       }
       this.textContent = responseText;
       return responseText;
+    }
+
+    private static boolean isUtf8Charset(final String charset) {
+      return "UTF-8".equalsIgnoreCase(charset) || "UTF8".equalsIgnoreCase(charset);
+    }
+
+    private static boolean hasUtf8Bom(final byte[] bytes) {
+      return bytes.length >= 3
+          && (bytes[0] & 0xFF) == 0xEF
+          && (bytes[1] & 0xFF) == 0xBB
+          && (bytes[2] & 0xFF) == 0xBF;
     }
 
     /**

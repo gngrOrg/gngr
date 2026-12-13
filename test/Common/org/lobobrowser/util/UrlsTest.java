@@ -2,9 +2,12 @@ package org.lobobrowser.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.net.URLConnection;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -53,5 +56,34 @@ class UrlsTest {
   void percentDecodeUtf8DecodesValidSequencesAndPreservesLiterals(
       final String input, final String expected) {
     assertEquals(expected, Urls.percentDecodeUtf8(input));
+  }
+
+  @Test
+  void getCharsetDefaultsToUtf8ForRemoteUrlsAndHonorsExplicitCharset() throws IOException {
+    final URL remoteUrl = new URL("https://example.com/script.js");
+
+    final URLConnection noCharsetConn = new URLConnection(remoteUrl) {
+      @Override
+      public void connect() {
+      }
+
+      @Override
+      public String getContentType() {
+        return "application/javascript";
+      }
+    };
+    assertEquals("UTF-8", Urls.getCharset(noCharsetConn));
+
+    final URLConnection explicitConn = new URLConnection(remoteUrl) {
+      @Override
+      public void connect() {
+      }
+
+      @Override
+      public String getContentType() {
+        return "application/javascript; charset=ISO-8859-1";
+      }
+    };
+    assertEquals("ISO-8859-1", Urls.getCharset(explicitConn));
   }
 }

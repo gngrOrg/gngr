@@ -297,9 +297,9 @@ public class ClientletResponseImpl implements ClientletResponse {
     final URL url = this.getResponseURL();
     if (Urls.isLocalFile(url)) {
       final String charset = System.getProperty("file.encoding");
-      return charset == null ? "ISO-8859-1" : charset;
+      return charset == null ? "UTF-8" : charset;
     } else {
-      return "ISO-8859-1";
+      return "UTF-8";
     }
   }
 

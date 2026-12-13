@@ -170,7 +170,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
   private volatile int status = 0;
   private volatile String statusText = "";
   private volatile byte[] responseBytes = null;
-  private volatile String responseCharset = "ISO-8859-1";
+  private volatile String responseCharset = "UTF-8";
   private volatile ImageResponse imageResponse = null;
   private volatile URL requestURL = null;
   private volatile String method = "GET";
@@ -201,9 +201,9 @@ public class HarnessNetworkRequest implements NetworkRequest {
     }
     final String charset = this.responseCharset;
     try {
-      return new String(bytes, charset != null ? charset : "ISO-8859-1");
+      return new String(bytes, charset != null ? charset : "UTF-8");
     } catch (Exception e) {
-      return new String(bytes, StandardCharsets.ISO_8859_1);
+      return new String(bytes, StandardCharsets.UTF_8);
     }
   }
 
