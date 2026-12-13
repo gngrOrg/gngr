@@ -27,6 +27,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.net.URL;
+import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.StandardCharsets;
+import java.nio.charset.UnsupportedCharsetException;
 import java.security.AccessController;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
@@ -45,6 +49,7 @@ import org.lobobrowser.util.SecurityUtil;
 import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.Urls;
 import org.w3c.css.sac.InputSource;
+import org.w3c.dom.Element;
 import org.w3c.dom.stylesheets.MediaList;
 
 import cz.vutbr.web.css.CSSException;
@@ -130,12 +135,137 @@ public class CSSUtilities {
       throw new IOException("Unable to fetch CSS. URI=[" + cssURI + "]. Response status was " + status + ".");
     }
 
-    final String text = request.getResponseText();
+    final String text = decodeCssResponse(request, ownerNode);
     if ((text != null) && !"".equals(text)) {
       final String processedText = considerDoubleSlashComments ? preProcessCss(text) : text;
       return jParseCSS2(ownerNode, cssURI, processedText, bcontext);
     } else {
       return getEmptyStyleSheet();
+    }
+  }
+
+  private static final byte[] AT_CHARSET_PREFIX = "@charset \"".getBytes(StandardCharsets.US_ASCII);
+  private static final int MAX_AT_CHARSET_SCAN_BYTES = 1024;
+
+  static String decodeCssResponse(final NetworkRequest request, final org.w3c.dom.Node ownerNode) {
+    final byte[] bytes = request.getResponseBytes();
+    if (bytes == null) {
+      return request.getResponseText();
+    }
+    final String contentType = request.getResponseHeader("Content-Type");
+    final String linkCharset = (ownerNode instanceof Element) ? ((Element) ownerNode).getAttribute("charset") : null;
+    return decodeCssBytes(bytes, contentType, linkCharset);
+  }
+
+  static String decodeCssBytes(final byte[] bytes, final String contentTypeHeader, final String linkCharsetAttr) {
+    // 1. BOM sniff
+    if (bytes.length >= 3
+        && (bytes[0] & 0xFF) == 0xEF
+        && (bytes[1] & 0xFF) == 0xBB
+        && (bytes[2] & 0xFF) == 0xBF) {
+      return new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
+    }
+    if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xFF) == 0xFF) {
+      return new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_16BE);
+    }
+    if (bytes.length >= 2 && (bytes[0] & 0xFF) == 0xFF && (bytes[1] & 0xFF) == 0xFE) {
+      return new String(bytes, 2, bytes.length - 2, StandardCharsets.UTF_16LE);
+    }
+
+    // 2. HTTP Content-Type charset parameter
+    final Charset headerCharset = extractCharsetFromContentType(contentTypeHeader);
+    if (headerCharset != null) {
+      return new String(bytes, headerCharset);
+    }
+
+    // 3. Exact @charset "..."; byte sequence at offset 0
+    final Charset atCharset = extractAtCharset(bytes);
+    if (atCharset != null) {
+      return new String(bytes, atCharset);
+    }
+
+    // 4. Referring <link charset="..."> attribute
+    final Charset linkCharset = resolveCharset(linkCharsetAttr);
+    if (linkCharset != null) {
+      return new String(bytes, linkCharset);
+    }
+
+    // 5. Fallback to UTF-8 (CSS Syntax Level 3 §3.2)
+    return new String(bytes, StandardCharsets.UTF_8);
+  }
+
+  private static Charset extractCharsetFromContentType(final String contentTypeHeader) {
+    if (contentTypeHeader == null) {
+      return null;
+    }
+    final StringTokenizer tok = new StringTokenizer(contentTypeHeader, ";");
+    if (tok.hasMoreTokens()) {
+      tok.nextToken();
+      while (tok.hasMoreTokens()) {
+        final String assignment = tok.nextToken().trim();
+        final int eqIdx = assignment.indexOf('=');
+        if (eqIdx != -1) {
+          final String varName = assignment.substring(0, eqIdx).trim();
+          if ("charset".equalsIgnoreCase(varName)) {
+            final String varValue = Strings.unquote(assignment.substring(eqIdx + 1).trim());
+            return resolveCharset(varValue);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  private static Charset extractAtCharset(final byte[] bytes) {
+    if (bytes.length < AT_CHARSET_PREFIX.length + 2) {
+      return null;
+    }
+    for (int i = 0; i < AT_CHARSET_PREFIX.length; i++) {
+      if (bytes[i] != AT_CHARSET_PREFIX[i]) {
+        return null;
+      }
+    }
+    final int limit = Math.min(bytes.length, MAX_AT_CHARSET_SCAN_BYTES);
+    int quoteIdx = -1;
+    for (int i = AT_CHARSET_PREFIX.length; i < limit; i++) {
+      final int b = bytes[i] & 0xFF;
+      if (b == '"') {
+        quoteIdx = i;
+        break;
+      }
+      if (b == 0 || b >= 0x80) {
+        return null;
+      }
+    }
+    if (quoteIdx == -1 || quoteIdx + 1 >= bytes.length || bytes[quoteIdx + 1] != ';') {
+      return null;
+    }
+    final String label = new String(bytes, AT_CHARSET_PREFIX.length, quoteIdx - AT_CHARSET_PREFIX.length,
+        StandardCharsets.US_ASCII);
+    final Charset cs = resolveCharset(label);
+    if (cs == null) {
+      return null;
+    }
+    if (StandardCharsets.UTF_16.equals(cs)
+        || StandardCharsets.UTF_16BE.equals(cs)
+        || StandardCharsets.UTF_16LE.equals(cs)) {
+      return StandardCharsets.UTF_8;
+    }
+    return cs;
+  }
+
+  private static Charset resolveCharset(final String label) {
+    if (label == null) {
+      return null;
+    }
+    final String trimmed = label.trim();
+    if (trimmed.isEmpty()) {
+      return null;
+    }
+    try {
+      return Charset.forName(trimmed);
+    } catch (final IllegalCharsetNameException | UnsupportedCharsetException err) {
+      return null;
     }
   }
 
