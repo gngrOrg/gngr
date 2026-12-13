@@ -78,6 +78,10 @@ public class RedirectRequestHandler implements RequestHandler {
     this.latestRequestURL = finalURL;
   }
 
+  RequestHandler getOriginalHandler() {
+    return this.origHandler;
+  }
+
   /*
    * (non-Javadoc)
    *
@@ -155,6 +159,6 @@ public class RedirectRequestHandler implements RequestHandler {
   }
 
   public boolean isCancelled() {
-    return this.cancelled;
+    return this.cancelled || this.origHandler.isCancelled();
   }
 }

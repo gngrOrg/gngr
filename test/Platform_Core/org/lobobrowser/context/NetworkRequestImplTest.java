@@ -251,9 +251,56 @@ class NetworkRequestImplTest {
     assertEquals("— £ €", bomUtf8Request.getResponseText());
   }
 
+  @Test
+  void setResponseClosesInputStreamOnSuccessAndReadFailure() throws Exception {
+    final byte[] payload = "ok".getBytes(StandardCharsets.UTF_8);
+    final EofTrackingInputStream okStream = new EofTrackingInputStream(payload);
+    final NetworkRequestImpl okRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    final FakeClientletResponse okResponse = new FakeClientletResponse(
+        new URL("https://example.test/ok.txt"),
+        payload.length,
+        "text/plain",
+        200,
+        okStream);
+
+    okRequest.setResponse(okResponse, valid -> assertTrue(valid));
+    assertTrue(okStream.closed.get(), "Input stream should be closed after setResponse completes");
+
+    final AtomicBoolean failingClosed = new AtomicBoolean(false);
+    final InputStream failingStream = new InputStream() {
+      @Override
+      public int read() throws IOException {
+        throw new IOException("boom");
+      }
+
+      @Override
+      public int read(final byte[] b, final int off, final int len) throws IOException {
+        throw new IOException("boom");
+      }
+
+      @Override
+      public void close() {
+        failingClosed.set(true);
+      }
+    };
+    final NetworkRequestImpl failingRequest = new NetworkRequestImpl(new FakeUserAgentContext());
+    final FakeClientletResponse failingResponse = new FakeClientletResponse(
+        new URL("https://example.test/fail.txt"),
+        -1,
+        "text/plain",
+        200,
+        failingStream);
+
+    failingRequest.setResponse(failingResponse, valid -> {
+    });
+    assertEquals(NetworkRequest.STATE_COMPLETE, failingRequest.getReadyState());
+    assertTrue(failingClosed.get(), "Input stream should be closed when reading fails");
+  }
+
   private static final class EofTrackingInputStream extends InputStream {
     private final ByteArrayInputStream delegate;
     final AtomicBoolean reachedEof = new AtomicBoolean(false);
+    final AtomicBoolean closed = new AtomicBoolean(false);
 
     EofTrackingInputStream(final byte[] bytes) {
       this.delegate = new ByteArrayInputStream(bytes);
@@ -276,6 +323,12 @@ class NetworkRequestImplTest {
         reachedEof.set(true);
       }
       return n;
+    }
+
+    @Override
+    public void close() throws IOException {
+      closed.set(true);
+      delegate.close();
     }
   }
 

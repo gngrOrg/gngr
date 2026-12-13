@@ -247,6 +247,16 @@ public class NetworkRequestImpl implements NetworkRequest {
     this.READY_STATE_CHANGE.fireEvent(new NetworkRequestEvent(this, newState));
   }
 
+  private static void closeQuietly(final InputStream in) {
+    if (in != null) {
+      try {
+        in.close();
+      } catch (final IOException ignored) {
+        // ignore
+      }
+    }
+  }
+
   void setResponse(final ClientletResponse response, Consumer<Boolean> consumer) {
 
     final Runnable runnable = () -> {
@@ -268,13 +278,14 @@ public class NetworkRequestImpl implements NetworkRequest {
           return;
         }
       }
+      InputStream in = null;
       try {
         this.changeReadyState(NetworkRequest.STATE_LOADING);
         final LocalResponse newResponse = new LocalResponse(response);
         this.localResponse = newResponse;
         this.changeReadyState(NetworkRequest.STATE_LOADED);
         final int cl = response.getContentLength();
-        final InputStream in = response.getInputStream();
+        in = response.getInputStream();
         final int bufferSize = cl <= 0 ? 8192 : Math.min(cl, 8192);
         final byte[] buffer = new byte[bufferSize];
         int numRead;
@@ -333,11 +344,17 @@ public class NetworkRequestImpl implements NetworkRequest {
         if (cacheable != null) {
           response.setNewTransientCachedObject(cacheable, cacheable.getEstimatedSize());
         }
+        closeQuietly(in);
+        in = null;
         this.changeReadyState(NetworkRequest.STATE_COMPLETE);
       } catch (final IOException ioe) {
         logger.log(Level.WARNING, "setResponse()", ioe);
         this.localResponse = null;
+        closeQuietly(in);
+        in = null;
         this.changeReadyState(NetworkRequest.STATE_COMPLETE);
+      } finally {
+        closeQuietly(in);
       }
     };
     if (isAsynchronous) {

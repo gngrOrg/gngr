@@ -25,6 +25,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
@@ -155,7 +156,7 @@ public final class RequestEngine {
       final Iterator<RequestInfo> ri = this.processingRequests.iterator();
       while (ri.hasNext()) {
         final RequestInfo rinfo = ri.next();
-        if (rinfo.getRequestHandler() == rhToDelete) {
+        if (matchesRequestHandler(rinfo.getRequestHandler(), rhToDelete)) {
           handlersToCancel.add(rinfo);
         }
       }
@@ -164,6 +165,37 @@ public final class RequestEngine {
     while (ri2.hasNext()) {
       final RequestInfo rinfo = ri2.next();
       rinfo.abort();
+    }
+  }
+
+  private static boolean matchesRequestHandler(RequestHandler candidate, final RequestHandler target) {
+    while (candidate != null) {
+      if (candidate == target) {
+        return true;
+      }
+      if (candidate instanceof RedirectRequestHandler) {
+        candidate = ((RedirectRequestHandler) candidate).getOriginalHandler();
+      } else {
+        break;
+      }
+    }
+    return false;
+  }
+
+  private static void closeHttpResponseQuietly(final HttpURLConnection hconnection) {
+    if (hconnection == null) {
+      return;
+    }
+    try {
+      InputStream stream = hconnection.getErrorStream();
+      if (stream == null) {
+        stream = hconnection.getInputStream();
+      }
+      if (stream != null) {
+        stream.close();
+      }
+    } catch (final IOException ignored) {
+      // ignore
     }
   }
 
@@ -223,9 +255,10 @@ public final class RequestEngine {
       connection.setRequestProperty("Content-Type", NORMAL_FORM_ENCODING);
       // connection.setRequestProperty("Content-Length",
       // String.valueOf(postContent.length));
-      final OutputStream postOut = connection.getOutputStream();
-      postOut.write(postContent);
-      postOut.flush();
+      try (final OutputStream postOut = connection.getOutputStream()) {
+        postOut.write(postContent);
+        postOut.flush();
+      }
     } else if ("multipart/form-data".equalsIgnoreCase(encoding)) {
       final long id = ID.generateLong();
       final String boundary = "----------------" + id;
@@ -257,7 +290,13 @@ public final class RequestEngine {
           }
         }
       } finally {
-        writer.send();
+        try {
+          writer.send();
+        } finally {
+          if (chunked) {
+            mfstream.close();
+          }
+        }
       }
       connection.addRequestProperty("Content-Type", encoding + "; boundary=" + boundary);
       if (chunked) {
@@ -269,8 +308,9 @@ public final class RequestEngine {
         if (connection instanceof HttpURLConnection) {
           ((HttpURLConnection) connection).setFixedLengthStreamingMode(content.length);
         }
-        final OutputStream out = connection.getOutputStream();
-        out.write(content);
+        try (final OutputStream out = connection.getOutputStream()) {
+          out.write(content);
+        }
       }
     } else {
       throw new IllegalArgumentException("Unknown encoding: " + encoding);
@@ -552,7 +592,10 @@ public final class RequestEngine {
       }
 
       public void processResponse(final ClientletResponse response, Consumer<Boolean> consumer) throws ClientletException, IOException {
-        final byte[] bytes = org.lobobrowser.util.io.IORoutines.load(response.getInputStream(), 4096);
+        final byte[] bytes;
+        try (final InputStream in = response.getInputStream()) {
+          bytes = org.lobobrowser.util.io.IORoutines.load(in, 4096);
+        }
         boxed.setObject(bytes);
         consumer.accept(true);
       }
@@ -666,46 +709,53 @@ public final class RequestEngine {
         connection = connectionUrl.openConnection(proxy);
       }
     }
-    if (connection instanceof HttpsURLConnection) {
-      ((HttpsURLConnection) connection).setHostnameVerifier(rhandler.getHostnameVerifier());
-    }
-    if (isPost) {
-      connection.setDoOutput(true);
-    }
-    connection.setUseCaches(false);
-    if (connection instanceof HttpURLConnection) {
-      final HttpURLConnection hconnection = (HttpURLConnection) connection;
-      hconnection.setConnectTimeout(60000);
-      hconnection.setReadTimeout(90000);
-    }
-    addRequestProperties(connection, request, cacheInfo, method, connectionUrl, rhandler);
-
-    addRequestedHeadersToRequest(connection, rhandler);
-
-    // Moved add cookies here since connection is initiated in this method for POST requests.
-    // And we can't add headers after the connection is made.
-    addCookiesToRequest(connection, rhandler);
-    // dumpRequestInfo(connection);
-
-    // Allow extensions to modify the connection object.
-    // Doing it after addRequestProperties() to allow such
-    // functionality as altering the Accept header.
-    connection = getSafeExtensionManager().dispatchPreConnection(connection);
-    // Print request headers
-    if (logger.isLoggable(Level.FINE)) {
-      printRequestHeaders(connection);
-    }
-    // POST data if we need to.
-    if (isPost) {
-      final ParameterInfo pinfo = rhandler instanceof RedirectRequestHandler ? null : request.getParameterInfo();
-      final String altPostData = rhandler instanceof RedirectRequestHandler ? null : request.getAltPostData();
-      if ((pinfo == null) && (altPostData == null)) {
-        logger.info("POST has no parameter information");
-      } else {
-        this.postData(connection, pinfo, altPostData);
+    try {
+      if (connection instanceof HttpsURLConnection) {
+        ((HttpsURLConnection) connection).setHostnameVerifier(rhandler.getHostnameVerifier());
       }
+      if (isPost) {
+        connection.setDoOutput(true);
+      }
+      connection.setUseCaches(false);
+      if (connection instanceof HttpURLConnection) {
+        final HttpURLConnection hconnection = (HttpURLConnection) connection;
+        hconnection.setConnectTimeout(60000);
+        hconnection.setReadTimeout(90000);
+      }
+      addRequestProperties(connection, request, cacheInfo, method, connectionUrl, rhandler);
+
+      addRequestedHeadersToRequest(connection, rhandler);
+
+      // Moved add cookies here since connection is initiated in this method for POST requests.
+      // And we can't add headers after the connection is made.
+      addCookiesToRequest(connection, rhandler);
+      // dumpRequestInfo(connection);
+
+      // Allow extensions to modify the connection object.
+      // Doing it after addRequestProperties() to allow such
+      // functionality as altering the Accept header.
+      connection = getSafeExtensionManager().dispatchPreConnection(connection);
+      // Print request headers
+      if (logger.isLoggable(Level.FINE)) {
+        printRequestHeaders(connection);
+      }
+      // POST data if we need to.
+      if (isPost) {
+        final ParameterInfo pinfo = rhandler instanceof RedirectRequestHandler ? null : request.getParameterInfo();
+        final String altPostData = rhandler instanceof RedirectRequestHandler ? null : request.getAltPostData();
+        if ((pinfo == null) && (altPostData == null)) {
+          logger.info("POST has no parameter information");
+        } else {
+          this.postData(connection, pinfo, altPostData);
+        }
+      }
+      return connection;
+    } catch (final IOException | RuntimeException err) {
+      if (connection instanceof HttpURLConnection) {
+        ((HttpURLConnection) connection).disconnect();
+      }
+      throw err;
     }
-    return connection;
   }
 
   private static boolean isOKToRetrieveFromCache(final RequestType requestType) {
@@ -750,6 +800,7 @@ public final class RequestEngine {
     RequestInfo rinfo = null;
     ClientletResponseImpl response = null;
     final String method = rhandler.getLatestRequestMethod().toUpperCase();
+    final boolean isPost = "POST".equalsIgnoreCase(method);
     try {
       final ClientletRequest request = rhandler.getRequest();
       // TODO: Hack: instanceof below
@@ -773,6 +824,7 @@ public final class RequestEngine {
             this.processingRequests.add(rinfo);
           }
         }
+        HttpURLConnection httpConnectionToClose = null;
         try {
           if (rhandler.isCancelled()) {
             throw new CancelClientletException("cancelled");
@@ -786,6 +838,7 @@ public final class RequestEngine {
             final HttpURLConnection hconnection = (HttpURLConnection) connection;
             hconnection.setInstanceFollowRedirects(false);
             final int responseCode = hconnection.getResponseCode();
+            httpConnectionToClose = hconnection;
             logInfo("run(): ResponseCode=" + responseCode + " for url=" + connectionUrl);
             // dumpResponseInfo(connection);
             handleCookies(connectionUrl, hconnection, rhandler);
@@ -808,8 +861,9 @@ public final class RequestEngine {
                 throw new IllegalStateException("Cache info missing but it is necessary to process response code " + responseCode + ".");
               }
               logInfo("run(): FROM-VALIDATION: " + connectionUrl);
-              // Disconnect the HTTP connection.
-              hconnection.disconnect();
+              // Close the validation response body so OkHttp releases/reuses the connection.
+              closeHttpResponseQuietly(hconnection);
+              httpConnectionToClose = null;
               isContentCached = true;
               // Even though the response is actually from the cache,
               // we need to cache it again, if only to update the
@@ -824,6 +878,14 @@ public final class RequestEngine {
                 || (responseCode == HttpURLConnection.HTTP_SEE_OTHER)) {
               logInfo("run(): REDIRECTING: ResponseCode=" + responseCode + " for url=" + url);
               final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection);
+              closeHttpResponseQuietly(hconnection);
+              httpConnectionToClose = null;
+              rinfo.setConnection(null);
+              if (trackRequestInfo) {
+                synchronized (this.processingRequests) {
+                  this.processingRequests.remove(rinfo);
+                }
+              }
               Thread.yield();
               if (recursionLevel > MAX_REDIRECT_COUNT) {
                 throw new ClientletException("Exceeded redirect recursion limit.");
@@ -869,20 +931,14 @@ public final class RequestEngine {
               this.processingRequests.remove(rinfo);
             }
           }
-          /*
-          if (responseIn != null) {
-            try {
-              responseIn.close();
-            } catch (final java.io.IOException ioe) {
-              // ignore
-            }
-          }*/
-
-          // TODO: Possible optimization. By not disconnecting, we might be able to get a faster response for next request
-          /*
-          if (connection instanceof HttpURLConnection) {
+          final boolean closedResponseStream = (response != null) && response.close();
+          if ((httpConnectionToClose != null) && (!closedResponseStream || (connection != httpConnectionToClose))) {
+            closeHttpResponseQuietly(httpConnectionToClose);
+          } else if ((httpConnectionToClose == null) && !closedResponseStream && isPost
+              && (connection instanceof HttpURLConnection)
+              && ((cacheInfo == null) || !cacheInfo.isCacheConnection(connection))) {
             ((HttpURLConnection) connection).disconnect();
-          }*/
+          }
         }
       } finally {
         if (cacheInfo != null) {
@@ -1039,8 +1095,9 @@ public final class RequestEngine {
     void abort() {
       try {
         this.isAborted = true;
-        if (this.connection instanceof HttpURLConnection) {
-          ((HttpURLConnection) this.connection).disconnect();
+        final URLConnection conn = this.connection;
+        if (conn instanceof HttpURLConnection) {
+          ((HttpURLConnection) conn).disconnect();
         }
         // final InputStream in = this.inputStream;
         // if (in != null) {

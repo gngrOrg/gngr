@@ -65,6 +65,7 @@ public class ClientletResponseImpl implements ClientletResponse {
   private final @NonNull URL responseURL;
 
   private InputStream inputStream;
+  private boolean closed;
 
   public ClientletResponseImpl(final RequestHandler rhandler, final URLConnection connection, final @NonNull URL responseURL,
       final boolean fromCache, final CacheInfo cacheInfo,
@@ -206,32 +207,57 @@ public class ClientletResponseImpl implements ClientletResponse {
       final URL responseURL = this.getResponseURL();
       // if(logger.isLoggable(Level.INFO))logger.info("getInputStream(): Connection stream is "
       // + rawIn);
-      InputStream monitoredIn;
-      if (this.requestHandler != null) {
-        final MonitoredInputStream mis = new MonitoredInputStream(rawIn);
-        mis.evtProgress.addListener(new GenericEventListener() {
-          public void processEvent(final EventObject event) {
-            final InputProgressEvent pe = (InputProgressEvent) event;
-            requestHandler.handleProgress(org.lobobrowser.ua.ProgressType.CONTENT_LOADING, responseURL, getLastRequestMethod(),
-                pe.getProgress(), contentLength);
-          }
-        });
-        monitoredIn = mis;
-      } else {
-        monitoredIn = rawIn;
-      }
-      final InputStream decodedIn = isHttp
-          ? IORoutines.getDecodedStream(monitoredIn, IORoutines.getContentEncoding(connection))
-          : monitoredIn;
-      // TODO Buffer size too big if contentLength small
-      final InputStream bis = new BufferedInputStream(decodedIn, bufferSize);
-      if (this.isCacheable) {
-        this.inputStream = new RecordedInputStream(bis, MAX_CACHE_BUFFER_SIZE);
-      } else {
-        this.inputStream = bis;
+      try {
+        InputStream monitoredIn;
+        if (this.requestHandler != null) {
+          final MonitoredInputStream mis = new MonitoredInputStream(rawIn);
+          mis.evtProgress.addListener(new GenericEventListener() {
+            public void processEvent(final EventObject event) {
+              final InputProgressEvent pe = (InputProgressEvent) event;
+              requestHandler.handleProgress(org.lobobrowser.ua.ProgressType.CONTENT_LOADING, responseURL, getLastRequestMethod(),
+                  pe.getProgress(), contentLength);
+            }
+          });
+          monitoredIn = mis;
+        } else {
+          monitoredIn = rawIn;
+        }
+        final InputStream decodedIn = isHttp
+            ? IORoutines.getDecodedStream(monitoredIn, IORoutines.getContentEncoding(connection))
+            : monitoredIn;
+        // TODO Buffer size too big if contentLength small
+        final InputStream bis = new BufferedInputStream(decodedIn, bufferSize);
+        if (this.isCacheable) {
+          this.inputStream = new RecordedInputStream(bis, MAX_CACHE_BUFFER_SIZE);
+        } else {
+          this.inputStream = bis;
+        }
+      } catch (final IOException | RuntimeException err) {
+        try {
+          rawIn.close();
+        } catch (final IOException ignored) {
+          // ignore
+        }
+        throw err;
       }
     }
     return this.inputStream;
+  }
+
+  boolean close() {
+    final InputStream in = this.inputStream;
+    if (in == null) {
+      return false;
+    }
+    if (!this.closed) {
+      this.closed = true;
+      try {
+        in.close();
+      } catch (final IOException ioe) {
+        // ignore
+      }
+    }
+    return true;
   }
 
   /*
