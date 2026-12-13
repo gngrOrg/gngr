@@ -31,11 +31,15 @@ import java.net.HttpURLConnection;
 import java.net.URLConnection;
 import java.nio.charset.Charset;
 import java.nio.file.NoSuchFileException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
+
+import org.brotli.dec.BrotliInputStream;
 
 /**
  * @author J. H. S.
@@ -120,34 +124,93 @@ public class IORoutines {
     return java.nio.file.Files.readAllLines(file.toPath(), Charset.defaultCharset());
   }
 
+  private static boolean isSupportedContentCoding(final String enc) {
+    return "gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc) || "deflate".equalsIgnoreCase(enc)
+        || "br".equalsIgnoreCase(enc);
+  }
+
   public static boolean isDecodedContentEncoding(final String contentEncoding) {
     if (contentEncoding == null) {
       return false;
     }
-    final String enc = contentEncoding.trim();
-    return "gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc) || "deflate".equalsIgnoreCase(enc);
+    // Codings are listed in the order they were applied, so decoding removes
+    // them right-to-left. Only report "decoded" if a supported coding is
+    // reached before any unknown outer coding; inner codings cannot be
+    // decoded until the unknown outer coding is removed.
+    final String[] codings = contentEncoding.split(",");
+    for (int i = codings.length - 1; i >= 0; i--) {
+      final String enc = codings[i].trim();
+      if (enc.isEmpty() || "identity".equalsIgnoreCase(enc)) {
+        continue;
+      }
+      return isSupportedContentCoding(enc);
+    }
+    return false;
   }
 
   public static InputStream getDecodedStream(final InputStream cis, final String contentEncoding) throws IOException {
     if ((cis == null) || (contentEncoding == null)) {
       return cis;
     }
-    final String enc = contentEncoding.trim();
-    if ("gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc)) {
-      return new GZIPInputStream(cis);
-    } else if ("deflate".equalsIgnoreCase(enc)) {
-      return new InflaterInputStream(cis);
-    } else {
-      return cis;
+    // Content-Encoding lists the codings in the order they were applied,
+    // so they must be removed in reverse order.
+    InputStream in = cis;
+    final String[] codings = contentEncoding.split(",");
+    for (int i = codings.length - 1; i >= 0; i--) {
+      final String enc = codings[i].trim();
+      if (enc.isEmpty() || "identity".equalsIgnoreCase(enc)) {
+        continue;
+      } else if ("gzip".equalsIgnoreCase(enc) || "x-gzip".equalsIgnoreCase(enc)) {
+        in = new GZIPInputStream(in);
+      } else if ("deflate".equalsIgnoreCase(enc)) {
+        in = new InflaterInputStream(in);
+      } else if ("br".equalsIgnoreCase(enc)) {
+        // Do not enable large-window Brotli: RFC 7932 limits windowBits to
+        // 24; large-window streams may declare up to 30 (1 GiB ring buffer).
+        in = new BrotliInputStream(in);
+      } else {
+        // Unknown coding: inner codings cannot be decoded until this outer
+        // coding is removed, so stop here and leave the stream as-is.
+        break;
+      }
     }
+    return in;
+  }
+
+  /**
+   * Returns the combined {@code Content-Encoding} value for a connection,
+   * joining all header lines (URLConnection.getContentEncoding() returns only
+   * the last one when a server sends multiple header lines).
+   */
+  public static String getContentEncoding(final URLConnection connection) {
+    if (connection == null) {
+      return null;
+    }
+    final Map<String, List<String>> headerFields = connection.getHeaderFields();
+    if (headerFields != null) {
+      final List<String> values = new ArrayList<>();
+      for (final Map.Entry<String, List<String>> entry : headerFields.entrySet()) {
+        if ((entry.getKey() != null) && "Content-Encoding".equalsIgnoreCase(entry.getKey()) && (entry.getValue() != null)) {
+          for (final String value : entry.getValue()) {
+            if ((value != null) && !value.isBlank()) {
+              values.add(value.trim());
+            }
+          }
+        }
+      }
+      if (!values.isEmpty()) {
+        return String.join(", ", values);
+      }
+    }
+    return connection.getContentEncoding();
   }
 
   public static InputStream getDecodedStream(final URLConnection connection) throws IOException {
-    return getDecodedStream(connection.getInputStream(), connection.getContentEncoding());
+    return getDecodedStream(connection.getInputStream(), getContentEncoding(connection));
   }
 
   public static InputStream getDecodedErrorStream(final HttpURLConnection connection) throws IOException {
-    return getDecodedStream(connection.getErrorStream(), connection.getContentEncoding());
+    return getDecodedStream(connection.getErrorStream(), getContentEncoding(connection));
   }
 
 }
