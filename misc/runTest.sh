@@ -38,26 +38,41 @@ esac
 ant -f src/build.xml build
 
 mkdir -p "$TEST_DIR"
+rm -f "$PROFILE_DIR/port.dat"
 xvfb-run -s "-dpi 96 -screen 0 900x900x24+32" ant -f src/build.xml -Dgngr.profile="$PROFILE_DIR" -Dgngr.grinder.key="$GRINDER_KEY" $TARGET &> "$TEST_DIR/browser.log" &
+GNGR_PID=$!
 
 cd "$TEST_DIR"
-GRINDER_VERSION="1.5.0"
-GRINDER_JAR="grinder-assembly-$GRINDER_VERSION.jar"
-wget -nv -nc "https://github.com/gngrOrg/grinder/releases/download/v${GRINDER_VERSION}/grinder-assembly-${GRINDER_VERSION}.jar"
-#cp ~/grinder/target/scala-3.9.0/$GRINDER_JAR ./
-
-if [ -d grinderBaselines ]; then
-  git -C grinderBaselines pull
-else
-  git clone --depth=1 https://github.com/UprootStaging/grinderBaselines.git grinderBaselines
+GRINDER_VERSION="${GRINDER_VERSION:-1.6.0}"
+if [ -z "${GRINDER_JAR:-}" ]; then
+  GRINDER_JAR="$TEST_DIR/grinder-assembly-${GRINDER_VERSION}.jar"
+  if [ ! -f "$GRINDER_JAR" ]; then
+    wget -nv -O "$GRINDER_JAR" "https://github.com/gngrOrg/grinder/releases/download/v${GRINDER_VERSION}/grinder-assembly-${GRINDER_VERSION}.jar"
+  fi
 fi
 
-ln -s -f grinderBaselines/nightly-unstable ./
+if [ -n "${GRINDER_BASELINES_DIR:-}" ]; then
+  BASELINES_DIR="$GRINDER_BASELINES_DIR"
+else
+  BASELINES_DIR="$TEST_DIR/grinderBaselines"
+  if [ -d "$BASELINES_DIR" ]; then
+    git -C "$BASELINES_DIR" pull
+  else
+    git clone --depth=1 https://github.com/UprootStaging/grinderBaselines.git "$BASELINES_DIR"
+  fi
+fi
+
+ln -sfn "$BASELINES_DIR/nightly-unstable" "$TEST_DIR/nightly-unstable"
+ln -sfn "$BASELINES_DIR/changeTests" "$TEST_DIR/changeTests"
 
 cleanup() {
   if [ -n "${HTTP_SERVER_PID:-}" ] && kill -0 "$HTTP_SERVER_PID" 2>/dev/null; then
     kill "$HTTP_SERVER_PID" 2>/dev/null || true
     wait "$HTTP_SERVER_PID" 2>/dev/null || true
+  fi
+  if [ -n "${GNGR_PID:-}" ] && kill -0 "$GNGR_PID" 2>/dev/null; then
+    kill "$GNGR_PID" 2>/dev/null || true
+    wait "$GNGR_PID" 2>/dev/null || true
   fi
 }
 trap cleanup EXIT
@@ -67,9 +82,36 @@ trap 'exit 143' TERM
 python3 -m http.server 8000 &> /dev/null &
 HTTP_SERVER_PID=$!
 
+for _ in $(seq 1 60); do
+  if [ -s "$PROFILE_DIR/port.dat" ]; then
+    break
+  fi
+  if ! kill -0 "$GNGR_PID" 2>/dev/null; then
+    echo "gngr exited before creating $PROFILE_DIR/port.dat" >&2
+    cat "$TEST_DIR/browser.log" >&2 || true
+    exit 1
+  fi
+  sleep 1
+done
+
+if [ ! -s "$PROFILE_DIR/port.dat" ]; then
+  echo "Timed out waiting for $PROFILE_DIR/port.dat" >&2
+  cat "$TEST_DIR/browser.log" >&2 || true
+  exit 1
+fi
+
 CPU_CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
 WINDOWS=$((CPU_CORES + 1))
 
-"$GRINDER_JAVA" -jar ${GRINDER_JAR} prepare
-"$GRINDER_JAVA" -jar ${GRINDER_JAR} compare gngr --windows="$WINDOWS" $GRINDER_KEY --baseLine=$TEST_DIR/grinderBaselines/gngr --profileDir="$PROFILE_DIR" --uploadImg=y $EXTRA_GRINDER_PARAMS
-"$GRINDER_JAVA" -jar ${GRINDER_JAR} checkBase data $TEST_DIR/grinderBaselines/gngr
+"$GRINDER_JAVA" -jar "$GRINDER_JAR" prepare
+"$GRINDER_JAVA" -jar "$GRINDER_JAR" compare gngr --windows="$WINDOWS" "$GRINDER_KEY" --baseLine="$BASELINES_DIR/gngr" --profileDir="$PROFILE_DIR" --uploadImg=y --keepAlive ${EXTRA_GRINDER_PARAMS:-}
+
+CHANGE_STATUS=0
+"$GRINDER_JAVA" -jar "$GRINDER_JAR" checkChange gngr --windows="$WINDOWS" "$GRINDER_KEY" --profileDir="$PROFILE_DIR" --failOnChange ${EXTRA_CHANGE_PARAMS:-} || CHANGE_STATUS=$?
+
+BASE_STATUS=0
+"$GRINDER_JAVA" -jar "$GRINDER_JAR" checkBase data "$BASELINES_DIR/gngr" || BASE_STATUS=$?
+
+if [ "$BASE_STATUS" -ne 0 ] || [ "$CHANGE_STATUS" -ne 0 ]; then
+  exit 1
+fi
