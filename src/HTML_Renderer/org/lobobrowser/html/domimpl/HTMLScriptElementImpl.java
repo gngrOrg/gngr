@@ -28,10 +28,7 @@ import java.net.URL;
 import java.security.CodeSource;
 import java.security.cert.Certificate;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.logging.Level;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.lobobrowser.html.js.Event;
 import org.lobobrowser.html.js.Executor;
@@ -210,8 +207,8 @@ public class HTMLScriptElementImpl extends HTMLElementImpl implements HTMLScript
 
       final Window window = doc.getWindow();
       if (text != null) {
-        final String textUnesc = unescapeXML(text);
-        final String textSub = textUnesc.substring(0, Math.min(50, textUnesc.length())).replaceAll("\n", "");
+        final String scriptText = text;
+        final String textSub = scriptText.substring(0, Math.min(50, scriptText.length())).replaceAll("\n", "");
         window.addJSTaskUnchecked(new JSRunnableTask(0, "script: " + textSub, new Runnable() {
           public void run() {
             // final Context ctx = Executor.createContext(HTMLScriptElementImpl.this.getDocumentURL(), bcontext);
@@ -223,7 +220,7 @@ public class HTMLScriptElementImpl extends HTMLElementImpl implements HTMLScript
               }
               try {
                 final CodeSource cs = new CodeSource(new URL(scriptURI), (Certificate[]) null);
-                ctx.evaluateString(scope, textUnesc, scriptURI, baseLineNumber, cs);
+                ctx.evaluateString(scope, scriptText, scriptURI, baseLineNumber, cs);
                 // Why catch this?
                 // } catch (final EcmaError ecmaError) {
                 // logger.log(Level.WARNING,
@@ -261,39 +258,4 @@ public class HTMLScriptElementImpl extends HTMLElementImpl implements HTMLScript
     }
     super.handleDocumentAttachmentChanged();
   }
-
-  // Quick fix adapted from https://stackoverflow.com/a/8577460
-  // For more comprehensive unescaping, see Apache commons text module
-  public static String unescapeXML(final String xml) {
-    final Pattern xmlEntityRegex = Pattern.compile("&(#?)([^;]+);");
-    //Unfortunately, Matcher requires a StringBuffer instead of a StringBuilder
-    final StringBuffer unescapedOutput = new StringBuffer(xml.length());
-
-    final Matcher m = xmlEntityRegex.matcher(xml);
-    while (m.find()) {
-      final String hashmark = m.group(1);
-      final String ent = m.group(2);
-      String entity;
-      if ((hashmark != null) && (hashmark.length() > 0)) {
-        final int code = Integer.parseInt(ent);
-        entity = Character.toString((char) code);
-      } else {
-        // might be a non-numerical entity
-        entity = builtInXmlEntities.get(ent);
-      }
-      if (entity != null) {
-        m.appendReplacement(unescapedOutput, entity);
-      }
-    }
-    m.appendTail(unescapedOutput);
-
-    return unescapedOutput.toString();
-  }
-
-  private static final Map<String, String> builtInXmlEntities = Map.of(
-      "lt", "<",
-      "gt", ">",
-      "amp", "&",
-      "apos", "'",
-      "quot", "\"");
 }
