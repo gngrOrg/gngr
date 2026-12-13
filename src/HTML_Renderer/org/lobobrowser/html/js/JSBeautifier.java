@@ -66,13 +66,28 @@ public final class JSBeautifier {
     final int indentBefore;
     final int parenBracketDepthAtOpen;
     final boolean empty;
+    final boolean doBlock;
+    final int savedTernary;
     boolean inCaseBody;
 
-    BraceFrame(final BraceKind kind, final int indentBefore, final int parenBracketDepthAtOpen, final boolean empty) {
+    BraceFrame(final BraceKind kind, final int indentBefore, final int parenBracketDepthAtOpen,
+        final boolean empty, final boolean doBlock, final int savedTernary) {
       this.kind = kind;
       this.indentBefore = indentBefore;
       this.parenBracketDepthAtOpen = parenBracketDepthAtOpen;
       this.empty = empty;
+      this.doBlock = doBlock;
+      this.savedTernary = savedTernary;
+    }
+  }
+
+  private static final class ParenFrame {
+    final ParenKind kind;
+    final int savedTernary;
+
+    ParenFrame(final ParenKind kind, final int savedTernary) {
+      this.kind = kind;
+      this.savedTernary = savedTernary;
     }
   }
 
@@ -125,7 +140,7 @@ public final class JSBeautifier {
   );
 
   private static final Set<String> BLOCK_CONTINUATION_KEYWORDS = Set.of(
-      "else", "catch", "finally", "while", "instanceof", "in"
+      "else", "catch", "finally", "instanceof", "in"
   );
 
   private static final Set<String> KEYWORD_BINARY_OPS = Set.of(
@@ -169,6 +184,9 @@ public final class JSBeautifier {
     private int pos;
     private final Deque<BraceKind> lexBraceStack = new ArrayDeque<>();
     private final Deque<ParenKind> lexParenStack = new ArrayDeque<>();
+    private final Deque<Integer> lexBraceTernaryStack = new ArrayDeque<>();
+    private final Deque<Integer> lexParenTernaryStack = new ArrayDeque<>();
+    private final Deque<Integer> lexBracketTernaryStack = new ArrayDeque<>();
     private TokenType prevNonCommentType = TokenType.NONE;
     private String prevNonCommentText = "";
     private BraceKind lastClosedBraceKind = BraceKind.BLOCK;
@@ -303,7 +321,6 @@ public final class JSBeautifier {
       }
       if (isIdentStart(c, pos)) {
         final int start = pos;
-        pos++;
         scanIdentifierBody();
         final String word = src.substring(start, pos);
         final boolean isProp = prevNonCommentType == TokenType.DOT || prevNonCommentType == TokenType.OPTIONAL_CHAIN;
@@ -458,16 +475,45 @@ public final class JSBeautifier {
           pk = ParenKind.NORMAL;
         }
         lexParenStack.push(pk);
+        lexParenTernaryStack.push(ternaryDepth);
+        ternaryDepth = 0;
       } else if (type == TokenType.RPAREN) {
         lastClosedParenKind = lexParenStack.isEmpty() ? ParenKind.NORMAL : lexParenStack.pop();
+        if (!lexParenTernaryStack.isEmpty()) {
+          ternaryDepth = lexParenTernaryStack.pop();
+        }
+      } else if (type == TokenType.LBRACKET) {
+        lexBracketTernaryStack.push(ternaryDepth);
+        ternaryDepth = 0;
+      } else if (type == TokenType.RBRACKET) {
+        if (!lexBracketTernaryStack.isEmpty()) {
+          ternaryDepth = lexBracketTernaryStack.pop();
+        }
       } else if (type == TokenType.LBRACE) {
         final BraceKind kind = classifyOpeningBrace(tok.hadNewlineBefore);
         lexBraceStack.push(kind);
+        lexBraceTernaryStack.push(ternaryDepth);
+        ternaryDepth = 0;
         if (expectingClassBody && kind == BraceKind.BLOCK && lexParenStack.size() == classHeaderDepth) {
           expectingClassBody = false;
         }
       } else if (type == TokenType.RBRACE) {
         lastClosedBraceKind = lexBraceStack.isEmpty() ? BraceKind.BLOCK : lexBraceStack.pop();
+        if (!lexBraceTernaryStack.isEmpty()) {
+          ternaryDepth = lexBraceTernaryStack.pop();
+        }
+      } else if (type == TokenType.TEMPLATE_HEAD) {
+        lexBraceTernaryStack.push(ternaryDepth);
+        ternaryDepth = 0;
+      } else if (type == TokenType.TEMPLATE_MIDDLE) {
+        if (!lexBraceTernaryStack.isEmpty()) {
+          // Keep saved outer ternaryDepth on stack and reset for the new interpolation
+          ternaryDepth = 0;
+        }
+      } else if (type == TokenType.TEMPLATE_TAIL) {
+        if (!lexBraceTernaryStack.isEmpty()) {
+          ternaryDepth = lexBraceTernaryStack.pop();
+        }
       }
 
       pendingBraceClassification = wasTernaryColon;
@@ -683,15 +729,28 @@ public final class JSBeautifier {
     private void scanIdentifierBody() {
       while (pos < len) {
         final char ch = src.charAt(pos);
-        if (isIdentPart(ch, pos)) {
-          if (ch == '\\') {
-            pos += 2;
-          } else {
-            pos++;
-          }
+        if (ch == '\\' && pos + 1 < len && src.charAt(pos + 1) == 'u') {
+          advanceUnicodeEscape();
+        } else if (isIdentPart(ch, pos)) {
+          pos++;
         } else {
           break;
         }
+      }
+    }
+
+    private void advanceUnicodeEscape() {
+      pos += 2; // skip unicode escape prefix
+      if (pos < len && src.charAt(pos) == '{') {
+        pos++;
+        while (pos < len && src.charAt(pos) != '}') {
+          pos++;
+        }
+        if (pos < len) {
+          pos++; // skip '}'
+        }
+      } else {
+        pos = Math.min(len, pos + 4);
       }
     }
 
@@ -735,8 +794,8 @@ public final class JSBeautifier {
     private final List<Token> tokens;
     private final StringBuilder out;
     private final Deque<BraceFrame> braceStack = new ArrayDeque<>();
-    private final Deque<ParenKind> parenStack = new ArrayDeque<>();
-    private int bracketDepth;
+    private final Deque<ParenFrame> parenStack = new ArrayDeque<>();
+    private final Deque<Integer> bracketTernaryStack = new ArrayDeque<>();
     private int indentLevel;
 
     private TokenType prevNonCommentType = TokenType.NONE;
@@ -827,7 +886,12 @@ public final class JSBeautifier {
     private void handleClosingBrace(final Token tok, final Token nextNonComment) {
       final BraceFrame frame = braceStack.isEmpty() ? null : braceStack.pop();
       final BraceKind closedKind = frame == null ? BraceKind.BLOCK : frame.kind;
+      final boolean closedDoBlock = frame != null && frame.doBlock;
       lastClosedBraceKind = closedKind;
+
+      if (frame != null) {
+        ternaryDepth = frame.savedTernary;
+      }
 
       if (closedKind != BraceKind.TEMPLATE_EXPR) {
         indentLevel = frame == null ? Math.max(0, indentLevel - 1) : frame.indentBefore;
@@ -852,7 +916,7 @@ public final class JSBeautifier {
       updateContextAfterEmit(tok, false, false);
 
       if ((closedKind == BraceKind.BLOCK || closedKind == BraceKind.SWITCH)
-          && shouldBreakAfterBlockClose(nextNonComment)) {
+          && shouldBreakAfterBlockClose(nextNonComment, closedDoBlock)) {
         pendingNewline = true;
       }
     }
@@ -891,10 +955,14 @@ public final class JSBeautifier {
       // Compute LBRACE kind before mutating stacks
       BraceKind openedBraceKind = null;
       boolean emptyBracePair = false;
+      boolean isDoBlock = false;
       if (tok.type == TokenType.LBRACE) {
         openedBraceKind = classifyOpeningBrace(tok.hadNewlineBefore);
         final Token nextRaw = (index + 1 < tokens.size()) ? tokens.get(index + 1) : null;
         emptyBracePair = nextRaw != null && nextRaw.type == TokenType.RBRACE;
+        isDoBlock = openedBraceKind == BraceKind.BLOCK
+            && prevNonCommentType == TokenType.KEYWORD
+            && "do".equals(prevNonCommentText);
       }
 
       out.append(tok.text);
@@ -903,31 +971,39 @@ public final class JSBeautifier {
       prevBlockCommentHadNewline = false;
       justOpenedNonEmptyBrace = false;
 
+      if (tok.type == TokenType.TEMPLATE_MIDDLE || tok.type == TokenType.TEMPLATE_TAIL) {
+        if (!braceStack.isEmpty() && braceStack.peek().kind == BraceKind.TEMPLATE_EXPR) {
+          ternaryDepth = braceStack.pop().savedTernary;
+        }
+      }
+
       if (tok.type == TokenType.LBRACE) {
         final int savedIndent = indentLevel;
-        final int depth = parenStack.size() + bracketDepth;
-        braceStack.push(new BraceFrame(openedBraceKind, savedIndent, depth, emptyBracePair));
+        final int depth = parenStack.size() + bracketTernaryStack.size();
+        braceStack.push(new BraceFrame(openedBraceKind, savedIndent, depth, emptyBracePair, isDoBlock, ternaryDepth));
+        ternaryDepth = 0;
         if (!emptyBracePair) {
           indentLevel++;
           pendingNewline = true;
           justOpenedNonEmptyBrace = true;
         }
       } else if (tok.type == TokenType.TEMPLATE_HEAD || tok.type == TokenType.TEMPLATE_MIDDLE) {
-        final int depth = parenStack.size() + bracketDepth;
-        braceStack.push(new BraceFrame(BraceKind.TEMPLATE_EXPR, indentLevel, depth, false));
+        final int depth = parenStack.size() + bracketTernaryStack.size();
+        braceStack.push(new BraceFrame(BraceKind.TEMPLATE_EXPR, indentLevel, depth, false, false, ternaryDepth));
+        ternaryDepth = 0;
       }
 
       final boolean closedCaseColon = updateContextAfterEmit(tok, currentIsUnary, isPrefixIncDec);
 
       // Post-token ASI-safe automatic line breaks
       if (tok.type == TokenType.SEMICOLON) {
-        if (parenStack.peek() != ParenKind.FOR_HEADER) {
+        if (parenStack.isEmpty() || parenStack.peek().kind != ParenKind.FOR_HEADER) {
           pendingNewline = true;
         }
       } else if (tok.type == TokenType.COMMA) {
         final BraceFrame top = braceStack.peek();
         if (top != null && top.kind == BraceKind.OBJECT
-            && top.parenBracketDepthAtOpen == parenStack.size() + bracketDepth
+            && top.parenBracketDepthAtOpen == parenStack.size() + bracketTernaryStack.size()
             && !isInsideForHeader()
             && !(nextNonComment != null && nextNonComment.type == TokenType.RBRACE)) {
           pendingNewline = true;
@@ -986,14 +1062,20 @@ public final class JSBeautifier {
         } else {
           pk = ParenKind.NORMAL;
         }
-        parenStack.push(pk);
+        parenStack.push(new ParenFrame(pk, ternaryDepth));
+        ternaryDepth = 0;
       } else if (type == TokenType.RPAREN) {
-        lastClosedParenKind = parenStack.isEmpty() ? ParenKind.NORMAL : parenStack.pop();
+        final ParenFrame pf = parenStack.isEmpty() ? null : parenStack.pop();
+        lastClosedParenKind = pf == null ? ParenKind.NORMAL : pf.kind;
+        if (pf != null) {
+          ternaryDepth = pf.savedTernary;
+        }
       } else if (type == TokenType.LBRACKET) {
-        bracketDepth++;
+        bracketTernaryStack.push(ternaryDepth);
+        ternaryDepth = 0;
       } else if (type == TokenType.RBRACKET) {
-        if (bracketDepth > 0) {
-          bracketDepth--;
+        if (!bracketTernaryStack.isEmpty()) {
+          ternaryDepth = bracketTernaryStack.pop();
         }
       } else if (type == TokenType.LBRACE && expectingClassBody && parenStack.size() == classHeaderDepth) {
         final BraceFrame top = braceStack.peek();
@@ -1051,11 +1133,11 @@ public final class JSBeautifier {
       return BraceKind.OBJECT;
     }
 
-    private boolean shouldBreakAfterBlockClose(final Token next) {
+    private boolean shouldBreakAfterBlockClose(final Token next, final boolean closedDoBlock) {
       if (next == null) {
         return false;
       }
-      if (!parenStack.isEmpty() || bracketDepth > 0) {
+      if (!parenStack.isEmpty() || !bracketTernaryStack.isEmpty()) {
         return false;
       }
       switch (next.type) {
@@ -1078,6 +1160,9 @@ public final class JSBeautifier {
         case TEMPLATE_HEAD:
           return false;
         case KEYWORD:
+          if ("while".equals(next.text)) {
+            return !closedDoBlock;
+          }
           return !BLOCK_CONTINUATION_KEYWORDS.contains(next.text);
         default:
           return true;
@@ -1178,7 +1263,8 @@ public final class JSBeautifier {
         return true;
       }
       if (curr == TokenType.KEYWORD) {
-        if (KEYWORD_BINARY_OPS.contains(tok.text) || BLOCK_CONTINUATION_KEYWORDS.contains(tok.text)) {
+        if (KEYWORD_BINARY_OPS.contains(tok.text) || BLOCK_CONTINUATION_KEYWORDS.contains(tok.text)
+            || "while".equals(tok.text)) {
           return true;
         }
       }
@@ -1235,8 +1321,8 @@ public final class JSBeautifier {
     }
 
     private boolean isInsideForHeader() {
-      for (final ParenKind pk : parenStack) {
-        if (pk == ParenKind.FOR_HEADER) {
+      for (final ParenFrame pf : parenStack) {
+        if (pf.kind == ParenKind.FOR_HEADER) {
           return true;
         }
       }

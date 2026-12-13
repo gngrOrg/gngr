@@ -130,6 +130,44 @@ class JSBeautifierTest {
     assertTrue(pretty.contains("})();"));
   }
 
+  @Test
+  void preservesTernaryDepthAcrossNestedBracesParensAndBrackets() {
+    final String pretty = JSBeautifier.beautify("const x=a?{k:1,m:2}:{n:3,p:4};");
+    assertEquals(
+        "const x = a ? {\n"
+            + "  k: 1,\n"
+            + "  m: 2\n"
+            + "} : {\n"
+            + "  n: 3,\n"
+            + "  p: 4\n"
+            + "};",
+        pretty);
+
+    final String nested = JSBeautifier.beautify("const y=a?(b?1:2):[c?3:4];");
+    assertEquals("const y = a ? (b ? 1 : 2) : [c ? 3 : 4];", nested);
+  }
+
+  @Test
+  void keepsWhileInlineOnlyForDoBlocks() {
+    final String doWhile = JSBeautifier.beautify("do{a();}while(x);");
+    assertEquals("do {\n  a();\n} while (x);", doWhile);
+
+    final String ifThenWhile = JSBeautifier.beautify("if(a){b();}while(c){d();}");
+    assertEquals("if (a) {\n  b();\n}\nwhile (c) {\n  d();\n}", ifThenWhile);
+  }
+
+  @Test
+  void keepsEs6BracedAndFourDigitUnicodeIdentifierEscapesIntact() {
+    final String src = "const \\u{61}=1;const a\\u{62}c=2;const \\u0063=3;return \\u{61}+a\\u{62}c+\\u0063;";
+    final String pretty = JSBeautifier.beautify(src);
+    assertEquals(
+        "const \\u{61} = 1;\n"
+            + "const a\\u{62}c = 2;\n"
+            + "const \\u0063 = 3;\n"
+            + "return \\u{61} + a\\u{62}c + \\u0063;",
+        pretty);
+  }
+
   private static Stream<String> rhinoEquivalenceSnippets() {
     return Stream.of(
         // Arithmetic, loops, conditionals, ASI return
@@ -151,7 +189,9 @@ class JSBeautifierTest {
         // Object methods, getters/setters, computed property keys, shorthand
         "(function(){const k='dyn';const o={[k]:7,a:3,m(x){return this.a+x;},get v(){return this[k];}};return o.m(o.v);})()",
         // IIFE & callback block inside call args
-        "(function(){return [1,2,3].map(function(n){return n*n;}).reduce(function(acc,n){return acc+n;},0);})()"
+        "(function(){return [1,2,3].map(function(n){return n*n;}).reduce(function(acc,n){return acc+n;},0);})()",
+        // Ternary with object literals, do-while vs if-while, and Unicode identifier escapes
+        "(function(){const x=true?{k:1,m:2}:{n:3,p:4};let i=0;do{i+=x.k;}while(i<2);if(i>0){i++;}while(i<4){i++;}const \\u{61}=10;const \\u0062=5;return x.m+i+\\u{61}+\\u0062;})()"
     );
   }
 
