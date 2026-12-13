@@ -197,6 +197,7 @@ public final class JSBeautifier {
     private int ternaryDepth;
     private boolean inCaseHeader;
     private int caseStartTernaryDepth;
+    private boolean atLineStart = true;
 
     Lexer(final String src) {
       this.src = src;
@@ -227,13 +228,17 @@ public final class JSBeautifier {
         final boolean hadWhitespace = pos > wsStart;
         final boolean hadNewline = newlineCount > 0;
         final boolean blankLine = newlineCount >= 2;
+        if (hadNewline) {
+          atLineStart = true;
+        }
 
         final Token tok = readNextToken(hadWhitespace, hadNewline, blankLine);
         tokens.add(tok);
         if (!tok.isComment()) {
+          atLineStart = false;
           updateLexState(tok);
         } else if (tok.type == TokenType.BLOCK_COMMENT && containsLineTerminator(tok.text)) {
-          // Track newline across multiline block comment on the next token? Handled in formatter.
+          atLineStart = true;
         }
       }
       return tokens;
@@ -289,6 +294,31 @@ public final class JSBeautifier {
         }
         pos++;
         return new Token(TokenType.BINARY_OP, "/", hadWs, hadNl, blankNl);
+      }
+
+      // HTML open comment '<!--' (ECMAScript Annex B / Rhino single-line comment)
+      if (c == '<' && pos + 3 < len
+          && src.charAt(pos + 1) == '!'
+          && src.charAt(pos + 2) == '-'
+          && src.charAt(pos + 3) == '-') {
+        final int start = pos;
+        pos += 4;
+        while (pos < len && !isLineTerminator(src.charAt(pos))) {
+          pos++;
+        }
+        return new Token(TokenType.LINE_COMMENT, src.substring(start, pos), hadWs, hadNl, blankNl);
+      }
+
+      // HTML close comment '-->' at start of line (ECMAScript Annex B / Rhino single-line comment)
+      if (atLineStart && c == '-' && pos + 2 < len
+          && src.charAt(pos + 1) == '-'
+          && src.charAt(pos + 2) == '>') {
+        final int start = pos;
+        pos += 3;
+        while (pos < len && !isLineTerminator(src.charAt(pos))) {
+          pos++;
+        }
+        return new Token(TokenType.LINE_COMMENT, src.substring(start, pos), hadWs, hadNl, blankNl);
       }
 
       // String literals
@@ -1311,6 +1341,14 @@ public final class JSBeautifier {
       }
       // 'a?.5' must not merge '?' and '.5' if there was space (though '?.' check in lexer handles it)
       if (prevChar == '?' && tok.type == TokenType.NUMBER && nextChar == '.') {
+        return true;
+      }
+      // Avoid merging '<' and '!' into an HTML open comment '<!--'
+      if (prevChar == '<' && nextChar == '!') {
+        return true;
+      }
+      // Avoid merging '--' and '>' into an HTML close comment '-->'
+      if (prevNonCommentType == TokenType.INC_DEC && "--".equals(prevNonCommentText) && nextChar == '>') {
         return true;
       }
       return false;

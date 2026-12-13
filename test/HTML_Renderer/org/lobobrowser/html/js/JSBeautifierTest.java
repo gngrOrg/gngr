@@ -168,6 +168,60 @@ class JSBeautifierTest {
         pretty);
   }
 
+  @Test
+  void preservesHtmlStyleSingleLineCommentsWithoutBreakingOperators() {
+    final String classicWrapped =
+        "<!--\n    try {\n        if (a) {\n            b=\"ok\";\n        }\n    } catch(err) {}\n//-->";
+    assertEquals(
+        "<!--\n"
+            + "try {\n"
+            + "  if (a) {\n"
+            + "    b = \"ok\";\n"
+            + "  }\n"
+            + "} catch (err) {}\n"
+            + "//-->",
+        JSBeautifier.beautify(classicWrapped));
+
+    final String openWithTextAndTrailing = "<!-- don't break { ;\nvar a=1;<!-- note ' { ;\nvar b=2;";
+    assertEquals(
+        "<!-- don't break { ;\n"
+            + "var a = 1; <!-- note ' { ;\n"
+            + "var b = 2;",
+        JSBeautifier.beautify(openWithTextAndTrailing));
+
+    final String closeAtLineStarts = "--> top ' { ;\nvar x=1;\n--> next ' { ;\n  --> indented ' { ;\nvar y=2;";
+    assertEquals(
+        "--> top ' { ;\n"
+            + "var x = 1;\n"
+            + "--> next ' { ;\n"
+            + "--> indented ' { ;\n"
+            + "var y = 2;",
+        JSBeautifier.beautify(closeAtLineStarts));
+
+    final String decrementGreaterThan = "while(n-->0){sum+=n;}";
+    assertEquals(
+        "while (n-- > 0) {\n"
+            + "  sum += n;\n"
+            + "}",
+        JSBeautifier.beautify(decrementGreaterThan));
+
+    final String lessThanNotDecrement = "if(a< !--b){x();}";
+    assertEquals(
+        "if (a < !--b) {\n"
+            + "  x();\n"
+            + "}",
+        JSBeautifier.beautify(lessThanNotDecrement));
+
+    final String stringsRegexesAndRegexAfterComment =
+        "<!--\n/foo/.test('foo');const s=\"<!-- -->\";const r=/<!--|-->/;";
+    assertEquals(
+        "<!--\n"
+            + "/foo/.test('foo');\n"
+            + "const s = \"<!-- -->\";\n"
+            + "const r = /<!--|-->/;",
+        JSBeautifier.beautify(stringsRegexesAndRegexAfterComment));
+  }
+
   private static Stream<String> rhinoEquivalenceSnippets() {
     return Stream.of(
         // Arithmetic, loops, conditionals, ASI return
@@ -191,7 +245,9 @@ class JSBeautifierTest {
         // IIFE & callback block inside call args
         "(function(){return [1,2,3].map(function(n){return n*n;}).reduce(function(acc,n){return acc+n;},0);})()",
         // Ternary with object literals, do-while vs if-while, and Unicode identifier escapes
-        "(function(){const x=true?{k:1,m:2}:{n:3,p:4};let i=0;do{i+=x.k;}while(i<2);if(i>0){i++;}while(i<4){i++;}const \\u{61}=10;const \\u0062=5;return x.m+i+\\u{61}+\\u0062;})()"
+        "(function(){const x=true?{k:1,m:2}:{n:3,p:4};let i=0;do{i+=x.k;}while(i<2);if(i>0){i++;}while(i<4){i++;}const \\u{61}=10;const \\u0062=5;return x.m+i+\\u{61}+\\u0062;})()",
+        // HTML-style single-line comments vs '-->' / '< !--' operators
+        "<!-- don't break { ;\n(function(){let out=0;try{let n=3;while(n-->0){out+=n;}let a=1,b=2;if(a< !--b){out+=10;}}catch(e){}out+=1;<!-- inline comment ' { ;\n  --> line-start close ' { ;\nreturn out;})();\n//-->"
     );
   }
 
