@@ -26,11 +26,18 @@ import java.net.URL;
 import org.lobobrowser.js.AbstractScriptableDelegate;
 import org.lobobrowser.js.HideFromJS;
 import org.lobobrowser.util.Urls;
+import org.w3c.dom.DOMException;
 import org.w3c.dom.css.CSS2Properties;
 
 import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.NodeData;
 import cz.vutbr.web.css.Term;
+import cz.vutbr.web.css.TermIdent;
+import cz.vutbr.web.css.TermLength;
+import cz.vutbr.web.css.TermList;
+import cz.vutbr.web.css.TermNumeric;
+import cz.vutbr.web.css.TermPercent;
+import cz.vutbr.web.css.TermPropertyValue;
 import cz.vutbr.web.css.TermURI;
 
 abstract public class JStyleProperties extends AbstractScriptableDelegate implements CSS2Properties {
@@ -93,6 +100,84 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
 
   public String getBackgroundRepeat() {
     return helperTryBoth("background-repeat");
+  }
+
+  public String getBackgroundSize() {
+    final NodeData nodeData = getNodeData();
+    if (nodeData == null) {
+      return null;
+    }
+    final CSSProperty.BackgroundSize prop = nodeData.getProperty("background-size", true);
+    if (prop == null) {
+      return null;
+    }
+    if (prop == CSSProperty.BackgroundSize.nested_list) {
+      final TermList layers = nodeData.getValue(TermList.class, "background-size", true);
+      if (layers == null || layers.isEmpty()) {
+        return null;
+      }
+      final StringBuilder sb = new StringBuilder();
+      for (final Term<?> item : layers) {
+        if (sb.length() > 0) {
+          sb.append(", ");
+        }
+        if (item instanceof TermPropertyValue) {
+          final TermPropertyValue tpv = (TermPropertyValue) item;
+          final Object key = tpv.getKey();
+          final Object val = tpv.getValue();
+          if (key == CSSProperty.BackgroundSize.list_values && val instanceof TermList) {
+            sb.append(formatBackgroundSizeDims((TermList) val));
+          } else if (key != null) {
+            sb.append(key.toString());
+          }
+        } else if (item != null) {
+          sb.append(item.toString());
+        }
+      }
+      return sb.toString();
+    }
+    if (prop == CSSProperty.BackgroundSize.list_values) {
+      final TermList dims = nodeData.getValue(TermList.class, "background-size", true);
+      return dims == null ? null : formatBackgroundSizeDims(dims);
+    }
+    return prop.toString();
+  }
+
+  public abstract void setBackgroundSize(String backgroundSize) throws DOMException;
+
+  private static String formatBackgroundSizeDims(final TermList dims) {
+    final StringBuilder sb = new StringBuilder();
+    for (final Term<?> term : dims) {
+      if (sb.length() > 0) {
+        sb.append(' ');
+      }
+      if (term instanceof TermIdent) {
+        sb.append(term.getValue());
+      } else if (term instanceof TermPercent) {
+        sb.append(formatCssNumber(((TermPercent) term).getValue())).append('%');
+      } else if (term instanceof TermLength) {
+        final TermLength tl = (TermLength) term;
+        final TermNumeric.Unit unit = tl.getUnit();
+        sb.append(formatCssNumber(tl.getValue()));
+        if (unit != null && unit != TermNumeric.Unit.none) {
+          sb.append(unit.value());
+        }
+      } else if (term != null) {
+        sb.append(term.toString());
+      }
+    }
+    return sb.toString();
+  }
+
+  private static String formatCssNumber(final Number n) {
+    if (n == null) {
+      return "";
+    }
+    final double d = n.doubleValue();
+    if (Double.isFinite(d) && d == Math.rint(d) && Math.abs(d) <= Long.MAX_VALUE) {
+      return Long.toString((long) d);
+    }
+    return n.toString();
   }
 
   public String getBorder() {
@@ -652,6 +737,9 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
   }
 
   public String getPropertyValue(final String string) {
+    if ("background-size".equalsIgnoreCase(string)) {
+      return getBackgroundSize();
+    }
     return helperTryBoth(string);
   }
 

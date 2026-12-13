@@ -50,6 +50,11 @@ public final class ComputedJStyleProperties extends JStyleProperties {
   }
 
   @Override
+  public void setBackgroundSize(final String backgroundSize) throws DOMException {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
   public void setBorder(final String border) throws DOMException {
     throw new UnsupportedOperationException();
   }

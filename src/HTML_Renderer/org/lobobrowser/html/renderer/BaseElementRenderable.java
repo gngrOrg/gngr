@@ -25,10 +25,12 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
 import java.awt.image.ImageObserver;
 import java.net.URL;
 import java.util.Collection;
@@ -538,14 +540,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     }
     final RenderState rs = rootElement.getRenderState();
 
-    BackgroundInfo binfo = rs.getBackgroundInfo();
-    if (isRootBlock && (binfo == null || (binfo.backgroundColor == null && binfo.backgroundImage == null))) {
-      final Node bodyNode = rootElement.getElementsByTagName("body").item(0);
-      if (bodyNode != null && bodyNode instanceof HTMLElementImpl) {
-        final HTMLElementImpl bodyElement = (HTMLElementImpl) bodyNode;
-        binfo = bodyElement.getRenderState().getBackgroundInfo();
-      }
-    }
+    BackgroundInfo binfo = resolveBackgroundInfo(rootNode, rs);
 
     this.backgroundColor = binfo == null ? null : binfo.backgroundColor;
     final java.net.URL backgroundImageUri = binfo == null ? null : binfo.backgroundImage;
@@ -796,60 +791,77 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       if (node != null) {
         final int btop = borderInsets == null ? 0 : borderInsets.top;
         final int bleft = borderInsets == null ? 0 : borderInsets.left;
+        final int bbottom = borderInsets == null ? 0 : borderInsets.bottom;
+        final int bright = borderInsets == null ? 0 : borderInsets.right;
+        final int bgAreaWidth = Math.max(0, totalWidth - bleft - bright);
+        final int bgAreaHeight = Math.max(0, totalHeight - btop - bbottom);
 
         final Color bkg = this.backgroundColor;
         if ((bkg != null) && (bkg.getAlpha() > 0)) {
           clientG.setColor(bkg);
           clientG.fillRect(0, 0, totalWidth, totalHeight);
         }
-        final BackgroundInfo binfo = rs == null ? null : rs.getBackgroundInfo();
+        final BackgroundInfo binfo = resolveBackgroundInfo(node, rs);
         final Image image = this.backgroundImage;
         if (image != null) {
           bkgBounds = clientG.getClipBounds();
+          if (bkgBounds == null) {
+            bkgBounds = new Rectangle(0, 0, totalWidth, totalHeight);
+          }
 
           final int w = image.getWidth(this);
           final int h = image.getHeight(this);
           if ((w != -1) && (h != -1)) {
-            final int imageY = getImageY(totalHeight, binfo, h);
-            final int imageX = getImageX(totalWidth, binfo, w);
+            final Dimension drawSize = computeBackgroundImageSize(binfo, w, h, bgAreaWidth, bgAreaHeight);
+            final int drawW = drawSize.width;
+            final int drawH = drawSize.height;
+            if ((drawW > 0) && (drawH > 0)) {
+              final int imageY = getImageY(bgAreaHeight, binfo, drawH);
+              final int imageX = getImageX(bgAreaWidth, binfo, drawW);
+              final int originX = bleft + imageX;
+              final int originY = btop + imageY;
 
-            // TODO: optimise this. Although it works fine, it makes an extra `draw` call when imageX or imageY are negative
-            final int baseX = (bleft % w) + ((bkgBounds.x / w) * w) - (w - (imageX%w));
-            final int baseY = (btop % h) + ((bkgBounds.y / h) * h) - (h - (imageY%h));
+              final int baseX = bkgBounds.x - Math.floorMod(bkgBounds.x - originX, drawW);
+              final int baseY = bkgBounds.y - Math.floorMod(bkgBounds.y - originY, drawH);
 
-            switch (binfo == null ? BackgroundInfo.BR_REPEAT : binfo.backgroundRepeat) {
-            case BackgroundInfo.BR_NO_REPEAT: {
-              clientG.drawImage(image, bleft + imageX, btop + imageY, w, h, this);
-              break;
-            }
-            case BackgroundInfo.BR_REPEAT_X: {
-              // Modulate starting x.
-              final int topX = bkgBounds.x + bkgBounds.width;
-              for (int x = baseX; x < topX; x += w) {
-                clientG.drawImage(image, x, btop + imageY, w, h, this);
+              if (((drawW != w) || (drawH != h)) && (clientG instanceof Graphics2D)) {
+                ((Graphics2D) clientG).setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
               }
-              break;
-            }
-            case BackgroundInfo.BR_REPEAT_Y: {
-              // Modulate starting y.
-              final int topY = bkgBounds.y + bkgBounds.height;
-              for (int y = baseY; y < topY; y += h) {
-                clientG.drawImage(image, bleft + imageX, y, w, h, this);
+
+              switch (binfo == null ? BackgroundInfo.BR_REPEAT : binfo.backgroundRepeat) {
+              case BackgroundInfo.BR_NO_REPEAT: {
+                clientG.drawImage(image, originX, originY, drawW, drawH, this);
+                break;
               }
-              break;
-            }
-            default: {
-              // Modulate starting x and y.
-              final int topX = bkgBounds.x + bkgBounds.width;
-              final int topY = bkgBounds.y + bkgBounds.height;
-              // Replacing this:
-              for (int x = baseX; x < topX; x += w) {
-                for (int y = baseY; y < topY; y += h) {
-                  clientG.drawImage(image, x, y, w, h, this);
+              case BackgroundInfo.BR_REPEAT_X: {
+                // Modulate starting x.
+                final int topX = bkgBounds.x + bkgBounds.width;
+                for (int x = baseX; x < topX; x += drawW) {
+                  clientG.drawImage(image, x, originY, drawW, drawH, this);
                 }
+                break;
               }
-              break;
-            }
+              case BackgroundInfo.BR_REPEAT_Y: {
+                // Modulate starting y.
+                final int topY = bkgBounds.y + bkgBounds.height;
+                for (int y = baseY; y < topY; y += drawH) {
+                  clientG.drawImage(image, originX, y, drawW, drawH, this);
+                }
+                break;
+              }
+              default: {
+                // Modulate starting x and y.
+                final int topX = bkgBounds.x + bkgBounds.width;
+                final int topY = bkgBounds.y + bkgBounds.height;
+                for (int x = baseX; x < topX; x += drawW) {
+                  for (int y = baseY; y < topY; y += drawH) {
+                    clientG.drawImage(image, x, y, drawW, drawH, this);
+                  }
+                }
+                break;
+              }
+              }
             }
           }
         }
@@ -1024,6 +1036,82 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       }
     }
 
+  }
+
+  private static BackgroundInfo resolveBackgroundInfo(final ModelNode node, final RenderState rs) {
+    if (node instanceof HTMLDocumentImpl) {
+      final HTMLDocumentImpl doc = (HTMLDocumentImpl) node;
+      final HTMLElementImpl htmlElement = (HTMLElementImpl) doc.getElementsByTagName("html").item(0);
+      BackgroundInfo binfo = htmlElement == null ? null : htmlElement.getRenderState().getBackgroundInfo();
+      if (binfo == null || (binfo.backgroundColor == null && binfo.backgroundImage == null)) {
+        final Node bodyNode = htmlElement != null ? htmlElement.getElementsByTagName("body").item(0) : doc.getBody();
+        if (bodyNode instanceof HTMLElementImpl) {
+          binfo = ((HTMLElementImpl) bodyNode).getRenderState().getBackgroundInfo();
+        }
+      }
+      return binfo;
+    }
+    return rs == null ? null : rs.getBackgroundInfo();
+  }
+
+  static Dimension computeBackgroundImageSize(final BackgroundInfo binfo, final int intrinsicW, final int intrinsicH,
+      final int areaW, final int areaH) {
+    if ((intrinsicW <= 0) || (intrinsicH <= 0)) {
+      return new Dimension(0, 0);
+    }
+    if ((binfo == null) || ((binfo.backgroundSizeMode == BackgroundInfo.BS_EXPLICIT)
+        && (binfo.backgroundSizeWidthType == BackgroundInfo.BS_DIM_AUTO)
+        && (binfo.backgroundSizeHeightType == BackgroundInfo.BS_DIM_AUTO))) {
+      return new Dimension(intrinsicW, intrinsicH);
+    }
+    if (binfo.backgroundSizeMode == BackgroundInfo.BS_COVER) {
+      if ((areaW <= 0) || (areaH <= 0)) {
+        return new Dimension(0, 0);
+      }
+      final double scale = Math.max((double) areaW / intrinsicW, (double) areaH / intrinsicH);
+      final int drawW = (int) Math.round(intrinsicW * scale);
+      final int drawH = (int) Math.round(intrinsicH * scale);
+      return (drawW <= 0 || drawH <= 0) ? new Dimension(0, 0) : new Dimension(drawW, drawH);
+    }
+    if (binfo.backgroundSizeMode == BackgroundInfo.BS_CONTAIN) {
+      if ((areaW <= 0) || (areaH <= 0)) {
+        return new Dimension(0, 0);
+      }
+      final double scale = Math.min((double) areaW / intrinsicW, (double) areaH / intrinsicH);
+      final int drawW = (int) Math.round(intrinsicW * scale);
+      final int drawH = (int) Math.round(intrinsicH * scale);
+      return (drawW <= 0 || drawH <= 0) ? new Dimension(0, 0) : new Dimension(drawW, drawH);
+    }
+    final Double targetW = resolveBackgroundSizeAxis(binfo.backgroundSizeWidthType, binfo.backgroundSizeWidth, areaW);
+    final Double targetH = resolveBackgroundSizeAxis(binfo.backgroundSizeHeightType, binfo.backgroundSizeHeight, areaH);
+    final double resolvedW;
+    final double resolvedH;
+    if (targetW == null) {
+      resolvedH = targetH.doubleValue();
+      resolvedW = resolvedH * ((double) intrinsicW / intrinsicH);
+    } else if (targetH == null) {
+      resolvedW = targetW.doubleValue();
+      resolvedH = resolvedW * ((double) intrinsicH / intrinsicW);
+    } else {
+      resolvedW = targetW.doubleValue();
+      resolvedH = targetH.doubleValue();
+    }
+    final int drawW = (int) Math.round(resolvedW);
+    final int drawH = (int) Math.round(resolvedH);
+    if ((drawW <= 0) || (drawH <= 0)) {
+      return new Dimension(0, 0);
+    }
+    return new Dimension(drawW, drawH);
+  }
+
+  private static Double resolveBackgroundSizeAxis(final int type, final double value, final int areaSize) {
+    if (type == BackgroundInfo.BS_DIM_LENGTH) {
+      return Double.valueOf(value);
+    }
+    if (type == BackgroundInfo.BS_DIM_PERCENT) {
+      return Double.valueOf((Math.max(0, areaSize) * value) / 100.0);
+    }
+    return null;
   }
 
   private static int getImageY(final int totalHeight, final BackgroundInfo binfo, final int h) {
@@ -1387,7 +1475,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     }
     final ModelNode node = this.modelNode;
     final RenderState rs = node.getRenderState();
-    final BackgroundInfo binfo = rs == null ? null : rs.getBackgroundInfo();
+    final BackgroundInfo binfo = resolveBackgroundInfo(node, rs);
     if (binfo != null && binfo.backgroundImage != null) {
       return this.backgroundImage != null || backgroundImageError;
     } else {

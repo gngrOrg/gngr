@@ -50,6 +50,12 @@ import org.w3c.dom.html.HTMLElement;
 import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.NodeData;
 import cz.vutbr.web.css.Term;
+import cz.vutbr.web.css.TermIdent;
+import cz.vutbr.web.css.TermLength;
+import cz.vutbr.web.css.TermList;
+import cz.vutbr.web.css.TermNumeric;
+import cz.vutbr.web.css.TermPercent;
+import cz.vutbr.web.css.TermPropertyValue;
 
 /**
  * @author J. H. S.
@@ -674,6 +680,10 @@ public class StyleSheetRenderState implements RenderState {
         }
         this.applyBackgroundPosition(binfo, backgroundPositionText);
       }
+      final NodeData nodeData = props.getNodeData();
+      if (nodeData != null) {
+        binfo = this.applyBackgroundSize(binfo, nodeData);
+      }
     }
     this.iBackgroundInfo = binfo;
     return binfo;
@@ -883,6 +893,145 @@ public class StyleSheetRenderState implements RenderState {
     } else if ("no-repeat".equals(brtl)) {
       binfo.backgroundRepeat = BackgroundInfo.BR_NO_REPEAT;
     }
+  }
+
+  private BackgroundInfo applyBackgroundSize(BackgroundInfo binfo, final NodeData nodeData) {
+    final CSSProperty.BackgroundSize sizeProp = nodeData.getProperty("background-size");
+    if (sizeProp == CSSProperty.BackgroundSize.INHERIT) {
+      if (this.prevRenderState != null) {
+        final BackgroundInfo parentBinfo = this.prevRenderState.getBackgroundInfo();
+        if (parentBinfo != null && hasNonDefaultBackgroundSize(parentBinfo)) {
+          if (binfo == null) {
+            binfo = new BackgroundInfo();
+          }
+          binfo.backgroundSizeMode = parentBinfo.backgroundSizeMode;
+          binfo.backgroundSizeWidthType = parentBinfo.backgroundSizeWidthType;
+          binfo.backgroundSizeWidth = parentBinfo.backgroundSizeWidth;
+          binfo.backgroundSizeHeightType = parentBinfo.backgroundSizeHeightType;
+          binfo.backgroundSizeHeight = parentBinfo.backgroundSizeHeight;
+        }
+      }
+      return binfo;
+    }
+    if (sizeProp == null || sizeProp == CSSProperty.BackgroundSize.INITIAL || sizeProp == CSSProperty.BackgroundSize.UNSET) {
+      return binfo;
+    }
+
+    CSSProperty.BackgroundSize layerProp = null;
+    Term<?> layerVal = null;
+    if (sizeProp == CSSProperty.BackgroundSize.nested_list) {
+      final TermList layers = nodeData.getValue(TermList.class, "background-size");
+      if (layers != null && !layers.isEmpty() && layers.get(0) instanceof TermPropertyValue) {
+        final TermPropertyValue tpv = (TermPropertyValue) layers.get(0);
+        if (tpv.getKey() instanceof CSSProperty.BackgroundSize) {
+          layerProp = (CSSProperty.BackgroundSize) tpv.getKey();
+        }
+        if (tpv.getValue() instanceof Term<?>) {
+          layerVal = (Term<?>) tpv.getValue();
+        }
+      }
+    } else if (sizeProp == CSSProperty.BackgroundSize.list_values) {
+      layerProp = sizeProp;
+      layerVal = nodeData.getValue(TermList.class, "background-size");
+    } else {
+      layerProp = sizeProp;
+    }
+
+    if (layerProp == CSSProperty.BackgroundSize.COVER) {
+      if (binfo == null) {
+        binfo = new BackgroundInfo();
+      }
+      binfo.backgroundSizeMode = BackgroundInfo.BS_COVER;
+    } else if (layerProp == CSSProperty.BackgroundSize.CONTAIN) {
+      if (binfo == null) {
+        binfo = new BackgroundInfo();
+      }
+      binfo.backgroundSizeMode = BackgroundInfo.BS_CONTAIN;
+    } else if (layerProp == CSSProperty.BackgroundSize.list_values && layerVal instanceof TermList) {
+      final TermList dims = (TermList) layerVal;
+      if (!dims.isEmpty() && dims.size() <= 2) {
+        final double[] parsedW = new double[2];
+        final double[] parsedH = new double[2];
+        if (!parseBackgroundSizeAxis(dims.get(0), parsedW)) {
+          return binfo;
+        }
+        if (dims.size() >= 2) {
+          if (!parseBackgroundSizeAxis(dims.get(1), parsedH)) {
+            return binfo;
+          }
+        } else {
+          parsedH[0] = BackgroundInfo.BS_DIM_AUTO;
+          parsedH[1] = 0.0;
+        }
+        final int wType = (int) parsedW[0];
+        final int hType = (int) parsedH[0];
+        if (wType != BackgroundInfo.BS_DIM_AUTO || hType != BackgroundInfo.BS_DIM_AUTO) {
+          if (binfo == null) {
+            binfo = new BackgroundInfo();
+          }
+          binfo.backgroundSizeMode = BackgroundInfo.BS_EXPLICIT;
+          binfo.backgroundSizeWidthType = wType;
+          binfo.backgroundSizeWidth = parsedW[1];
+          binfo.backgroundSizeHeightType = hType;
+          binfo.backgroundSizeHeight = parsedH[1];
+        }
+      }
+    }
+    return binfo;
+  }
+
+  private static boolean hasNonDefaultBackgroundSize(final BackgroundInfo binfo) {
+    return binfo.backgroundSizeMode != BackgroundInfo.BS_EXPLICIT
+        || binfo.backgroundSizeWidthType != BackgroundInfo.BS_DIM_AUTO
+        || binfo.backgroundSizeHeightType != BackgroundInfo.BS_DIM_AUTO;
+  }
+
+  /**
+   * Parses one background-size axis term into {@code out[0]} (dimension type) and {@code out[1]} (value).
+   * Returns false if the term is negative or unsupported.
+   */
+  private boolean parseBackgroundSizeAxis(final Term<?> term, final double[] out) {
+    if (term instanceof TermIdent) {
+      if ("auto".equalsIgnoreCase(String.valueOf(term.getValue()))) {
+        out[0] = BackgroundInfo.BS_DIM_AUTO;
+        out[1] = 0.0;
+        return true;
+      }
+      return false;
+    } else if (term instanceof TermPercent) {
+      final Number n = ((TermPercent) term).getValue();
+      if (n == null) {
+        return false;
+      }
+      final double val = n.doubleValue();
+      if (!Double.isFinite(val) || val < 0.0) {
+        return false;
+      }
+      out[0] = BackgroundInfo.BS_DIM_PERCENT;
+      out[1] = val;
+      return true;
+    } else if (term instanceof TermLength) {
+      final TermLength tl = (TermLength) term;
+      final Number n = tl.getValue();
+      if (n == null) {
+        return false;
+      }
+      final double val = n.doubleValue();
+      if (!Double.isFinite(val) || val < 0.0) {
+        return false;
+      }
+      final TermNumeric.Unit u = tl.getUnit();
+      // Format without Term.getOperator() so a leading '/' from the background shorthand is excluded.
+      final String spec = n.toString() + (u == null || u == TermNumeric.Unit.none ? "" : u.value());
+      final int px = HtmlValues.getPixelSize(spec, this, -1);
+      if (px < 0) {
+        return false;
+      }
+      out[0] = BackgroundInfo.BS_DIM_LENGTH;
+      out[1] = px;
+      return true;
+    }
+    return false;
   }
 
   private Integer cachedVisibility;

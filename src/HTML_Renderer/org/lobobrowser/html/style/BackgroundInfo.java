@@ -30,16 +30,31 @@ public class BackgroundInfo {
   public boolean backgroundYPositionAbsolute;
   public int backgroundYPosition;
   public int backgroundRepeat = BR_REPEAT;
+  public int backgroundSizeMode = BS_EXPLICIT;
+  public int backgroundSizeWidthType = BS_DIM_AUTO;
+  public double backgroundSizeWidth;
+  public int backgroundSizeHeightType = BS_DIM_AUTO;
+  public double backgroundSizeHeight;
 
   public static final int BR_REPEAT = 0;
   public static final int BR_NO_REPEAT = 1;
   public static final int BR_REPEAT_X = 2;
   public static final int BR_REPEAT_Y = 3;
 
+  public static final int BS_EXPLICIT = 0;
+  public static final int BS_CONTAIN = 1;
+  public static final int BS_COVER = 2;
+
+  public static final int BS_DIM_AUTO = 0;
+  public static final int BS_DIM_LENGTH = 1;
+  public static final int BS_DIM_PERCENT = 2;
+
   @Override
   public String toString() {
     return "BackgroundInfo [color=" + backgroundColor + ", img=" + backgroundImage + ", xposAbs="
         + backgroundXPositionAbsolute + ", xpos=" + backgroundXPosition + ", yposAbs="
-        + backgroundYPositionAbsolute + ", ypos=" + backgroundYPosition + ", repeat=" + backgroundRepeat + "]";
+        + backgroundYPositionAbsolute + ", ypos=" + backgroundYPosition + ", repeat=" + backgroundRepeat
+        + ", sizeMode=" + backgroundSizeMode + ", sizeWType=" + backgroundSizeWidthType + ", sizeW="
+        + backgroundSizeWidth + ", sizeHType=" + backgroundSizeHeightType + ", sizeH=" + backgroundSizeHeight + "]";
   }
 }

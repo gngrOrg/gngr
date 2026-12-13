@@ -56,6 +56,11 @@ public final class LocalJStyleProperties extends JStyleProperties {
   }
 
   @Override
+  public void setBackgroundSize(final String backgroundSize) throws DOMException {
+    updateInlineStyle("background-size", backgroundSize);
+  }
+
+  @Override
   public void setBorder(final String border) throws DOMException {
     updateInlineStyle("border", border);
   }
