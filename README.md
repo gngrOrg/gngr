@@ -28,7 +28,7 @@ Security-wise, the code isn't hardened *at all!* Use the current version:
 As of July 2022, our focus is to improve layout and rendering. We have developed
 [grinder](https://github.com/gngrOrg/grinder) to automate layout and rendering tests. Here's a chart showing our progress *(click for more details)*:
 
-<a target="_blank" href="https://gngr.info/awty/"><img width="800" src="https://gngr.info/awty/ChartCSS21.PNG"></img></a>
+<a target="_blank" href="https://gngr.info/awty/"><img src="misc/passRateHistory.svg"></img></a>
 
 We are also using [web-platform-tests](https://github.com/w3c/web-platform-tests/) for
 stabilising the DOM support.
