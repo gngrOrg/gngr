@@ -107,7 +107,7 @@ WINDOWS=$((CPU_CORES + 1))
 "$GRINDER_JAVA" -jar "$GRINDER_JAR" compare gngr --windows="$WINDOWS" "$GRINDER_KEY" --baseLine="$BASELINES_DIR/gngr" --profileDir="$PROFILE_DIR" --uploadImg=y --keepAlive ${EXTRA_GRINDER_PARAMS:-}
 
 CHANGE_STATUS=0
-"$GRINDER_JAVA" -jar "$GRINDER_JAR" checkChange gngr --windows="$WINDOWS" "$GRINDER_KEY" --profileDir="$PROFILE_DIR" --failOnChange ${EXTRA_CHANGE_PARAMS:-} || CHANGE_STATUS=$?
+"$GRINDER_JAVA" -jar "$GRINDER_JAR" checkChange gngr --windows="$WINDOWS" "$GRINDER_KEY" --profileDir="$PROFILE_DIR" --reportDir="$TEST_DIR/grinder-report/changeTests" --failOnChange ${EXTRA_CHANGE_PARAMS:-} || CHANGE_STATUS=$?
 if [ "$CHANGE_STATUS" -ne 0 ]; then
   echo "checkChange exited with status $CHANGE_STATUS (informational only; not failing the run)" >&2
 fi
