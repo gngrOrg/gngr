@@ -866,9 +866,8 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         for (int i = 0; i < count; i++) {
           final FlexEntry entry = flexEntries.get(i);
           while (absIdx < absCount && absChildren.get(absIdx).domIndex < entry.domIndex) {
-            layoutAndScheduleAbsChild(absChildren.get(absIdx++), effectiveContainerSpec,
-                layoutResult.containerInnerWidth, layoutResult.containerInnerHeight,
-                availItemW, availItemH, sizeOnly);
+            scheduleAbsChild(absChildren.get(absIdx++), effectiveContainerSpec,
+                layoutResult.containerInnerWidth, layoutResult.containerInnerHeight);
           }
 
           final BaseElementRenderable item = entry.renderable;
@@ -895,9 +894,8 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
           }
         }
         while (absIdx < absCount) {
-          layoutAndScheduleAbsChild(absChildren.get(absIdx++), effectiveContainerSpec,
-              layoutResult.containerInnerWidth, layoutResult.containerInnerHeight,
-              availItemW, availItemH, sizeOnly);
+          scheduleAbsChild(absChildren.get(absIdx++), effectiveContainerSpec,
+              layoutResult.containerInnerWidth, layoutResult.containerInnerHeight);
         }
 
         // CSS Flexbox §8.5: Export container first baseline from first-line baseline participant (or first item).
@@ -933,14 +931,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         this.setActiveDefiniteContentSize(false, false);
       }
 
-      final Collection<DelayedPair> pairs = this.delayedPairs;
-      if (pairs != null) {
-        for (final DelayedPair pair : pairs) {
-          if (pair.containingBlock == this) {
-            this.importDelayedPair(pair);
-          }
-        }
-      }
+      this.drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, sizeOnly));
 
       final Insets insetsMB = this.getInsetsMarginBorder(hscroll, vscroll);
       final int vpW = Math.max(0, this.width - insetsMB.left - insetsMB.right);
@@ -1163,57 +1154,28 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
   }
 
-  private void layoutAndScheduleAbsChild(final AbsChild absChild, final FlexLayoutSolver.ContainerSpec containerSpec,
-      final int containerInnerWidth, final int containerInnerHeight,
-      final int availItemW, final int availItemH, final boolean sizeOnly) {
+  private void scheduleAbsChild(final AbsChild absChild, final FlexLayoutSolver.ContainerSpec containerSpec,
+      final int containerInnerWidth, final int containerInnerHeight) {
     final boolean absolute = absChild.position == RenderState.POSITION_ABSOLUTE;
     final RenderableContainer containingBlock = absolute
         ? RBlockViewport.getPositionedAncestor(this)
         : RBlockViewport.getRootContainer(this);
-    final int absAvailW = (containingBlock == this) ? Math.max(0, this.getInnerWidth()) : availItemW;
-    final int absAvailH = (containingBlock == this) ? Math.max(0, this.getInnerHeight()) : availItemH;
-    final int pairsBefore = this.delayedPairs == null ? 0 : this.delayedPairs.size();
-    final boolean prevDefW = this.hasDefiniteContentWidth();
-    final boolean prevDefH = this.hasDefiniteContentHeight();
-    if (containingBlock == this) {
-      this.setActiveDefiniteContentSize(true, true);
+    absChild.renderable.setDelegator(null);
+    if (absChild.renderable instanceof RBlock) {
+      final RBlock rb = (RBlock) absChild.renderable;
+      rb.setCollapseTop(false);
+      rb.setCollapseBottom(false);
     }
-    try {
-      if (absChild.renderable instanceof BaseBlockyRenderable) {
-        ((BaseBlockyRenderable) absChild.renderable).layout(absAvailW, absAvailH, false, false, null, sizeOnly);
-      } else {
-        absChild.renderable.layout(absAvailW, absAvailH, sizeOnly);
-      }
-    } finally {
-      if (containingBlock == this) {
-        this.setActiveDefiniteContentSize(prevDefW, prevDefH);
-      }
-    }
-    if (absChild.renderable instanceof RUIControl) {
-      this.addComponent(((RUIControl) absChild.renderable).widget.getComponent());
-    }
-    final FlexLayoutSolver.StaticPosition staticPos = FlexLayoutSolver.computeAbsoluteStaticPosition(
-        containerSpec, containerInnerWidth, containerInnerHeight,
-        absChild.renderable.getWidth(), absChild.renderable.getHeight(),
-        mapAlignSelf(absChild.renderState.getAlignSelf()));
     final int padLeft = this.paddingInsets != null ? this.paddingInsets.left : 0;
     final int padTop = this.paddingInsets != null ? this.paddingInsets.top : 0;
-    final int initX = padLeft + staticPos.x;
-    final int initY = padTop + staticPos.y;
+    final DelayedPair.FlexStaticPosition flexStaticPos = new DelayedPair.FlexStaticPosition(
+        containerSpec, containerInnerWidth, containerInnerHeight,
+        padLeft, padTop, mapAlignSelf(absChild.renderState.getAlignSelf()));
     final JStyleProperties style = absChild.element.getCurrentStyle();
     final DelayedPair pair = new DelayedPair(this, containingBlock, absChild.renderable,
         style.getLeft(), style.getRight(), style.getTop(), style.getBottom(),
-        style.getWidth(), style.getHeight(), absChild.renderState, initX, initY, absChild.position);
-    insertDelayedPairAt(pairsBefore, pair);
-  }
-
-  @SuppressWarnings("unchecked")
-  private void insertDelayedPairAt(final int index, final DelayedPair pair) {
-    if (this.delayedPairs instanceof List && index >= 0 && index < this.delayedPairs.size()) {
-      ((List<DelayedPair>) this.delayedPairs).add(index, pair);
-    } else {
-      this.addDelayedPair(pair);
-    }
+        style.getWidth(), style.getHeight(), absChild.renderState, 0, 0, absChild.position, flexStaticPos);
+    this.addDelayedPair(pair);
   }
 
   private BaseElementRenderable getOrCreateChildRenderable(final HTMLElementImpl element,
@@ -1588,8 +1550,8 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
   }
 
-  private void importDelayedPair(final DelayedPair pair) {
-    final BoundableRenderable r = pair.positionPairChild();
+  private void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
+    final BoundableRenderable r = pair.positionPairChild(sizeOnly);
     if (!pair.isRelative) {
       final Insets mb = this.getInsetsMarginBorder(false, false);
       r.setX(r.getX() + mb.left);

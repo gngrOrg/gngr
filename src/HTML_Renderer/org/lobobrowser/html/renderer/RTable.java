@@ -95,8 +95,7 @@ class RTable extends BaseBlockyRenderable {
   public void doLayout(final int availWidth, final int availHeight, final boolean sizeOnly) {
     final Integer forcedW = this.getForcedContentWidth();
     final Integer forcedH = this.getForcedContentHeight();
-    final boolean hasFlexOverrides = (forcedW != null) || (forcedH != null)
-        || this.isIgnoreDeclaredWidth() || this.isIgnoreDeclaredHeight();
+    final boolean hasOverrides = this.hasLayoutOverrides();
 
     final Map<LayoutKey, LayoutValue> cachedLayout = this.cachedLayout;
     final RenderState rs = this.modelNode.getRenderState();
@@ -107,7 +106,7 @@ class RTable extends BaseBlockyRenderable {
     final boolean overrideNoWrap = RenderThreadState.getState().overrideNoWrap;
     final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font, overrideNoWrap);
     LayoutValue layoutValue;
-    if (hasFlexOverrides) {
+    if (hasOverrides) {
       layoutValue = null;
     } else if (sizeOnly) {
       layoutValue = cachedLayout.get(layoutKey);
@@ -136,22 +135,16 @@ class RTable extends BaseBlockyRenderable {
       tm.build(tableAvailWidth, tableAvailHeight, sizeOnly);
       tm.doLayout(insets);
 
-      // Import applicable delayed pairs.
-      // Only needs to be done if layout was forced. Otherwise, they should've been imported already.
-      final Collection<DelayedPair> pairs = this.delayedPairs;
-      if (pairs != null) {
-        final Iterator<DelayedPair> i = pairs.iterator();
-        while (i.hasNext()) {
-          final DelayedPair pair = i.next();
-          if (pair.containingBlock == this) {
-            this.importDelayedPair(pair);
-          }
-        }
-      }
       final int resultWidth = forcedW != null ? (forcedW.intValue() + insets.left + insets.right) : tm.getTableWidth();
       final int resultHeight = forcedH != null ? (forcedH.intValue() + insets.top + insets.bottom) : tm.getTableHeight();
+      this.width = resultWidth;
+      this.height = resultHeight;
+
+      // Import applicable delayed pairs after table dimensions are finalized.
+      this.drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, sizeOnly));
+
       layoutValue = new LayoutValue(resultWidth, resultHeight);
-      if (!hasFlexOverrides) {
+      if (!hasOverrides) {
         if (sizeOnly) {
           if (cachedLayout.size() > MAX_CACHE_SIZE) {
             // Unlikely, but we should ensure it's bounded.
@@ -320,13 +313,12 @@ class RTable extends BaseBlockyRenderable {
     others.add(new PositionedRenderable(renderable, verticalAlignable, this.otherOrdinal++, isFloat, isFixed, false));
     renderable.setParent(this);
     if (renderable instanceof RUIControl) {
-      this.container.addComponent(((RUIControl) renderable).widget.getComponent());
+      this.addComponent(((RUIControl) renderable).widget.getComponent());
     }
   }
 
-  private void importDelayedPair(final DelayedPair pair) {
-    BoundableRenderable r = pair.positionPairChild();
-    // final BoundableRenderable r = pair.child;
+  private void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
+    final BoundableRenderable r = pair.positionPairChild(sizeOnly);
     this.addPositionedRenderable(r, false, false, pair.isFixed);
   }
 

@@ -119,8 +119,10 @@ class BrowserFrameUIControl implements UIControl {
   }
 
   public Dimension getPreferredSize() {
-    final int width = HtmlValues.getOldSyntaxPixelSize(element.getAttribute("width"), this.availWidth, 100);
-    final int height = HtmlValues.getOldSyntaxPixelSize(element.getAttribute("height"), this.availHeight, 100);
+    final int defaultWidth = HtmlValues.getPixelSize("300px", null, 300);
+    final int defaultHeight = HtmlValues.getPixelSize("150px", null, 150);
+    final int width = HtmlValues.getOldSyntaxPixelSize(element.getAttribute("width"), this.availWidth, defaultWidth);
+    final int height = HtmlValues.getOldSyntaxPixelSize(element.getAttribute("height"), this.availHeight, defaultHeight);
     return new Dimension(width, height);
   }
 

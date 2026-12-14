@@ -100,6 +100,10 @@ class RUIControl extends BaseElementRenderable {
     return false;
   }
 
+  protected Insets getWidgetInsets() {
+    return this.getInsetsMarginBorder(false, false);
+  }
+
   @Override
   public final void paintShifted(final Graphics g) {
     final RenderState rs = this.modelNode.getRenderState();
@@ -112,7 +116,7 @@ class RUIControl extends BaseElementRenderable {
     // We need to paint the GUI component.
     // For various reasons, we need to do that
     // instead of letting AWT do it.
-    final Insets insets = this.getBorderInsets();
+    final Insets insets = this.getWidgetInsets();
     g.translate(insets.left, insets.top);
     try {
       this.widget.paint(g);
@@ -157,7 +161,7 @@ class RUIControl extends BaseElementRenderable {
   public void updateWidgetBounds(final int guiX, final int guiY) {
     // Overrides
     super.updateWidgetBounds(guiX, guiY);
-    final Insets insets = this.getBorderInsets();
+    final Insets insets = this.getWidgetInsets();
     this.widget.setBounds(guiX + insets.left, guiY + insets.top, this.width - insets.left - insets.right, this.height - insets.top
         - insets.bottom);
   }
@@ -215,7 +219,7 @@ class RUIControl extends BaseElementRenderable {
     final Integer forcedH = this.getForcedContentHeight();
     final boolean ignoreW = this.isIgnoreDeclaredWidth();
     final boolean ignoreH = this.isIgnoreDeclaredHeight();
-    final boolean hasFlexOverrides = (forcedW != null) || (forcedH != null) || ignoreW || ignoreH;
+    final boolean hasOverrides = this.hasLayoutOverrides();
 
     final Map<LayoutKey, LayoutValue> cachedLayout = this.cachedLayout;
     final RenderState rs = this.modelNode.getRenderState();
@@ -223,7 +227,7 @@ class RUIControl extends BaseElementRenderable {
     final Font font = rs == null ? null : rs.getFont();
     final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font);
     LayoutValue layoutValue;
-    if (hasFlexOverrides) {
+    if (hasOverrides) {
       layoutValue = null;
     } else if (sizeOnly) {
       layoutValue = cachedLayout.get(layoutKey);
@@ -338,7 +342,7 @@ class RUIControl extends BaseElementRenderable {
       }
 
       layoutValue = new LayoutValue(finalWidth, finalHeight);
-      if (!hasFlexOverrides) {
+      if (!hasOverrides) {
         if (sizeOnly) {
           if (cachedLayout.size() > MAX_CACHE_SIZE) {
             // Unlikely, but we should ensure it's bounded.
@@ -447,7 +451,7 @@ class RUIControl extends BaseElementRenderable {
 
   @Override
   Integer getFlexFirstBaselineOffset() {
-    final Insets border = this.getBorderInsets();
+    final Insets border = this.getWidgetInsets();
     final int widgetW = this.width - border.left - border.right;
     final int widgetH = this.height - border.top - border.bottom;
     if (widgetW <= 0 || widgetH <= 0) {

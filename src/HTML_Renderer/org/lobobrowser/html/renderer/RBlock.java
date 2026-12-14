@@ -574,8 +574,13 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       declaredWidth = dw == null ? -1 : dw.intValue();
       final Integer rawMinW = getDeclaredMinWidth(renderState, origTentativeAvailWidth);
       declaredMinWidth = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
-      if ((declaredMinWidth != null) && declaredMinWidth > 0) {
-        declaredWidth = dw == null ? declaredMinWidth : Math.max(declaredWidth, declaredMinWidth);
+      if (dw != null) {
+        if (declaredMaxWidth != null) {
+          declaredWidth = Math.min(declaredWidth, declaredMaxWidth.intValue());
+        }
+        if ((declaredMinWidth != null) && (declaredMinWidth.intValue() >= 0)) {
+          declaredWidth = Math.max(declaredWidth, declaredMinWidth.intValue());
+        }
       }
     }
 
@@ -593,8 +598,13 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       declaredHeight = dh == null ? -1 : dh.intValue();
       final Integer rawMinH = getDeclaredMinHeight(renderState, tentativeAvailHeight);
       declaredMinHeight = rawMinH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMinH.intValue()));
-      if ((declaredMinHeight != null) && declaredMinHeight > 0) {
-        declaredHeight = dh == null ? declaredMinHeight : Math.max(declaredHeight, declaredMinHeight);
+      if (dh != null) {
+        if (declaredMaxHeight != null) {
+          declaredHeight = Math.min(declaredHeight, declaredMaxHeight.intValue());
+        }
+        if ((declaredMinHeight != null) && (declaredMinHeight.intValue() >= 0)) {
+          declaredHeight = Math.max(declaredHeight, declaredMinHeight.intValue());
+        }
       }
     }
 
@@ -638,12 +648,17 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     // Step # 2: Do a layout with the tentativeWidth (adjusted if Step # 1 was done),
     // but in case overflow-y is "auto", then we check for possible overflow.
 
-    if (declaredMinWidth != null) {
-      tentativeWidth = Math.max(tentativeWidth, declaredMinWidth);
+    if (declaredMaxWidth != null) {
+      tentativeWidth = Math.min(tentativeWidth, declaredMaxWidth + insetsTotalWidth + paddingTotalWidth);
     }
-
+    if (declaredMinWidth != null) {
+      tentativeWidth = Math.max(tentativeWidth, declaredMinWidth + insetsTotalWidth + paddingTotalWidth);
+    }
+    if (declaredMaxHeight != null) {
+      tentativeHeight = Math.min(tentativeHeight, declaredMaxHeight + insetsTotalHeight + paddingTotalHeight);
+    }
     if (declaredMinHeight != null) {
-      tentativeHeight = Math.max(tentativeHeight, declaredMinHeight);
+      tentativeHeight = Math.max(tentativeHeight, declaredMinHeight + insetsTotalHeight + paddingTotalHeight);
     }
 
     FloatingBounds viewportFloatBounds = null;
@@ -651,9 +666,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     if (blockFloatBoundsSource != null) {
       blockFloatBounds = blockFloatBoundsSource.getChildBlockFloatingBounds(tentativeWidth);
       viewportFloatBounds = new ShiftedFloatingBounds(blockFloatBounds, -insets.left, -insets.right, -insets.top);
-    }
-    if (declaredMaxWidth != null) {
-      tentativeWidth = Math.min(tentativeWidth, declaredMaxWidth + insetsTotalWidth + paddingTotalWidth);
     }
     int desiredViewportWidth = tentativeWidth - insetsTotalWidth;
     final int desiredViewportHeight = tentativeHeight - insets.top - insets.bottom;
@@ -718,7 +730,22 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       prelimBlockHeight = bodyHeight + insetsTotalHeight;
     }
 
-    if ((vauto || vscroll) && ((prelimBlockHeight - insetsTotalHeight) < bodyLayout.getVisualHeight())) {
+    int availableVisualHeight;
+    if (adjDeclaredHeight != -1) {
+      availableVisualHeight = adjDeclaredHeight - insetsTotalHeight;
+    } else if (expandHeight) {
+      availableVisualHeight = tentativeHeight - insetsTotalHeight;
+    } else {
+      availableVisualHeight = prelimBlockHeight - insetsTotalHeight;
+      final int hScrollAdjust = hscroll ? SCROLL_BAR_THICKNESS : 0;
+      if (declaredMaxHeight != null) {
+        availableVisualHeight = Math.min(availableVisualHeight, declaredMaxHeight + paddingTotalHeight - hScrollAdjust);
+      }
+      if (declaredMinHeight != null) {
+        availableVisualHeight = Math.max(availableVisualHeight, declaredMinHeight + paddingTotalHeight - hScrollAdjust);
+      }
+    }
+    if ((vauto || vscroll) && (availableVisualHeight < bodyLayout.getVisualHeight())) {
       if (isHtmlElem) {
         prelimBlockHeight = bodyLayout.getVisualHeight() + insetsTotalHeight;
       } else {
@@ -784,6 +811,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     if (declaredMaxWidth != null) {
       resultingWidth = Math.min(resultingWidth, declaredMaxWidth + paddingTotalWidth + insetsTotalWidth - scrollWidth);
     }
+    if (declaredMinWidth != null) {
+      resultingWidth = Math.max(resultingWidth, declaredMinWidth + paddingTotalWidth + insetsTotalWidth - scrollWidth);
+    }
 
     final int scrollHeight = hscroll ? SCROLL_BAR_THICKNESS : 0;
     if (declaredHeight >= 0) {
@@ -792,6 +822,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
     if (declaredMaxHeight != null) {
       resultingHeight = Math.min(resultingHeight, declaredMaxHeight + paddingTotalHeight + insetsTotalHeight - scrollHeight);
+    }
+    if (declaredMinHeight != null) {
+      resultingHeight = Math.max(resultingHeight, declaredMinHeight + paddingTotalHeight + insetsTotalHeight - scrollHeight);
     }
 
     if (!suppressAutoMargins && (renderState.getPosition() == RenderState.POSITION_STATIC || renderState.getPosition() == RenderState.POSITION_RELATIVE)) {

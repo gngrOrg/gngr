@@ -23,7 +23,6 @@ package org.lobobrowser.html.renderer;
 import java.awt.Dimension;
 import java.awt.Insets;
 
-import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.ua.UserAgentContext;
 
@@ -33,12 +32,8 @@ public class RImgControl extends RUIControl {
     super(me, widget, container, frameContext, ucontext);
   }
 
-  // TODO: This is a hack. RUIControl excludes border insets from the UI control. Images need to exclude padding as well.
-  // Hence, we are returning getInsets() from getBorderInsets().
-  // A better way would be to create two methods: one for excluded space and one for included space and implement as per convenience.
-  // Yet another idea: check if RImgControl really needs to sub-class RUIControl or it can directly sub-class BaseElementRenderable.
   @Override
-  public @NonNull Insets getBorderInsets() {
+  protected Insets getWidgetInsets() {
     return getInsets(false, false);
   }
 
@@ -54,12 +49,14 @@ public class RImgControl extends RUIControl {
     if (!widthConstrained && heightConstrained) {
       final Dimension prefSize = widget.getPreferredSize();
       if (prefSize.height != 0) {
-        this.width = (prefSize.width * getInnerMostHeight()) / prefSize.height;
+        final Insets insets = this.getInsets(false, false);
+        this.width = ((prefSize.width * getInnerMostHeight()) / prefSize.height) + insets.left + insets.right;
       }
     } else if (!heightConstrained && widthConstrained) {
       final Dimension prefSize = widget.getPreferredSize();
       if (prefSize.width != 0) {
-        this.height = (prefSize.height * getInnerMostWidth()) / prefSize.width;
+        final Insets insets = this.getInsets(false, false);
+        this.height = ((prefSize.height * getInnerMostWidth()) / prefSize.width) + insets.top + insets.bottom;
       }
     }
   }

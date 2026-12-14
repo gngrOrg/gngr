@@ -112,6 +112,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   private boolean suppressAutoMargins = false;
   private boolean activeDefiniteContentWidth = false;
   private boolean activeDefiniteContentHeight = false;
+  private Integer containingBlockPercentWidth = null;
+  private Integer containingBlockPercentHeight = null;
 
   void setActiveDefiniteContentSize(final boolean definiteWidth, final boolean definiteHeight) {
     this.activeDefiniteContentWidth = definiteWidth;
@@ -146,6 +148,35 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.ignoreDeclaredWidth = false;
     this.ignoreDeclaredHeight = false;
     this.suppressAutoMargins = false;
+    this.containingBlockPercentWidth = null;
+    this.containingBlockPercentHeight = null;
+  }
+
+  void setAbsLayoutOverrides(final Integer forcedContentWidth, final Integer forcedContentHeight,
+      final Integer cbPercentWidth, final Integer cbPercentHeight) {
+    this.forcedContentWidth = forcedContentWidth;
+    this.forcedContentHeight = forcedContentHeight;
+    this.ignoreDeclaredWidth = false;
+    this.ignoreDeclaredHeight = false;
+    this.suppressAutoMargins = true;
+    this.containingBlockPercentWidth = cbPercentWidth;
+    this.containingBlockPercentHeight = cbPercentHeight;
+  }
+
+  void clearAbsLayoutOverrides() {
+    this.forcedContentWidth = null;
+    this.forcedContentHeight = null;
+    this.ignoreDeclaredWidth = false;
+    this.ignoreDeclaredHeight = false;
+    this.suppressAutoMargins = false;
+    this.containingBlockPercentWidth = null;
+    this.containingBlockPercentHeight = null;
+  }
+
+  boolean hasLayoutOverrides() {
+    return (this.forcedContentWidth != null) || (this.forcedContentHeight != null)
+        || this.ignoreDeclaredWidth || this.ignoreDeclaredHeight
+        || (this.containingBlockPercentWidth != null) || (this.containingBlockPercentHeight != null);
   }
 
   Integer getForcedContentWidth() {
@@ -236,10 +267,13 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   private int lastAvailHeightForDeclared = -1;
 
   protected Integer getDeclaredWidth(final RenderState renderState, final int actualAvailWidth) {
+    final int effectiveAvailWidth = this.containingBlockPercentWidth != null
+        ? this.containingBlockPercentWidth.intValue()
+        : actualAvailWidth;
     Integer dw = this.declaredWidth;
-    if ((dw == INVALID_SIZE) || (actualAvailWidth != this.lastAvailWidthForDeclared)) {
-      this.lastAvailWidthForDeclared = actualAvailWidth;
-      final int dwInt = this.getDeclaredWidthImpl(renderState, actualAvailWidth);
+    if ((dw == INVALID_SIZE) || (effectiveAvailWidth != this.lastAvailWidthForDeclared)) {
+      this.lastAvailWidthForDeclared = effectiveAvailWidth;
+      final int dwInt = this.getDeclaredWidthImpl(renderState, effectiveAvailWidth);
       dw = dwInt == -1 ? null : Integer.valueOf(dwInt);
       this.declaredWidth = dw;
     }
@@ -263,6 +297,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   private boolean isParentHeightDeclared() {
+    if (this.containingBlockPercentHeight != null) {
+      return true;
+    }
     final ModelNode parentNode = getModelNode().getParentModelNode();
     if (parentNode instanceof HTMLElementImpl) {
       final HTMLElementImpl element = (HTMLElementImpl) parentNode;
@@ -284,6 +321,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   private boolean isParentWidthDeclared() {
+    if (this.containingBlockPercentWidth != null) {
+      return true;
+    }
     final ModelNode parentNode = getModelNode().getParentModelNode();
     if (parentNode instanceof HTMLElementImpl) {
       final HTMLElementImpl element = (HTMLElementImpl) parentNode;
@@ -305,19 +345,31 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   protected Integer getDeclaredMaxWidth(final RenderState renderState, final int actualAvailWidth) {
-    return getDeclaredHelper(renderState, actualAvailWidth, props -> props.getMaxWidth(), !isParentWidthDeclared());
+    final int effectiveAvailWidth = this.containingBlockPercentWidth != null
+        ? this.containingBlockPercentWidth.intValue()
+        : actualAvailWidth;
+    return getDeclaredHelper(renderState, effectiveAvailWidth, props -> props.getMaxWidth(), !isParentWidthDeclared());
   }
 
   protected Integer getDeclaredMinWidth(final RenderState renderState, final int actualAvailWidth) {
-    return getDeclaredHelper(renderState, actualAvailWidth, props -> props.getMinWidth(), !isParentWidthDeclared());
+    final int effectiveAvailWidth = this.containingBlockPercentWidth != null
+        ? this.containingBlockPercentWidth.intValue()
+        : actualAvailWidth;
+    return getDeclaredHelper(renderState, effectiveAvailWidth, props -> props.getMinWidth(), !isParentWidthDeclared());
   }
 
   protected Integer getDeclaredMaxHeight(final RenderState renderState, final int actualAvailHeight) {
-    return getDeclaredHelper(renderState, actualAvailHeight, props -> props.getMaxHeight(), !isParentHeightDeclared());
+    final int effectiveAvailHeight = this.containingBlockPercentHeight != null
+        ? this.containingBlockPercentHeight.intValue()
+        : actualAvailHeight;
+    return getDeclaredHelper(renderState, effectiveAvailHeight, props -> props.getMaxHeight(), !isParentHeightDeclared());
   }
 
   protected Integer getDeclaredMinHeight(final RenderState renderState, final int actualAvailHeight) {
-    return getDeclaredHelper(renderState, actualAvailHeight, props -> props.getMinHeight(), !isParentHeightDeclared());
+    final int effectiveAvailHeight = this.containingBlockPercentHeight != null
+        ? this.containingBlockPercentHeight.intValue()
+        : actualAvailHeight;
+    return getDeclaredHelper(renderState, effectiveAvailHeight, props -> props.getMinHeight(), !isParentHeightDeclared());
   }
 
   public final boolean hasDeclaredWidth() {
@@ -350,10 +402,13 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   protected Integer getDeclaredHeight(final RenderState renderState, final int actualAvailHeight) {
+    final int effectiveAvailHeight = this.containingBlockPercentHeight != null
+        ? this.containingBlockPercentHeight.intValue()
+        : actualAvailHeight;
     Integer dh = this.declaredHeight;
-    if ((dh == INVALID_SIZE) || (actualAvailHeight != this.lastAvailHeightForDeclared)) {
-      this.lastAvailHeightForDeclared = actualAvailHeight;
-      final int dhInt = this.getDeclaredHeightImpl(renderState, actualAvailHeight);
+    if ((dh == INVALID_SIZE) || (effectiveAvailHeight != this.lastAvailHeightForDeclared)) {
+      this.lastAvailHeightForDeclared = effectiveAvailHeight;
+      final int dhInt = this.getDeclaredHeightImpl(renderState, effectiveAvailHeight);
       dh = dhInt == -1 ? null : Integer.valueOf(dhInt);
       this.declaredHeight = dh;
     }
@@ -422,6 +477,15 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       final RenderableContainer rc = this.container;
       for (final Component c : gc) {
         rc.addComponent(c);
+      }
+    }
+  }
+
+  void forwardGUIComponentsTo(final RenderableContainer target) {
+    final Collection<Component> gc = this.guiComponents;
+    if (gc != null) {
+      for (final Component c : gc) {
+        target.addComponent(c);
       }
     }
   }
@@ -573,19 +637,22 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         final HtmlInsets binsets = borderInfo == null ? null : borderOverrider.get(borderInfo.insets);
         final HtmlInsets minsets = rs.getMarginInsets();
         final HtmlInsets pinsets = rs.getPaddingInsets();
+        final int insetAvailWidth = this.containingBlockPercentWidth != null
+            ? this.containingBlockPercentWidth.intValue()
+            : availWidth;
         // TODO: These zero values are not modified anywhere; can be inlined
         final int dmleft = 0, dmright = 0, dmtop = 0, dmbottom = 0;
         final int dpleft = 0, dpright = 0, dptop = 0, dpbottom = 0;
-        Insets borderInsets = binsets == null ? null : binsets.getBoxAWTInsets(0, 0, 0, 0, availWidth, 0, 0);
+        Insets borderInsets = binsets == null ? null : binsets.getBoxAWTInsets(0, 0, 0, 0, insetAvailWidth, 0, 0);
         if (borderInsets == null) {
           borderInsets = RBlockViewport.ZERO_INSETS;
         }
-        Insets paddingInsets = pinsets == null ? null : pinsets.getBoxAWTInsets(dptop, dpleft, dpbottom, dpright, availWidth, 0, 0);
+        Insets paddingInsets = pinsets == null ? null : pinsets.getBoxAWTInsets(dptop, dpleft, dpbottom, dpright, insetAvailWidth, 0, 0);
         if (paddingInsets == null) {
           paddingInsets = RBlockViewport.ZERO_INSETS;
         }
         Insets tentativeMarginInsets = minsets == null ? null : minsets.getBoxAWTInsets(dmtop, dmleft, dmbottom, dmright,
-            availWidth, 0, 0);
+            insetAvailWidth, 0, 0);
         if (tentativeMarginInsets == null) {
           tentativeMarginInsets = RBlockViewport.ZERO_INSETS;
         }
@@ -1229,6 +1296,49 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         if (pair.containingBlock != this) {
           rc.addDelayedPair(pair);
         }
+      }
+    }
+  }
+
+  void forwardEscapingDelayedPairsTo(final RenderableContainer target) {
+    final Collection<DelayedPair> gc = this.delayedPairs;
+    if (gc != null) {
+      for (final DelayedPair pair : gc) {
+        if (pair.containingBlock != this) {
+          target.addDelayedPair(pair);
+        }
+      }
+    }
+  }
+
+  final void drainDelayedPairsForSelf(final java.util.function.Consumer<DelayedPair> importer) {
+    final Collection<DelayedPair> gc = this.delayedPairs;
+    if ((gc == null) || gc.isEmpty()) {
+      return;
+    }
+    final java.util.List<DelayedPair> initial = new java.util.ArrayList<>(gc);
+    gc.clear();
+    final java.util.List<DelayedPair> remaining = new java.util.ArrayList<>();
+    drainDelayedPairsList(initial, remaining, importer);
+    for (final DelayedPair p : remaining) {
+      this.addDelayedPair(p);
+    }
+  }
+
+  private void drainDelayedPairsList(final java.util.List<DelayedPair> batch,
+      final java.util.List<DelayedPair> remaining,
+      final java.util.function.Consumer<DelayedPair> importer) {
+    for (final DelayedPair pair : batch) {
+      if (pair.containingBlock == this) {
+        importer.accept(pair);
+        final Collection<DelayedPair> gc = this.delayedPairs;
+        if ((gc != null) && !gc.isEmpty()) {
+          final java.util.List<DelayedPair> emitted = new java.util.ArrayList<>(gc);
+          gc.clear();
+          drainDelayedPairsList(emitted, remaining, importer);
+        }
+      } else {
+        remaining.add(pair);
       }
     }
   }

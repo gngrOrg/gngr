@@ -951,6 +951,12 @@ public class RBlockViewport extends BaseRCollection {
     final boolean absolute = position == RenderState.POSITION_ABSOLUTE;
     final boolean fixed = position == RenderState.POSITION_FIXED;
     if (absolute || fixed) {
+      renderable.setDelegator(null);
+      if (renderable instanceof RBlock) {
+        final RBlock rb = (RBlock) renderable;
+        rb.setCollapseTop(false);
+        rb.setCollapseBottom(false);
+      }
       final RenderState rs = element.getRenderState();
       final String leftText = style.getLeft();
       final String rightText = style.getRight();
@@ -959,18 +965,8 @@ public class RBlockViewport extends BaseRCollection {
       final String widthText = style.getWidth();
       final String heightText = style.getHeight();
 
-      // Schedule as delayed pair before laying out children so ancestors position before descendants.
+      // Defer out-of-flow layout until the containing block's final size is known.
       this.scheduleAbsDelayedPair(renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, currentLine.getX(), currentLine.getY() + currentLine.getHeight(), absolute);
-
-      if (layoutIfPositioned) {
-        // Presumes the method will return true.
-        if (renderable instanceof BaseBlockyRenderable) {
-          final BaseBlockyRenderable block = (BaseBlockyRenderable) renderable;
-          block.layout(this.availContentWidth, this.availContentHeight, false, false, null, this.sizeOnly);
-        } else {
-          renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
-        }
-      }
 
       // Does not affect bounds of this viewport yet.
       return true;
@@ -1808,13 +1804,14 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   void importDelayedPair(final DelayedPair pair) {
-    // if (!pair.isAdded()) {
-    // pair.markAdded();
-    final BoundableRenderable r = pair.positionPairChild();
-    // final BoundableRenderable r = pair.child;
+    importDelayedPair(pair, this.sizeOnly);
+  }
+
+  void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
+    final BoundableRenderable r = pair.positionPairChild(sizeOnly);
     this.addPositionedRenderable(r, false, false, pair.isFixed);
-    // Size of block does not change - it's  set in stone?
-    // }
+    this.cachedVisualHeight = null;
+    this.cachedVisualWidth = null;
   }
 
   private final void addPositionedRenderable(final @NonNull BoundableRenderable renderable, final boolean verticalAlignable, final boolean isFloat, final boolean isFixed) {
@@ -3015,6 +3012,10 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   public void positionDelayed() {
+    if (container instanceof BaseElementRenderable) {
+      ((BaseElementRenderable) container).drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, this.sizeOnly));
+      return;
+    }
     final Collection<DelayedPair> delayedPairs = container.getDelayedPairs();
     if ((delayedPairs != null) && (delayedPairs.size() > 0)) {
       // Add positioned renderables that belong here
@@ -3022,7 +3023,7 @@ public class RBlockViewport extends BaseRCollection {
       while (i.hasNext()) {
         final DelayedPair pair = i.next();
         if (pair.containingBlock == container) {
-          this.importDelayedPair(pair);
+          this.importDelayedPair(pair, this.sizeOnly);
         }
       }
     }
