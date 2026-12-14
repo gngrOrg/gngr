@@ -81,6 +81,8 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
   protected JScrollBar hScrollBar;
   protected boolean hasHScrollBar = false;
   protected boolean hasVScrollBar = false;
+  private boolean activeHScrollBar = false;
+  private boolean activeVScrollBar = false;
   private int scrollX = 0;
   private int scrollY = 0;
   private int contentWidth = 0;
@@ -844,7 +846,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         this.height = layoutResult.containerInnerHeight + insetsH;
 
         if (expandWidth && !suppressAutoMargins && !overrideNoWrap && !minContentWidthPass
-            && (rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE)) {
+            && (rs.getPosition() == RenderState.POSITION_STATIC
+                || rs.getPosition() == RenderState.POSITION_RELATIVE
+                || rs.getPosition() == RenderState.POSITION_STICKY)) {
           final Dimension changes = this.applyAutoStyles(availWidth - this.width, availHeight - this.height);
           if (changes != null) {
             this.width += changes.width;
@@ -931,7 +935,14 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         this.setActiveDefiniteContentSize(false, false);
       }
 
-      this.drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, sizeOnly));
+      this.activeHScrollBar = hscroll;
+      this.activeVScrollBar = vscroll;
+      try {
+        this.drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, sizeOnly));
+      } finally {
+        this.activeHScrollBar = this.hasHScrollBar;
+        this.activeVScrollBar = this.hasVScrollBar;
+      }
 
       final Insets insetsMB = this.getInsetsMarginBorder(hscroll, vscroll);
       final int vpW = Math.max(0, this.width - insetsMB.left - insetsMB.right);
@@ -979,6 +990,8 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     if (!sizeOnly) {
       this.hasHScrollBar = hscroll;
       this.hasVScrollBar = vscroll;
+      this.activeHScrollBar = hscroll;
+      this.activeVScrollBar = vscroll;
       this.contentWidth = finalContentW;
       this.contentHeight = finalContentH;
       if (vscroll) {
@@ -1007,6 +1020,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
           }
           this.firstBaselineOffset = Integer.valueOf(baseline);
         }
+      }
+      if (!isOverflowVisible(this.overflowX) || !isOverflowVisible(this.overflowY) || this.isScrollable()) {
+        BaseElementRenderable.updateStickyDescendants(this);
       }
 
       if (hscroll || vscroll) {
@@ -1142,12 +1158,13 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       return;
     }
     final int position = itemRs.getPosition();
-    final boolean isRelative = position == RenderState.POSITION_RELATIVE;
+    final boolean isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
     final boolean isZIndexedStatic = (position == RenderState.POSITION_STATIC) && (item.getZIndex() != 0);
     if (isRelative || isZIndexedStatic) {
       final RenderableContainer containingBlock = RBlockViewport.getPositionedAncestor(this);
+      final int pairPos = (position == RenderState.POSITION_STICKY) ? RenderState.POSITION_STICKY : RenderState.POSITION_RELATIVE;
       this.addDelayedPair(new DelayedPair(this, containingBlock, item,
-          null, null, null, null, null, null, null, 0, 0, RenderState.POSITION_RELATIVE));
+          null, null, null, null, null, null, null, 0, 0, pairPos));
       if (item instanceof RUIControl) {
         this.addComponent(((RUIControl) item).widget.getComponent());
       }
@@ -1678,14 +1695,22 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     return this.scrollY;
   }
 
+  int getContentWidth() {
+    return this.contentWidth;
+  }
+
+  int getContentHeight() {
+    return this.contentHeight;
+  }
+
   @Override
   public boolean hasHScrollBar() {
-    return this.hasHScrollBar;
+    return this.activeHScrollBar;
   }
 
   @Override
   public boolean hasVScrollBar() {
-    return this.hasVScrollBar;
+    return this.activeVScrollBar;
   }
 
   @Override
@@ -1728,6 +1753,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
     this.scrollX = clamped;
     this.shiftChildrenBy(diff, 0);
+    BaseElementRenderable.updateStickyDescendants(this);
     this.resetScrollBars(null);
     this.updateWidgetBounds();
     this.repaint();
@@ -1748,6 +1774,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
     this.scrollY = clamped;
     this.shiftChildrenBy(0, diff);
+    BaseElementRenderable.updateStickyDescendants(this);
     if (this.firstBaselineOffset != null) {
       final int shifted = this.firstBaselineOffset.intValue() + diff;
       this.firstBaselineOffset = Integer.valueOf(

@@ -319,6 +319,11 @@ class RTable extends BaseBlockyRenderable {
 
   private void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
     final BoundableRenderable r = pair.positionPairChild(sizeOnly);
+    if (!pair.isRelative) {
+      final Insets mb = this.getInsetsMarginBorder(false, false);
+      r.setX(r.getX() + mb.left);
+      r.setY(r.getY() + mb.top);
+    }
     this.addPositionedRenderable(r, false, false, pair.isFixed);
   }
 

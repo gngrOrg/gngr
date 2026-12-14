@@ -69,23 +69,31 @@ public interface RenderableContainer {
   public Insets getInsets(final boolean hscroll, final boolean vscroll);
   public Insets getInsetsMarginBorder(final boolean hscroll, final boolean vscroll);
 
+  default public boolean hasHScrollBar() {
+    return false;
+  }
+
+  default public boolean hasVScrollBar() {
+    return false;
+  }
+
   default public int getInnerWidth() {
-    final Insets insets = getInsetsMarginBorder(false, false);
+    final Insets insets = getInsetsMarginBorder(hasHScrollBar(), hasVScrollBar());
     return getWidth() - (insets.left + insets.right);
   }
 
   default public int getInnerMostWidth() {
-    final Insets insets = getInsets(false, false);
+    final Insets insets = getInsets(hasHScrollBar(), hasVScrollBar());
     return getWidth() - (insets.left + insets.right);
   }
 
   default public int getInnerMostHeight() {
-    final Insets insets = getInsets(false, false);
+    final Insets insets = getInsets(hasHScrollBar(), hasVScrollBar());
     return getHeight() - (insets.top + insets.bottom);
   }
 
   default public int getInnerHeight() {
-    final Insets insets = getInsetsMarginBorder(false, false);
+    final Insets insets = getInsetsMarginBorder(hasHScrollBar(), hasVScrollBar());
     return getHeight() - (insets.top + insets.bottom);
   }
 

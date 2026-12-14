@@ -26,6 +26,7 @@ package org.lobobrowser.html.renderer;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.logging.Level;
@@ -337,13 +338,26 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
     return new Point(this.x, this.y);
   }
 
+  private static void addDelegatedInlineOffset(final BoundableRenderable br, final Point p) {
+    if (br instanceof BaseBoundableRenderable) {
+      final BoundableRenderable delegator = ((BaseBoundableRenderable) br).getDelegator();
+      if (delegator instanceof RPositionedInline) {
+        final RPositionedInline pi = (RPositionedInline) delegator;
+        p.translate(pi.getRelativeOffsetX(), pi.getRelativeOffsetY());
+      } else if ((delegator instanceof TranslatedRenderable) && (delegator.getParent() instanceof RPositionedInline)) {
+        final RPositionedInline pi = (RPositionedInline) delegator.getParent();
+        p.translate(pi.getRelativeOffsetX(), pi.getRelativeOffsetY());
+      }
+    }
+  }
+
   public Point getOriginRelativeTo(final RCollection ancestor) {
     if (ancestor == this) {
       return new Point(0, 0);
     }
 
-    int x = this.getVisualX();
-    int y = this.getVisualY();
+    final Point p = new Point(this.getVisualX(), this.getVisualY());
+    addDelegatedInlineOffset(this, p);
 
     RCollection parent = this.parent;
     for (;;) {
@@ -353,13 +367,13 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
          * renderable which is no longer part of the render hierarchy due to a
          * layout change between the mouse-in and mouse-out events.
          */
-        return new Point(x, y);
+        return p;
       }
       if (parent == ancestor) {
-        return new Point(x, y);
+        return p;
       }
-      x += parent.getVisualX();
-      y += parent.getVisualY();
+      p.translate(parent.getVisualX(), parent.getVisualY());
+      addDelegatedInlineOffset(parent, p);
       parent = parent.getParent();
     }
   }
@@ -369,32 +383,15 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
     if (ancestor == this) {
       return new Point(0, 0);
     }
-
-    int x = this.getVisualX();
-    int y = this.getVisualY();
-
-    int nextX = 0;
-    int nextY = 0;
-
-    RCollection parent = this.parent;
-    for (;;) {
-      if (parent == null) {
-        // throw new java.lang.IllegalArgumentException("Not an ancestor: " + ancestor);
-        /* This condition can legitimately happen when mousing-out of an old
-         * renderable which is no longer part of the render hierarchy due to a
-         * layout change between the mouse-in and mouse-out events.
-         */
-        return new Point(x, y);
-      }
-      if (parent == ancestor) {
-        return new Point(x, y);
-      }
-      x += nextX;
-      y += nextY;
-      nextX = parent.getVisualX();
-      nextY = parent.getVisualY();
-      parent = parent.getParent();
+    if (ancestor instanceof RBlock) {
+      return this.getOriginRelativeTo(((RBlock) ancestor).bodyLayout);
     }
+    final Point p = this.getOriginRelativeTo(ancestor);
+    if (ancestor instanceof RenderableContainer) {
+      final Insets insets = ((RenderableContainer) ancestor).getInsetsMarginBorder(false, false);
+      p.translate(-insets.left, -insets.top);
+    }
+    return p;
   }
 
   public Point getOriginRelativeToNoScroll(final RCollection ancestor) {
@@ -402,14 +399,12 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
       return new Point(0, 0);
     }
 
-    int x = this.getVisualX();
-    int y = this.getVisualY();
-
+    final Point p = new Point(this.getVisualX(), this.getVisualY());
+    addDelegatedInlineOffset(this, p);
 
     if (this instanceof RBlockViewport) {
       final RBlockViewport rBV = (RBlockViewport) this;
-      x -= rBV.scrollX;
-      y -= rBV.scrollY;
+      p.translate(-rBV.scrollX, -rBV.scrollY);
     }
 
     RCollection parent = this.parent;
@@ -420,13 +415,13 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
          * renderable which is no longer part of the render hierarchy due to a
          * layout change between the mouse-in and mouse-out events.
          */
-        return new Point(x, y);
+        return p;
       }
       if (parent == ancestor) {
-        return new Point(x, y);
+        return p;
       }
-      x += parent.getVisualX();
-      y += parent.getVisualY();
+      p.translate(parent.getVisualX(), parent.getVisualY());
+      addDelegatedInlineOffset(parent, p);
       parent = parent.getParent();
     }
   }
@@ -443,6 +438,10 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
 
   public void setDelegator(final BoundableRenderable pDelegator) {
     this.delegator = pDelegator;
+  }
+
+  BoundableRenderable getDelegator() {
+    return this.delegator;
   }
 
   public boolean isDelegated() {

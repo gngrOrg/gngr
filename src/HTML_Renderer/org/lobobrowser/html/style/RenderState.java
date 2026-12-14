@@ -77,6 +77,7 @@ public interface RenderState {
   public static final int POSITION_ABSOLUTE = 1;
   public static final int POSITION_RELATIVE = 2;
   public static final int POSITION_FIXED = 3;
+  public static final int POSITION_STICKY = 4;
 
   public static final int FLOAT_NONE = 0;
   public static final int FLOAT_LEFT = 1;

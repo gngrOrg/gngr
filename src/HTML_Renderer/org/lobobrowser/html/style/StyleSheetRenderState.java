@@ -1156,6 +1156,8 @@ public class StyleSheetRenderState implements RenderState {
           position = POSITION_RELATIVE;
         } else if (positionTextTL.equals("fixed")) {
           position = POSITION_FIXED;
+        } else if (positionTextTL.equals("sticky")) {
+          position = POSITION_STICKY;
         } else {
           position = POSITION_STATIC;
         }

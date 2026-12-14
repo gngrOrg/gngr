@@ -995,6 +995,10 @@ class RLine extends BaseRCollection {
     this.lineBreak = lineBreak;
   }
 
+  int getXOffset() {
+    return this.xoffset;
+  }
+
   public boolean isEmpty() {
     return this.xoffset == 0;
   }

@@ -125,6 +125,8 @@ public class RBlockViewport extends BaseRCollection {
   private FloatingBounds floatBounds = null;
   private boolean sizeOnly;
   private BoundableRenderable lastSeqBlock;
+  private @Nullable RPositionedInline activePositionedInline = null;
+  private @Nullable ArrayList<RPositionedInline> positionedInlines = null;
 
   int scrollX = 0, scrollY = 0;
 
@@ -313,6 +315,8 @@ public class RBlockViewport extends BaseRCollection {
 
     // Remove other renderables...
     this.positionedRenderables = null;
+    this.activePositionedInline = null;
+    this.positionedInlines = null;
 
     // Remove exporatable floats...
     this.exportableFloats = null;
@@ -519,6 +523,10 @@ public class RBlockViewport extends BaseRCollection {
     return rline;
   }
 
+  private RenderableContainer effectiveContainer() {
+    return this.activePositionedInline != null ? this.activePositionedInline : this.container;
+  }
+
   private void layoutMarkup(final NodeImpl node) {
     // This is the "inline" layout of an element.
     // The difference with layoutChildren is that this
@@ -529,29 +537,92 @@ public class RBlockViewport extends BaseRCollection {
     final HtmlInsets pi = rs.getPaddingInsets();
     final Insets paddingInsets = pi == null ? null : pi.getSimpleBoxAWTInsets(this.availContentWidth);
 
-    int leftSpacing = 0;
-    int rightSpacing = 0;
+    final int position = rs == null ? RenderState.POSITION_STATIC : rs.getPosition();
+    final boolean isPositionedInline = (node instanceof HTMLElementImpl)
+        && ((position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY));
+
+    int leftMargin = 0;
+    int rightMargin = 0;
+    int leftPadding = 0;
+    int rightPadding = 0;
     if (marginInsets != null) {
-      leftSpacing += marginInsets.left;
-      rightSpacing += marginInsets.right;
+      leftMargin = marginInsets.left;
+      rightMargin = marginInsets.right;
     }
     if (paddingInsets != null) {
-      leftSpacing += paddingInsets.left;
-      rightSpacing += paddingInsets.right;
+      leftPadding = paddingInsets.left;
+      rightPadding = paddingInsets.right;
     }
+
     final RLine startLine = this.currentLine;
-    if (leftSpacing > 0) {
-      final RLine line = this.currentLine;
-      line.addSpacing(new RSpacing(node, this.container, leftSpacing, line.height));
+    if (!isPositionedInline) {
+      final int leftSpacing = leftMargin + leftPadding;
+      if (leftSpacing > 0) {
+        final RLine line = this.currentLine;
+        line.addSpacing(new RSpacing(node, this.container, leftSpacing, line.height));
+      }
+      this.layoutChildren(node);
+      if ((this.currentLine != null) && (rs != null)
+          && ((this.currentLine == startLine) || !this.currentLine.isEmpty())) {
+        this.currentLine.recordInlineBoxMetrics(node, rs);
+      }
+      final int rightSpacing = rightMargin + rightPadding;
+      if (rightSpacing > 0) {
+        final RLine line = this.currentLine;
+        line.addSpacing(new RSpacing(node, this.container, rightSpacing, line.height));
+      }
+      return;
     }
-    this.layoutChildren(node);
+
+    final ModelNode parentModel = node.getParentModelNode();
+    if (leftMargin > 0) {
+      final RLine line = this.currentLine;
+      line.addSpacing(new RSpacing(parentModel, this.container, leftMargin, line.height));
+    }
+
+    final HTMLElementImpl htmlEl = (HTMLElementImpl) node;
+    final UINode existingUi = htmlEl.getUINode();
+    final RPositionedInline inlineBox;
+    if (existingUi instanceof RPositionedInline) {
+      inlineBox = (RPositionedInline) existingUi;
+    } else {
+      inlineBox = new RPositionedInline(this.container, htmlEl);
+      htmlEl.setUINode(inlineBox);
+    }
+    final RenderableContainer parentCont = this.effectiveContainer();
+    inlineBox.resetForLayout(this, parentCont, this.activePositionedInline, paddingInsets,
+        this.currentLine, this.currentLine.getXOffset());
+    inlineBox.setParent(this);
+    inlineBox.setOriginalParent(this);
+    if (this.positionedInlines == null) {
+      this.positionedInlines = new ArrayList<>(4);
+    }
+    this.positionedInlines.add(inlineBox);
+
+    if (leftPadding > 0) {
+      final RLine line = this.currentLine;
+      line.addSpacing(new RSpacing(node, this.container, leftPadding, line.height));
+    }
+
+    final RPositionedInline prevInline = this.activePositionedInline;
+    this.activePositionedInline = inlineBox;
+    try {
+      this.layoutChildren(node);
+    } finally {
+      this.activePositionedInline = prevInline;
+    }
+
     if ((this.currentLine != null) && (rs != null)
         && ((this.currentLine == startLine) || !this.currentLine.isEmpty())) {
       this.currentLine.recordInlineBoxMetrics(node, rs);
     }
-    if (rightSpacing > 0) {
+    if (rightPadding > 0) {
       final RLine line = this.currentLine;
-      line.addSpacing(new RSpacing(node, this.container, rightSpacing, line.height));
+      line.addSpacing(new RSpacing(node, this.container, rightPadding, line.height));
+    }
+    if (rightMargin > 0) {
+      final RLine line = this.currentLine;
+      line.addSpacing(new RSpacing(parentModel, this.container, rightMargin, line.height));
     }
   }
 
@@ -720,11 +791,14 @@ public class RBlockViewport extends BaseRCollection {
   /* This is used to bubble up relative elements (on the z-axis) */
   private boolean bubbleUpIfRelative(final HTMLElementImpl markupElement, final @NonNull RElement renderable) {
     final int position = getPosition(markupElement);
-    final boolean isRelative = position == RenderState.POSITION_RELATIVE;
+    final boolean isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
     if (isRelative) {
-      final RenderableContainer con = getPositionedAncestor(container);
-      final DelayedPair dp = new DelayedPair(container, con, renderable, null, null, null, null, null, null, null, 0, 0, position);
-      container.addDelayedPair(dp);
+      final RenderableContainer immediateCB = this.effectiveContainer();
+      final RenderableContainer con = this.activePositionedInline != null
+          ? this.activePositionedInline
+          : getPositionedAncestor(this.container);
+      final DelayedPair dp = new DelayedPair(immediateCB, con, renderable, null, null, null, null, null, null, null, 0, 0, position);
+      immediateCB.addDelayedPair(dp);
       if (renderable instanceof RUIControl) {
         this.container.addComponent(((RUIControl) renderable).widget.getComponent());
       }
@@ -761,14 +835,15 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutRBlock(final HTMLElementImpl markupElement) {
+    final RenderableContainer effContainer = this.effectiveContainer();
     final UINode uiNode = markupElement.getUINode();
     RBlock renderable = null;
-    if (uiNode instanceof RBlock) {
-      renderable = (RBlock) markupElement.getUINode();
+    if ((uiNode instanceof RBlock) && (((RBlock) uiNode).getParentContainer() == effContainer)) {
+      renderable = (RBlock) uiNode;
     }
     if (renderable == null) {
       renderable = new RBlock(markupElement, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext,
-          this.container);
+          effContainer);
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
@@ -776,9 +851,12 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutRTable(final HTMLElementImpl markupElement) {
-    RElement renderable = (RElement) markupElement.getUINode();
+    final RenderableContainer effContainer = this.effectiveContainer();
+    final UINode uiNode = markupElement.getUINode();
+    RElement renderable = ((uiNode instanceof RTable) && (((RTable) uiNode).getParentContainer() == effContainer))
+        ? (RTable) uiNode : null;
     if (renderable == null) {
-      renderable = new RTable(markupElement, this.userAgentContext, this.rendererContext, this.frameContext, container);
+      renderable = new RTable(markupElement, this.userAgentContext, this.rendererContext, this.frameContext, effContainer);
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
@@ -786,14 +864,15 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutRFlex(final HTMLElementImpl markupElement) {
+    final RenderableContainer effContainer = this.effectiveContainer();
     final UINode uiNode = markupElement.getUINode();
     RFlex renderable = null;
-    if ((uiNode instanceof RFlex) && (((RFlex) uiNode).getParentContainer() == this.container)) {
+    if ((uiNode instanceof RFlex) && (((RFlex) uiNode).getParentContainer() == effContainer)) {
       renderable = (RFlex) uiNode;
     }
     if (renderable == null) {
       renderable = new RFlex(markupElement, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext,
-          this.container);
+          effContainer);
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
@@ -801,10 +880,13 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutListItem(final HTMLElementImpl markupElement) {
-    RListItem renderable = (RListItem) markupElement.getUINode();
+    final RenderableContainer effContainer = this.effectiveContainer();
+    final UINode uiNode = markupElement.getUINode();
+    RListItem renderable = ((uiNode instanceof RListItem) && (((RListItem) uiNode).getParentContainer() == effContainer))
+        ? (RListItem) uiNode : null;
     if (renderable == null) {
       renderable = new RListItem(markupElement, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext,
-          this.container, null);
+          effContainer, null);
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
@@ -812,10 +894,13 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutList(final HTMLElementImpl markupElement) {
-    RList renderable = (RList) markupElement.getUINode();
+    final RenderableContainer effContainer = this.effectiveContainer();
+    final UINode uiNode = markupElement.getUINode();
+    RList renderable = ((uiNode instanceof RList) && (((RList) uiNode).getParentContainer() == effContainer))
+        ? (RList) uiNode : null;
     if (renderable == null) {
       renderable = new RList(markupElement, this.listNesting, this.userAgentContext, this.rendererContext, this.frameContext,
-          this.container, null);
+          effContainer, null);
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
@@ -963,6 +1048,13 @@ public class RBlockViewport extends BaseRCollection {
         rb.setCollapseBottom(false);
       }
       final RenderState rs = element.getRenderState();
+      final int origDisplay = rs == null ? RenderState.DISPLAY_INLINE : rs.getDisplay();
+      final boolean inlineStatic = (origDisplay == RenderState.DISPLAY_INLINE)
+          || (origDisplay == RenderState.DISPLAY_INLINE_BLOCK)
+          || (origDisplay == RenderState.DISPLAY_INLINE_TABLE)
+          || (origDisplay == RenderState.DISPLAY_INLINE_FLEX);
+      final int staticX = inlineStatic ? (currentLine.getX() + currentLine.getXOffset()) : currentLine.getX();
+      final int staticY = inlineStatic ? currentLine.getY() : (currentLine.getY() + currentLine.getHeight());
       final String leftText = style.getLeft();
       final String rightText = style.getRight();
       final String bottomText = style.getBottom();
@@ -971,7 +1063,7 @@ public class RBlockViewport extends BaseRCollection {
       final String heightText = style.getHeight();
 
       // Defer out-of-flow layout until the containing block's final size is known.
-      this.scheduleAbsDelayedPair(renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, currentLine.getX(), currentLine.getY() + currentLine.getHeight(), absolute);
+      this.scheduleAbsDelayedPair(renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, staticX, staticY, absolute);
 
       // Does not affect bounds of this viewport yet.
       return true;
@@ -1191,7 +1283,10 @@ public class RBlockViewport extends BaseRCollection {
 
   private static boolean isCollapsibleBlockType(final ModelNode mn, final RenderState rs) {
     final boolean isDisplayBlock = rs.getDisplay() == RenderState.DISPLAY_BLOCK;
-    final boolean isPosStaticOrRelative = rs.getPosition() == RenderState.POSITION_STATIC || rs.getPosition() == RenderState.POSITION_RELATIVE;
+    final int pos = rs.getPosition();
+    final boolean isPosStaticOrRelative = (pos == RenderState.POSITION_STATIC)
+        || (pos == RenderState.POSITION_RELATIVE)
+        || (pos == RenderState.POSITION_STICKY);
     return (!(mn instanceof HTMLHtmlElement)) && isDisplayBlock && isPosStaticOrRelative;
   }
 
@@ -1658,9 +1753,12 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutHr(final HTMLElementImpl markupElement) {
-    RElement renderable = (RElement) markupElement.getUINode();
+    final RenderableContainer effContainer = this.effectiveContainer();
+    final UINode existing = markupElement.getUINode();
+    RElement renderable = (existing instanceof RElement) && !(existing instanceof RPositionedInline)
+        ? (RElement) existing : null;
     if (renderable == null) {
-      renderable = this.setupNewUIControl(container, markupElement, new HrControl(markupElement));
+      renderable = this.setupNewUIControl(effContainer, markupElement, new HrControl(markupElement));
     }
     renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
     this.addAlignableAsBlock(markupElement, renderable);
@@ -1761,10 +1859,13 @@ public class RBlockViewport extends BaseRCollection {
       final RenderState rs, final int currX, final int currY, final boolean absolute) {
     // It gets reimported in the local
     // viewport if it turns out it can't be exported up.
-    final RenderableContainer containingBlock = absolute ? getPositionedAncestor(this.container) : getRootContainer(container);
+    final RenderableContainer immediateCB = this.effectiveContainer();
+    final RenderableContainer containingBlock = absolute
+        ? (this.activePositionedInline != null ? this.activePositionedInline : getPositionedAncestor(this.container))
+        : getRootContainer(this.container);
     final int pos = absolute ? RenderState.POSITION_ABSOLUTE : RenderState.POSITION_FIXED;
-    final DelayedPair pair = new DelayedPair(this.container, containingBlock, renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, currX, currY, pos);
-    this.container.addDelayedPair(pair);
+    final DelayedPair pair = new DelayedPair(immediateCB, containingBlock, renderable, leftText, rightText, topText, bottomText, widthText, heightText, rs, currX, currY, pos);
+    immediateCB.addDelayedPair(pair);
   }
 
   static RenderableContainer getRootContainer(final RenderableContainer container) {
@@ -1995,6 +2096,11 @@ public class RBlockViewport extends BaseRCollection {
     }
     final int px = pr.isFixed() ? blockX : vpX;
     final int py = pr.isFixed() ? blockY : vpY;
+    if (pr.renderable instanceof RPositionedInline) {
+      final Point offset = pr.getOffset();
+      return pr.renderable.hitTest(px - offset.x - pr.renderable.getVisualX(),
+          py - offset.y - pr.renderable.getVisualY());
+    }
     final Rectangle vb = pr.getVisualBounds();
     if (vb.contains(px, py)) {
       return pr.renderable.hitTest(px - vb.x, py - vb.y);
@@ -2151,7 +2257,7 @@ public class RBlockViewport extends BaseRCollection {
     protected RElement createRenderable(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       final HtmlObject ho = this.htmlObject.get();
       final UIControl uiControl = new UIControlWrapper(ho);
-      final RUIControl ruiControl = new RUIControl(markupElement, uiControl, bodyLayout.container, bodyLayout.frameContext,
+      final RUIControl ruiControl = new RUIControl(markupElement, uiControl, bodyLayout.effectiveContainer(), bodyLayout.frameContext,
           bodyLayout.userAgentContext);
       return ruiControl;
     }
@@ -2221,7 +2327,7 @@ public class RBlockViewport extends BaseRCollection {
 
     @Override
     protected RElement createRenderable(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
-      return createWidgetRenderable(markupElement, bodyLayout.container, bodyLayout.userAgentContext,
+      return createWidgetRenderable(markupElement, bodyLayout.effectiveContainer(), bodyLayout.userAgentContext,
           bodyLayout.rendererContext, bodyLayout.frameContext);
     }
   }
@@ -2234,7 +2340,7 @@ public class RBlockViewport extends BaseRCollection {
     @Override
     protected RElement createRenderable(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       final HTMLCanvasElementImpl canvasImpl = (HTMLCanvasElementImpl) markupElement;
-      return new RUIControl(markupElement, new CanvasControl(canvasImpl), bodyLayout.container, bodyLayout.frameContext, bodyLayout.userAgentContext);
+      return new RUIControl(markupElement, new CanvasControl(canvasImpl), bodyLayout.effectiveContainer(), bodyLayout.frameContext, bodyLayout.userAgentContext);
     }
 
     static class CanvasControl extends BaseControl {
@@ -2273,7 +2379,7 @@ public class RBlockViewport extends BaseRCollection {
         return null;
       }
       bie.setInputContext(uiControl);
-      return new RUIControl(markupElement, uiControl, bodyLayout.container, bodyLayout.frameContext, bodyLayout.userAgentContext);
+      return new RUIControl(markupElement, uiControl, bodyLayout.effectiveContainer(), bodyLayout.frameContext, bodyLayout.userAgentContext);
     }
   }
 
@@ -2287,7 +2393,7 @@ public class RBlockViewport extends BaseRCollection {
       final HTMLBaseInputElement bie = (HTMLBaseInputElement) markupElement;
       final BaseInputControl uiControl = new InputSelectControl(bie);
       bie.setInputContext(uiControl);
-      return new RUIControl(markupElement, uiControl, bodyLayout.container, bodyLayout.frameContext, bodyLayout.userAgentContext);
+      return new RUIControl(markupElement, uiControl, bodyLayout.effectiveContainer(), bodyLayout.frameContext, bodyLayout.userAgentContext);
     }
   }
 
@@ -2301,7 +2407,7 @@ public class RBlockViewport extends BaseRCollection {
       final HTMLBaseInputElement bie = (HTMLBaseInputElement) markupElement;
       final BaseInputControl control = new InputTextAreaControl(bie);
       bie.setInputContext(control);
-      return new RUIControl(markupElement, control, bodyLayout.container, bodyLayout.frameContext, bodyLayout.userAgentContext);
+      return new RUIControl(markupElement, control, bodyLayout.effectiveContainer(), bodyLayout.frameContext, bodyLayout.userAgentContext);
     }
   }
 
@@ -2315,7 +2421,7 @@ public class RBlockViewport extends BaseRCollection {
       final BrowserFrame frame = bodyLayout.rendererContext.createBrowserFrame();
       ((HTMLIFrameElementImpl) markupElement).setBrowserFrame(frame);
       final UIControl control = new BrowserFrameUIControl(markupElement, frame);
-      return new RUIControl(markupElement, control, bodyLayout.container, bodyLayout.frameContext, bodyLayout.userAgentContext);
+      return new RUIControl(markupElement, control, bodyLayout.effectiveContainer(), bodyLayout.frameContext, bodyLayout.userAgentContext);
     }
   }
 
@@ -2353,14 +2459,16 @@ public class RBlockViewport extends BaseRCollection {
             currMethod = ADD_AS_BLOCK;
           } else if ("inline".equalsIgnoreCase(display)) {
             currMethod = ADD_INLINE;
-          } else if ("display-inline".equalsIgnoreCase(display)) {
+          } else if ("inline-block".equalsIgnoreCase(display)) {
             currMethod = ADD_INLINE_BLOCK;
           }
         }
       }
+      final RenderableContainer effContainer = bodyLayout.effectiveContainer();
       final UINode node = markupElement.getUINode();
       RElement renderable = null;
-      if (node == null) {
+      if (!(node instanceof RElement) || (node instanceof RPositionedInline)
+          || ((node instanceof BaseElementRenderable) && (((BaseElementRenderable) node).getParentContainer() != effContainer))) {
         renderable = this.createRenderable(bodyLayout, markupElement);
         if (renderable == null) {
           if (logger.isLoggable(Level.INFO)) {
@@ -2391,21 +2499,36 @@ public class RBlockViewport extends BaseRCollection {
     public CommonLayout() {
     }
 
+    private static int blockifyDisplay(final int display) {
+      switch (display) {
+      case RenderState.DISPLAY_INLINE_TABLE:
+        return RenderState.DISPLAY_TABLE;
+      case RenderState.DISPLAY_INLINE_FLEX:
+        return RenderState.DISPLAY_FLEX;
+      case RenderState.DISPLAY_INLINE:
+      case RenderState.DISPLAY_INLINE_BLOCK:
+      case RenderState.DISPLAY_TABLE_ROW_GROUP:
+      case RenderState.DISPLAY_TABLE_COLUMN:
+      case RenderState.DISPLAY_TABLE_COLUMN_GROUP:
+      case RenderState.DISPLAY_TABLE_HEADER_GROUP:
+      case RenderState.DISPLAY_TABLE_FOOTER_GROUP:
+      case RenderState.DISPLAY_TABLE_ROW:
+      case RenderState.DISPLAY_TABLE_CELL:
+      case RenderState.DISPLAY_TABLE_CAPTION:
+        return RenderState.DISPLAY_BLOCK;
+      default:
+        return display;
+      }
+    }
+
     public void layoutMarkup(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       final RenderState rs = markupElement.getRenderState();
       int display = rs.getDisplay();
-      if (display == RenderState.DISPLAY_INLINE || display == RenderState.DISPLAY_INLINE_BLOCK
-          || display == RenderState.DISPLAY_INLINE_TABLE || display == RenderState.DISPLAY_INLINE_FLEX) {
-        // Inline elements with absolute or fixed positions need to be treated as blocks.
-        // TODO: ^^Verify; is that an internal hack or a spec requirement?
+      if (display != RenderState.DISPLAY_NONE) {
         final int position = rs.getPosition();
-        if ((position == RenderState.POSITION_ABSOLUTE) || (position == RenderState.POSITION_FIXED)) {
-          display = (display == RenderState.DISPLAY_INLINE_FLEX) ? RenderState.DISPLAY_FLEX : RenderState.DISPLAY_BLOCK;
-        } else {
-          final int boxFloat = rs.getFloat();
-          if (boxFloat != RenderState.FLOAT_NONE) {
-            display = (display == RenderState.DISPLAY_INLINE_FLEX) ? RenderState.DISPLAY_FLEX : RenderState.DISPLAY_BLOCK;
-          }
+        if ((position == RenderState.POSITION_ABSOLUTE) || (position == RenderState.POSITION_FIXED)
+            || (rs.getFloat() != RenderState.FLOAT_NONE)) {
+          display = blockifyDisplay(display);
         }
       }
       switch (display) {
@@ -2463,12 +2586,13 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private void layoutRInlineBlock(final HTMLElementImpl markupElement) {
+    final RenderableContainer effContainer = this.effectiveContainer();
     final UINode uINode = markupElement.getUINode();
     RInlineBlock inlineBlock = null;
-    if (uINode instanceof RInlineBlock) {
+    if ((uINode instanceof RInlineBlock) && (((RInlineBlock) uINode).getParentContainer() == effContainer)) {
       inlineBlock = (RInlineBlock) uINode;
     } else {
-      final RInlineBlock newInlineBlock = new RInlineBlock(container, markupElement, userAgentContext, rendererContext, frameContext);
+      final RInlineBlock newInlineBlock = new RInlineBlock(effContainer, markupElement, userAgentContext, rendererContext, frameContext);
       markupElement.setUINode(newInlineBlock);
       inlineBlock = newInlineBlock;
     }
@@ -3021,7 +3145,93 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
+  private void finalizePositionedInlines() {
+    final ArrayList<RPositionedInline> inlines = this.positionedInlines;
+    if ((inlines == null) || inlines.isEmpty()) {
+      return;
+    }
+    final java.util.IdentityHashMap<ModelNode, RPositionedInline> inlineMap = new java.util.IdentityHashMap<>(inlines.size() * 2);
+    for (final RPositionedInline inlineBox : inlines) {
+      inlineMap.put(inlineBox.getModelNode(), inlineBox);
+    }
+
+    final ArrayList<@NonNull BoundableRenderable> sr = this.seqRenderables;
+    if (sr != null) {
+      for (final BoundableRenderable seq : sr) {
+        if (seq instanceof RLine) {
+          final RLine line = (RLine) seq;
+          final int lineX = line.getX();
+          final int lineY = line.getY();
+          final Iterator<@NonNull Renderable> li = line.getRenderables(false);
+          while (li.hasNext()) {
+            final Renderable r = li.next();
+            if (!(r instanceof BoundableRenderable)) {
+              continue;
+            }
+            final BoundableRenderable item = (BoundableRenderable) r;
+            final int minX = lineX + item.getX();
+            final int minY = lineY + item.getY();
+            final int maxX = minX + item.getWidth();
+            final int maxY = minY + item.getHeight();
+            final RPositionedInline innermost = this.recordInlineAncestorBounds(
+                item.getModelNode(), inlineMap, minX, minY, maxX, maxY);
+            if ((innermost != null) && !item.isDelegated()) {
+              innermost.addFragment(line, item);
+              item.setDelegator(innermost);
+            }
+          }
+        } else {
+          final int minX = seq.getX();
+          final int minY = seq.getY();
+          final int maxX = minX + seq.getWidth();
+          final int maxY = minY + seq.getHeight();
+          final RPositionedInline innermost = this.recordInlineAncestorBounds(
+              seq.getModelNode(), inlineMap, minX, minY, maxX, maxY);
+          if ((innermost != null) && !seq.isDelegated()) {
+            innermost.addFragment(null, seq);
+            seq.setDelegator(innermost);
+          }
+        }
+      }
+    }
+
+    for (int i = 0; i < inlines.size(); i++) {
+      final RPositionedInline inlineBox = inlines.get(i);
+      final ModelNode mn = inlineBox.getModelNode();
+      final RenderState rs = mn != null ? mn.getRenderState() : null;
+      inlineBox.finalizeBounds(rs);
+      inlineBox.computeOffset(rs);
+      this.addPositionedRenderable(inlineBox, false, false, false, false);
+    }
+
+    for (int i = inlines.size() - 1; i >= 0; i--) {
+      inlines.get(i).drainDelayedPairs(this.sizeOnly);
+    }
+
+    this.cachedVisualHeight = null;
+    this.cachedVisualWidth = null;
+  }
+
+  private @Nullable RPositionedInline recordInlineAncestorBounds(final @Nullable ModelNode startNode,
+      final java.util.IdentityHashMap<ModelNode, RPositionedInline> inlineMap,
+      final int minX, final int minY, final int maxX, final int maxY) {
+    RPositionedInline innermost = null;
+    ModelNode cur = startNode;
+    while ((cur != null) && (cur != this.modelNode)) {
+      final RPositionedInline hit = inlineMap.get(cur);
+      if (hit != null) {
+        if (innermost == null) {
+          innermost = hit;
+        }
+        hit.includeFragmentBounds(minX, minY, maxX, maxY);
+      }
+      cur = cur.getParentModelNode();
+    }
+    return innermost;
+  }
+
   public void positionDelayed() {
+    this.finalizePositionedInlines();
     if (container instanceof BaseElementRenderable) {
       ((BaseElementRenderable) container).drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, this.sizeOnly));
       return;

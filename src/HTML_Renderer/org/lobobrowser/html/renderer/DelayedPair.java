@@ -99,7 +99,7 @@ public class DelayedPair {
     this.initY = initY;
     this.flexStaticPos = flexStaticPos;
     this.isFixed = position == RenderState.POSITION_FIXED;
-    this.isRelative = position == RenderState.POSITION_RELATIVE;
+    this.isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
   }
 
   private static Integer helperGetPixelSize(final String spec, final RenderState rs, final int avail) {
@@ -145,19 +145,69 @@ public class DelayedPair {
   }
 
   private Point computeStaticPositionPoint(final RenderableContainer parent, final int effInitX, final int effInitY) {
+    if (parent instanceof RPositionedInline) {
+      final RPositionedInline rel = (RPositionedInline) parent;
+      if (this.immediateContainingBlock == parent) {
+        return new Point(effInitX - rel.getX(), effInitY - rel.getY());
+      }
+      final Point tp = this.immediateContainingBlock.getOriginRelativeTo(rel.getHostViewport());
+      tp.translate(effInitX, effInitY);
+      if (this.immediateContainingBlock instanceof RBlock) {
+        final RBlock immediateBlock = (RBlock) this.immediateContainingBlock;
+        tp.translate(immediateBlock.bodyLayout.getX(), immediateBlock.bodyLayout.getY());
+      } else if (this.immediateContainingBlock instanceof RFlex) {
+        final Point co = ((RFlex) this.immediateContainingBlock).getScrollContentOrigin();
+        tp.translate(co.x, co.y);
+      } else {
+        final Insets immediateInsets = this.immediateContainingBlock.getInsetsMarginBorder(false, false);
+        tp.translate(immediateInsets.left, immediateInsets.top);
+      }
+      tp.translate(-rel.getVisualX(), -rel.getVisualY());
+      return tp;
+    }
+    if (this.immediateContainingBlock instanceof RPositionedInline) {
+      final RPositionedInline rel = (RPositionedInline) this.immediateContainingBlock;
+      final Point tp;
+      if (this.isFixed && (parent instanceof RBlock)) {
+        tp = rel.getOriginRelativeTo((RCollection) parent);
+        final Insets mb = parent.getInsetsMarginBorder(false, false);
+        tp.translate(-mb.left, -mb.top);
+      } else {
+        tp = (parent instanceof RCollection)
+            ? rel.getOriginRelativeToAbs((RCollection) parent)
+            : new Point(0, 0);
+      }
+      tp.translate(effInitX - rel.getX(), effInitY - rel.getY());
+      return tp;
+    }
     final Point tp;
-    if ((parent instanceof RFlex) && (this.immediateContainingBlock != parent)) {
-      tp = immediateContainingBlock.getOriginRelativeTo((RCollection) parent);
-      final Insets parentInsets = parent.getInsetsMarginBorder(false, false);
-      tp.translate(-parentInsets.left, -parentInsets.top);
+    if (this.isFixed && (parent instanceof RBlock)) {
+      final RBlock rb = (RBlock) parent;
+      final Insets mb = rb.getInsetsMarginBorder(false, false);
+      if (this.immediateContainingBlock == parent) {
+        tp = new Point(rb.bodyLayout.getX() - mb.left, rb.bodyLayout.getY() - mb.top);
+      } else {
+        tp = this.immediateContainingBlock.getOriginRelativeTo((RCollection) parent);
+        tp.translate(-mb.left, -mb.top);
+      }
     } else {
-      tp = immediateContainingBlock.getOriginRelativeToAbs((RCollection) parent);
+      tp = (parent instanceof RCollection)
+          ? this.immediateContainingBlock.getOriginRelativeToAbs((RCollection) parent)
+          : new Point(0, 0);
     }
     tp.translate(effInitX, effInitY);
 
     if (this.immediateContainingBlock != parent) {
-      final Insets immediateInsets = this.immediateContainingBlock.getInsetsMarginBorder(false, false);
-      tp.translate(immediateInsets.left, immediateInsets.top);
+      if (this.immediateContainingBlock instanceof RBlock) {
+        final RBlock immediateBlock = (RBlock) this.immediateContainingBlock;
+        tp.translate(immediateBlock.bodyLayout.getX(), immediateBlock.bodyLayout.getY());
+      } else if (this.immediateContainingBlock instanceof RFlex) {
+        final Point co = ((RFlex) this.immediateContainingBlock).getScrollContentOrigin();
+        tp.translate(co.x, co.y);
+      } else {
+        final Insets immediateInsets = this.immediateContainingBlock.getInsetsMarginBorder(false, false);
+        tp.translate(immediateInsets.left, immediateInsets.top);
+      }
     }
     return tp;
   }

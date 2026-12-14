@@ -47,6 +47,7 @@ import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.RenderThreadState;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.CollectionUtilities;
+import org.w3c.dom.html.HTMLDocument;
 import org.w3c.dom.html.HTMLHtmlElement;
 
 /**
@@ -420,6 +421,10 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     this.hasVScrollBar = value.hasVScrollBar;
 
     bodyLayout.positionDelayed();
+    if (!sizeOnly && (!this.isOverflowVisibleX() || !this.isOverflowVisibleY()
+        || this.isScrollable() || !(this.container instanceof Renderable))) {
+      BaseElementRenderable.updateStickyDescendants(this);
+    }
 
     // Even if we didn't do layout, the parent is
     // expected to have removed its GUI components.
@@ -827,7 +832,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       resultingHeight = Math.max(resultingHeight, declaredMinHeight + paddingTotalHeight + insetsTotalHeight - scrollHeight);
     }
 
-    if (!suppressAutoMargins && (renderState.getPosition() == RenderState.POSITION_STATIC || renderState.getPosition() == RenderState.POSITION_RELATIVE)) {
+    if (!suppressAutoMargins && (renderState.getPosition() == RenderState.POSITION_STATIC
+        || renderState.getPosition() == RenderState.POSITION_RELATIVE
+        || renderState.getPosition() == RenderState.POSITION_STICKY)) {
       final Dimension changes = this.applyAutoStyles(availWidth - resultingWidth, availHeight - resultingHeight);
       if (changes != null) {
         resultingWidth += changes.width;
@@ -1487,6 +1494,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       }
       final int diff = bodyLayout.x - prevX;
       bodyLayout.scrollX += diff;
+      if (diff != 0) {
+        BaseElementRenderable.updateStickyDescendants(this);
+      }
       this.resetScrollBars(null);
       this.updateWidgetBounds();
       this.repaint();
@@ -1513,6 +1523,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       }
       final int diff = bodyLayout.y - prevY;
       bodyLayout.scrollY += diff;
+      if (diff != 0) {
+        BaseElementRenderable.updateStickyDescendants(this);
+      }
       this.resetScrollBars(null);
       this.updateWidgetBounds();
       this.repaint();
@@ -1554,12 +1567,43 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
    *          If this parameter is <code>true</code> the y coordinate is changed
    *          only if the vertical bounds are not currently visible.
    */
+  @Override
   public boolean hasHScrollBar() {
     return this.hasHScrollBar;
   }
 
+  @Override
   public boolean hasVScrollBar() {
     return this.hasVScrollBar;
+  }
+
+  private RBlock findRootHtmlBlock() {
+    if (!(this.modelNode instanceof HTMLDocument)) {
+      return null;
+    }
+    Renderable htmlRenderable = RenderUtils.findHtmlRenderable(this.bodyLayout);
+    if (htmlRenderable instanceof PositionedRenderable) {
+      htmlRenderable = ((PositionedRenderable) htmlRenderable).renderable;
+    }
+    return htmlRenderable instanceof RBlock ? (RBlock) htmlRenderable : null;
+  }
+
+  @Override
+  public int getInnerWidth() {
+    final RBlock htmlBlock = findRootHtmlBlock();
+    final boolean effH = this.hasHScrollBar || (htmlBlock != null && htmlBlock.hasHScrollBar());
+    final boolean effV = this.hasVScrollBar || (htmlBlock != null && htmlBlock.hasVScrollBar());
+    final Insets insets = getInsetsMarginBorder(effH, effV);
+    return getWidth() - (insets.left + insets.right);
+  }
+
+  @Override
+  public int getInnerHeight() {
+    final RBlock htmlBlock = findRootHtmlBlock();
+    final boolean effH = this.hasHScrollBar || (htmlBlock != null && htmlBlock.hasHScrollBar());
+    final boolean effV = this.hasVScrollBar || (htmlBlock != null && htmlBlock.hasVScrollBar());
+    final Insets insets = getInsetsMarginBorder(effH, effV);
+    return getHeight() - (insets.top + insets.bottom);
   }
 
   public boolean isScrollable() {

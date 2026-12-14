@@ -7,7 +7,9 @@ import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.w3c.dom.DOMException;
 import org.w3c.dom.Element;
 
+import cz.vutbr.web.css.Declaration;
 import cz.vutbr.web.css.NodeData;
+import cz.vutbr.web.css.RuleSet;
 import cz.vutbr.web.css.StyleSheet;
 import cz.vutbr.web.domassign.DirectAnalyzer;
 
@@ -634,6 +636,50 @@ public final class LocalJStyleProperties extends JStyleProperties {
   @Override
   public void setZIndex(final String zIndex) throws DOMException {
     updateInlineStyle("z-index", zIndex);
+  }
+
+  @Override
+  public String getPosition() {
+    if ("sticky".equals(resolveInlinePosition(this.element))) {
+      return "sticky";
+    }
+    return super.getPosition();
+  }
+
+  @Override
+  public String getPropertyValue(final String string) {
+    if ("position".equalsIgnoreCase(string) && "sticky".equals(resolveInlinePosition(this.element))) {
+      return "sticky";
+    }
+    return super.getPropertyValue(string);
+  }
+
+  private static String resolveInlinePosition(final HTMLElementImpl ele) {
+    final String inlineStyle = ele.getAttribute("style");
+    if ((inlineStyle != null) && !inlineStyle.isEmpty()) {
+      final StyleSheet jSheet = CSSUtilities.jParseInlineStyle(inlineStyle, null, ele, true);
+      if ((jSheet != null) && (jSheet.size() > 0) && (jSheet.get(0) instanceof RuleSet)) {
+        final RuleSet rs = (RuleSet) jSheet.get(0);
+        String winner = null;
+        boolean winnerImportant = false;
+        for (final Declaration decl : rs) {
+          if (!"position".equalsIgnoreCase(decl.getProperty())) {
+            continue;
+          }
+          final String kw = HTMLElementImpl.parsePositionKeyword(decl);
+          if (kw == null) {
+            continue;
+          }
+          final boolean imp = decl.isImportant();
+          if (imp || !winnerImportant) {
+            winner = kw;
+            winnerImportant = imp;
+          }
+        }
+        return winner;
+      }
+    }
+    return null;
   }
 
   @Override

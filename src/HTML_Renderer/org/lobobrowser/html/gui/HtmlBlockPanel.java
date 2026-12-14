@@ -1280,14 +1280,27 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
   }
 
   @Override
+  public boolean hasHScrollBar() {
+    final RBlock block = this.rblock;
+    return block != null && block.hasHScrollBar();
+  }
+
+  @Override
+  public boolean hasVScrollBar() {
+    final RBlock block = this.rblock;
+    return block != null && block.hasVScrollBar();
+  }
+
+  @Override
   public Insets getInsets(final boolean hscroll, final boolean vscroll) {
-    throw new UnsupportedOperationException(
-        "Method added while implementing absolute positioned elements inside relative elements. But not implemented yet.");
+    final RBlock block = this.rblock;
+    return block != null ? block.getInsets(hscroll, vscroll) : new Insets(0, 0, 0, 0);
   }
 
   @Override
   public Insets getInsetsMarginBorder(final boolean hscroll, final boolean vscroll) {
-    throw new UnsupportedOperationException("Method added while fixing #32. Not implemented yet.");
+    final RBlock block = this.rblock;
+    return block != null ? block.getInsetsMarginBorder(hscroll, vscroll) : new Insets(0, 0, 0, 0);
   }
 
   @Override
@@ -1310,15 +1323,13 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
   }
 
   @Override
-  public Point getOriginRelativeTo(RCollection bodyLayout) {
-    // TODO Auto-generated method stub
-    return null;
+  public Point getOriginRelativeTo(final RCollection bodyLayout) {
+    return new Point(0, 0);
   }
 
   @Override
-  public Point getOriginRelativeToAbs(RCollection bodyLayout) {
-    // TODO Auto-generated method stub
-    return null;
+  public Point getOriginRelativeToAbs(final RCollection bodyLayout) {
+    return new Point(0, 0);
   }
 
   @SuppressWarnings("unused")

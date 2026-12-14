@@ -1518,42 +1518,232 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   protected int relativeOffsetX = 0;
   protected int relativeOffsetY = 0;
 
+  static Point computeRelativeOffset(final RenderState rs, final int containerWidth, final int containerHeight) {
+    final String leftText = rs.getLeft();
+    final String topText = rs.getTop();
+
+    int left = 0;
+
+    if (leftText != null && (!"auto".equals(leftText))) {
+      left = HtmlValues.getPixelSize(leftText, rs, 0, containerWidth);
+    } else {
+      final String rightText = rs.getRight();
+      if (rightText != null) {
+        final int right = HtmlValues.getPixelSize(rightText, rs, 0, containerWidth);
+        left = -right;
+        // If right==0 and renderable.width is larger than the parent's width,
+        // the expected behavior is for newLeft to be negative.
+      }
+    }
+
+    int top = 0;
+
+    if (topText != null && (!"auto".equals(topText))) {
+      top = HtmlValues.getPixelSize(topText, rs, top, containerHeight);
+    } else {
+      final String bottomText = rs.getBottom();
+      if (bottomText != null) {
+        final int bottom = HtmlValues.getPixelSize(bottomText, rs, 0, containerHeight);
+        top = -bottom;
+      }
+    }
+    return new Point(left, top);
+  }
+
   private void setupRelativePosition(final RenderState rs, final int containerWidth, final int containerHeight) {
-    if (rs.getPosition() == RenderState.POSITION_RELATIVE) {
-      final String leftText = rs.getLeft();
-      final String topText = rs.getTop();
-
-      int left = 0;
-
-      if (leftText != null && (!"auto".equals(leftText))) {
-        left = HtmlValues.getPixelSize(leftText, rs, 0, containerWidth);
-      } else {
-        final String rightText = rs.getRight();
-        if (rightText != null) {
-          final int right = HtmlValues.getPixelSize(rightText, rs, 0, containerWidth);
-          left = -right;
-          // If right==0 and renderable.width is larger than the parent's width,
-          // the expected behavior is for newLeft to be negative.
-        }
-      }
-
-      int top = 0;
-
-      if (topText != null && (!"auto".equals(topText))) {
-        top = HtmlValues.getPixelSize(topText, rs, top, containerHeight);
-      } else {
-        final String bottomText = rs.getBottom();
-        if (bottomText != null) {
-          final int bottom = HtmlValues.getPixelSize(bottomText, rs, 0, containerHeight);
-          top = -bottom;
-        }
-      }
-
-      this.relativeOffsetX = left;
-      this.relativeOffsetY = top;
+    final int pos = rs != null ? rs.getPosition() : RenderState.POSITION_STATIC;
+    if (pos == RenderState.POSITION_RELATIVE) {
+      final Point rel = computeRelativeOffset(rs, containerWidth, containerHeight);
+      this.relativeOffsetX = rel.x;
+      this.relativeOffsetY = rel.y;
+    } else if (pos == RenderState.POSITION_STICKY) {
+      this.relativeOffsetX = 0;
+      this.relativeOffsetY = 0;
+      final Insets selfMargin = this.marginInsets != null ? this.marginInsets : RBlockViewport.ZERO_INSETS;
+      final Point offset = computeStickyOffset(this, selfMargin, rs, this.container);
+      this.relativeOffsetX = offset.x;
+      this.relativeOffsetY = offset.y;
     } else {
       this.relativeOffsetX = 0;
       this.relativeOffsetY = 0;
+    }
+  }
+
+  private static Integer parseStickyInset(final String spec, final RenderState rs, final int refSize) {
+    if ((spec == null) || spec.isEmpty() || "auto".equalsIgnoreCase(spec)) {
+      return null;
+    }
+    final int val = HtmlValues.getPixelSize(spec, rs, Integer.MIN_VALUE, refSize);
+    return val == Integer.MIN_VALUE ? null : Integer.valueOf(val);
+  }
+
+  private static RenderableContainer findStickyScrollContainer(final RenderableContainer startContainer) {
+    RenderableContainer c = startContainer;
+    while (c != null) {
+      if (c instanceof RBlock) {
+        final RBlock rb = (RBlock) c;
+        if (!rb.isOverflowVisibleX() || !rb.isOverflowVisibleY() || !(rb.getParentContainer() instanceof Renderable)) {
+          return rb;
+        }
+      } else if (c instanceof RFlex) {
+        final RFlex rf = (RFlex) c;
+        if (!rf.isOverflowVisibleX() || !rf.isOverflowVisibleY()) {
+          return rf;
+        }
+      }
+      c = c.getParentContainer();
+    }
+    return null;
+  }
+
+  private static boolean isRenderDescendantOf(final BoundableRenderable node, final RCollection ancestor) {
+    RCollection cur = node.getParent();
+    while (cur != null) {
+      if (cur == ancestor) {
+        return true;
+      }
+      cur = cur.getParent();
+    }
+    return false;
+  }
+
+  static Point computeStickyOffset(final BoundableRenderable self, final Insets selfMargin,
+      final RenderState rs, final RenderableContainer containingBlock) {
+    if (rs == null || containingBlock == null) {
+      return new Point(0, 0);
+    }
+    final RenderableContainer scrollAncestor = findStickyScrollContainer(containingBlock);
+    if (!(scrollAncestor instanceof RCollection)) {
+      return new Point(0, 0);
+    }
+    final RCollection scrollCol = (RCollection) scrollAncestor;
+    if (!isRenderDescendantOf(self, scrollCol)) {
+      return new Point(0, 0);
+    }
+    if ((containingBlock != scrollAncestor) && (containingBlock instanceof BoundableRenderable)
+        && !isRenderDescendantOf((BoundableRenderable) containingBlock, scrollCol)) {
+      return new Point(0, 0);
+    }
+
+    final int spW = Math.max(0, scrollAncestor.getInnerWidth());
+    final int spH = Math.max(0, scrollAncestor.getInnerHeight());
+    final Insets sMB = scrollAncestor.getInsetsMarginBorder(false, false);
+
+    final Point flowInS = self.getOriginRelativeTo(scrollCol);
+    flowInS.translate(-sMB.left, -sMB.top);
+
+    final int cbMinX;
+    final int cbMinY;
+    final int cbMaxX;
+    final int cbMaxY;
+    if (containingBlock == scrollAncestor) {
+      if (scrollAncestor instanceof RBlock) {
+        final RBlock sBlock = (RBlock) scrollAncestor;
+        final Insets pad = sBlock.paddingInsets != null ? sBlock.paddingInsets : RBlockViewport.ZERO_INSETS;
+        final int vpX = sBlock.bodyLayout.getX() - sMB.left;
+        final int vpY = sBlock.bodyLayout.getY() - sMB.top;
+        cbMinX = vpX + pad.left;
+        cbMinY = vpY + pad.top;
+        cbMaxX = vpX + Math.max(spW, sBlock.bodyLayout.getWidth()) - pad.right;
+        cbMaxY = vpY + Math.max(spH, sBlock.bodyLayout.getHeight()) - pad.bottom;
+      } else if (scrollAncestor instanceof RFlex) {
+        final RFlex sFlex = (RFlex) scrollAncestor;
+        final Insets pad = sFlex.paddingInsets != null ? sFlex.paddingInsets : RBlockViewport.ZERO_INSETS;
+        final Point co = sFlex.getScrollContentOrigin();
+        final int vpX = co.x - sMB.left;
+        final int vpY = co.y - sMB.top;
+        cbMinX = vpX + pad.left;
+        cbMinY = vpY + pad.top;
+        cbMaxX = vpX + Math.max(spW, sFlex.getContentWidth()) - pad.right;
+        cbMaxY = vpY + Math.max(spH, sFlex.getContentHeight()) - pad.bottom;
+      } else {
+        cbMinX = 0;
+        cbMinY = 0;
+        cbMaxX = spW;
+        cbMaxY = spH;
+      }
+    } else if (containingBlock instanceof RCollection) {
+      final Point cbPos = containingBlock.getOriginRelativeTo(scrollCol);
+      cbPos.translate(-sMB.left, -sMB.top);
+      final Insets cbIns = containingBlock.getInsets(containingBlock.hasHScrollBar(), containingBlock.hasVScrollBar());
+      cbMinX = cbPos.x + cbIns.left;
+      cbMinY = cbPos.y + cbIns.top;
+      cbMaxX = cbPos.x + containingBlock.getWidth() - cbIns.right;
+      cbMaxY = cbPos.y + containingBlock.getHeight() - cbIns.bottom;
+    } else {
+      return new Point(0, 0);
+    }
+
+    final int miTop = selfMargin != null ? selfMargin.top : 0;
+    final int miLeft = selfMargin != null ? selfMargin.left : 0;
+    final int miBottom = selfMargin != null ? selfMargin.bottom : 0;
+    final int miRight = selfMargin != null ? selfMargin.right : 0;
+
+    final int marginTop = flowInS.y;
+    final int marginBottom = flowInS.y + self.getHeight();
+    final int marginLeft = flowInS.x;
+    final int marginRight = flowInS.x + self.getWidth();
+
+    final int borderTop = marginTop + miTop;
+    final int borderBottom = marginBottom - miBottom;
+    final int borderLeft = marginLeft + miLeft;
+    final int borderRight = marginRight - miRight;
+
+    final Integer topVal = parseStickyInset(rs.getTop(), rs, spH);
+    final Integer bottomVal = parseStickyInset(rs.getBottom(), rs, spH);
+    final Integer leftVal = parseStickyInset(rs.getLeft(), rs, spW);
+    final Integer rightVal = parseStickyInset(rs.getRight(), rs, spW);
+
+    int dy = 0;
+    if ((topVal != null) && (borderTop < topVal.intValue())) {
+      dy = Math.min(topVal.intValue() - borderTop, Math.max(0, cbMaxY - marginBottom));
+    } else if ((bottomVal != null) && (borderBottom > (spH - bottomVal.intValue()))) {
+      dy = Math.max((spH - bottomVal.intValue()) - borderBottom, Math.min(0, cbMinY - marginTop));
+    }
+
+    int dx = 0;
+    if ((leftVal != null) && (borderLeft < leftVal.intValue())) {
+      dx = Math.min(leftVal.intValue() - borderLeft, Math.max(0, cbMaxX - marginRight));
+    } else if ((rightVal != null) && (borderRight > (spW - rightVal.intValue()))) {
+      dx = Math.max((spW - rightVal.intValue()) - borderRight, Math.min(0, cbMinX - marginLeft));
+    }
+
+    return new Point(dx, dy);
+  }
+
+  static void updateStickyDescendants(final RCollection root) {
+    if (root == null) {
+      return;
+    }
+    final Iterator<? extends Renderable> it = root.getRenderables(false);
+    if (it == null) {
+      return;
+    }
+    while (it.hasNext()) {
+      final Renderable r = it.next();
+      final Renderable unwrapped = (r instanceof PositionedRenderable) ? ((PositionedRenderable) r).renderable : r;
+      if (unwrapped instanceof TranslatedRenderable) {
+        continue;
+      }
+      if (unwrapped instanceof RPositionedInline) {
+        final RPositionedInline pi = (RPositionedInline) unwrapped;
+        final ModelNode mn = pi.getModelNode();
+        final RenderState rs = mn != null ? mn.getRenderState() : null;
+        if ((rs != null) && (rs.getPosition() == RenderState.POSITION_STICKY)) {
+          pi.updateStickyOffset();
+        }
+        updateStickyDescendants(pi);
+      } else if (unwrapped instanceof BaseElementRenderable) {
+        final BaseElementRenderable ber = (BaseElementRenderable) unwrapped;
+        final ModelNode mn = ber.getModelNode();
+        final RenderState rs = mn != null ? mn.getRenderState() : null;
+        if ((rs != null) && (rs.getPosition() == RenderState.POSITION_STICKY)) {
+          ber.setupRelativePosition(ber.getParentContainer());
+        }
+        updateStickyDescendants(ber);
+      } else if (unwrapped instanceof RCollection) {
+        updateStickyDescendants((RCollection) unwrapped);
+      }
     }
   }
 
@@ -1568,8 +1758,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   public void setupRelativePosition(final RenderableContainer container) {
-    // TODO Use parent height
-    setupRelativePosition(getModelNode().getRenderState(), container.getInnerMostWidth(), container.getInnerMostHeight());
+    final RenderableContainer eff = container != null ? container : this.container;
+    setupRelativePosition(getModelNode().getRenderState(), eff.getInnerMostWidth(), eff.getInnerMostHeight());
   }
 
 

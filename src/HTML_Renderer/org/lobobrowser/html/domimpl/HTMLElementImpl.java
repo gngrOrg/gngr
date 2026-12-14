@@ -59,14 +59,22 @@ import org.xml.sax.SAXException;
 
 import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.CombinedSelector;
+import cz.vutbr.web.css.Declaration;
 import cz.vutbr.web.css.MatchCondition;
 import cz.vutbr.web.css.NodeData;
+import cz.vutbr.web.css.RuleFactory;
 import cz.vutbr.web.css.RuleSet;
 import cz.vutbr.web.css.Selector;
 import cz.vutbr.web.css.Selector.PseudoClassType;
 import cz.vutbr.web.css.StyleSheet;
+import cz.vutbr.web.css.Term;
+import cz.vutbr.web.css.TermFactory;
+import cz.vutbr.web.css.TermIdent;
 import cz.vutbr.web.css.TermList;
+import cz.vutbr.web.css.TermString;
 import cz.vutbr.web.csskit.MatchConditionOnElements;
+import cz.vutbr.web.csskit.RuleFactoryImpl;
+import cz.vutbr.web.csskit.TermFactoryImpl;
 import cz.vutbr.web.domassign.Analyzer.OrderedRule;
 import cz.vutbr.web.domassign.AnalyzerUtil;
 
@@ -90,6 +98,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedNodeData = null;
       this.lineHeightExplicitlyInherited = false;
+      this.positionSticky = false;
       //TODO to be removed during code cleanup
       /*
       this.currentStyleDeclarationState = null;
@@ -115,6 +124,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.cachedRules = null;
       this.cachedNodeData = null;
       this.lineHeightExplicitlyInherited = false;
+      this.positionSticky = false;
       if (deep) {
         final java.util.ArrayList<Node> nl = this.nodeList;
         if (nl != null) {
@@ -132,6 +142,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
   private volatile JStyleProperties currentStyle = null;
   private volatile boolean lineHeightExplicitlyInherited = false;
+  private volatile boolean positionSticky = false;
 
   @HideFromJS
   public boolean isLineHeightExplicitlyInherited() {
@@ -140,6 +151,15 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
   void setLineHeightExplicitlyInherited(final boolean value) {
     this.lineHeightExplicitlyInherited = value;
+  }
+
+  @HideFromJS
+  public boolean isPositionSticky() {
+    return this.positionSticky;
+  }
+
+  void setPositionSticky(final boolean value) {
+    this.positionSticky = value;
   }
 
   /**
@@ -203,11 +223,12 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
         this.lineHeightExplicitlyInherited = (rawLineHeightProp == CSSProperty.LineHeight.INHERIT)
             || (rawLineHeightProp == CSSProperty.LineHeight.UNSET);
         final Node parent = this.parentNode;
-        if ((parent != null) && (parent instanceof HTMLElementImpl)) {
-          final HTMLElementImpl parentElement = (HTMLElementImpl) parent;
+        final HTMLElementImpl parentElement = (parent instanceof HTMLElementImpl) ? (HTMLElementImpl) parent : null;
+        if (parentElement != null) {
           nodeData.inheritFrom(parentElement.getNodeData(psuedoElement));
           nodeData.concretize();
         }
+        this.positionSticky = resolvePositionSticky(doc, this, psuedoElement, mainRules, parentElement);
 
         this.beforeNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.BEFORE, cachedRules, this);
         this.afterNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.AFTER, cachedRules, this);
@@ -239,6 +260,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       final GeneratedElement gen = new GeneratedElement(elem, genNodeData, content);
       gen.setLineHeightExplicitlyInherited((rawGenLh == CSSProperty.LineHeight.INHERIT)
           || (rawGenLh == CSSProperty.LineHeight.UNSET));
+      gen.setPositionSticky(resolvePositionSticky(doc, elem, decl, pseudoRules, elem));
       return gen;
     } else {
       return null;
@@ -253,6 +275,106 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   @HideFromJS
   public NodeImpl getAfterNode() {
     return afterNode;
+  }
+
+  @HideFromJS
+  public static String parsePositionKeyword(final Declaration decl) {
+    if (decl == null || decl.size() != 1) {
+      return null;
+    }
+    final Term<?> term = decl.get(0);
+    if (!(term instanceof TermIdent)) {
+      return null;
+    }
+    final String kw = ((TermIdent) term).getValue();
+    if (kw == null) {
+      return null;
+    }
+    final String lower = kw.toLowerCase();
+    switch (lower) {
+    case "static":
+    case "relative":
+    case "absolute":
+    case "fixed":
+    case "sticky":
+    case "inherit":
+    case "initial":
+    case "unset":
+      return lower;
+    default:
+      return null;
+    }
+  }
+
+  private static boolean resolvePositionSticky(final HTMLDocumentImpl doc, final HTMLElementImpl target,
+      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement) {
+    final boolean parentSticky = (parentElement != null) && parentElement.isPositionSticky();
+    boolean hasCandidate = false;
+    for (final OrderedRule or : mainRules) {
+      for (final Declaration decl : or.getRule()) {
+        if ("position".equalsIgnoreCase(decl.getProperty())) {
+          final String kw = parsePositionKeyword(decl);
+          if ("sticky".equals(kw) || (parentSticky && "inherit".equals(kw))) {
+            hasCandidate = true;
+            break;
+          }
+        }
+      }
+      if (hasCandidate) {
+        break;
+      }
+    }
+    if (!hasCandidate) {
+      return false;
+    }
+
+    final RuleFactory rf = RuleFactoryImpl.getInstance();
+    final TermFactory tf = TermFactoryImpl.getInstance();
+    final ArrayList<OrderedRule> synthList = new ArrayList<>(mainRules.length);
+    for (final OrderedRule or : mainRules) {
+      final RuleSet origRule = or.getRule();
+      RuleSet synthRule = null;
+      for (final Declaration decl : origRule) {
+        if (!"position".equalsIgnoreCase(decl.getProperty())) {
+          continue;
+        }
+        final String kw = parsePositionKeyword(decl);
+        if (kw == null) {
+          continue;
+        }
+        if (synthRule == null) {
+          synthRule = rf.createSet();
+          synthRule.unlock();
+          synthRule.setSelectors(Arrays.asList(origRule.getSelectors()));
+          synthRule.setStyleSheet(origRule.getStyleSheet());
+        }
+        final Declaration synthDecl = rf.createDeclaration();
+        synthDecl.unlock();
+        synthDecl.setProperty("content");
+        synthDecl.setImportant(decl.isImportant());
+        synthDecl.setSource(decl.getSource());
+        synthDecl.add(tf.createString(kw));
+        synthRule.add(synthDecl);
+      }
+      if (synthRule != null) {
+        synthList.add(new OrderedRule(synthRule, or.getOrder()));
+      }
+    }
+    if (synthList.isEmpty()) {
+      return false;
+    }
+    final NodeData resolved = AnalyzerUtil.getElementStyle(target, pseudo, doc.getMatcher(), elementMatchCondition,
+        synthList.toArray(new OrderedRule[synthList.size()]));
+    final TermList winning = resolved.getValue(TermList.class, "content", false);
+    if (winning == null || winning.isEmpty()) {
+      return false;
+    }
+    final Term<?> term = winning.get(0);
+    if (!(term instanceof TermString)) {
+      return false;
+    }
+    final String winner = ((TermString) term).getValue();
+    return "sticky".equals(winner) || (parentSticky && "inherit".equals(winner));
   }
 
   /**

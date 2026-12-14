@@ -156,6 +156,16 @@ public class RInlineBlock extends BaseElementRenderable {
   }
 
   @Override
+  public boolean hasHScrollBar() {
+    return this.child.hasHScrollBar();
+  }
+
+  @Override
+  public boolean hasVScrollBar() {
+    return this.child.hasVScrollBar();
+  }
+
+  @Override
   public boolean isReadyToPaint() {
     return child.isReadyToPaint();
   }
