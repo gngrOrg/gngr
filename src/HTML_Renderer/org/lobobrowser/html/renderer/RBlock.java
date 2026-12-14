@@ -1988,6 +1988,27 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     }
   }
 
+  @Nullable Integer getLastLineBaseline() {
+    if (this.bodyLayout == null) {
+      return null;
+    }
+    final Integer vpBl = this.bodyLayout.getLastLineBaseline();
+    return vpBl == null ? null : Integer.valueOf(this.bodyLayout.getY() + vpBl.intValue());
+  }
+
+  @Nullable Integer getInlineBlockBaseline() {
+    final RenderState rs = this.modelNode == null ? null : this.modelNode.getRenderState();
+    if (rs != null) {
+      final int ox = rs.getOverflowX();
+      final int oy = rs.getOverflowY();
+      if (((ox != RenderState.OVERFLOW_NONE) && (ox != RenderState.OVERFLOW_VISIBLE))
+          || ((oy != RenderState.OVERFLOW_NONE) && (oy != RenderState.OVERFLOW_VISIBLE))) {
+        return null;
+      }
+    }
+    return this.getLastLineBaseline();
+  }
+
   public int getHorizontalScrollBarHeight() {
     return hasHScrollBar ? SCROLL_BAR_THICKNESS : 0;
   }

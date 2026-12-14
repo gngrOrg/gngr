@@ -1407,9 +1407,8 @@ public class StyleSheetRenderState implements RenderState {
 
   // TODO: This should return a more abstract type that can represent values like length and percentage
   public CSSProperty.VerticalAlign getVerticalAlign() {
-    final JStyleProperties props = this.getCssProperties();
-    final CSSProperty.VerticalAlign valignProperty = props.getNodeData().getProperty("vertical-align");
-    return valignProperty;
+    final NodeData nodeData = getNodeDataOrNull();
+    return nodeData == null ? null : nodeData.getProperty("vertical-align");
   }
 
   @Override

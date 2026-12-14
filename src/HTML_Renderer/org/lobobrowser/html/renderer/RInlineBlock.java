@@ -25,12 +25,15 @@ import java.awt.Graphics;
 import java.util.Iterator;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.CollectionUtilities;
+
+import cz.vutbr.web.css.CSSProperty.VerticalAlign;
 
 public class RInlineBlock extends BaseElementRenderable {
   private final @NonNull BaseBlockyRenderable child;
@@ -135,6 +138,21 @@ public class RInlineBlock extends BaseElementRenderable {
   @Override
   Integer getFlexFirstBaselineOffset() {
     return this.child.getFlexFirstBaselineOffset();
+  }
+
+  @Override
+  public VerticalAlign getVAlign() {
+    final RenderState rs = this.modelNode.getRenderState();
+    final VerticalAlign va = rs == null ? null : rs.getVerticalAlign();
+    return va == null ? VerticalAlign.BASELINE : va;
+  }
+
+  @Override
+  public @Nullable Integer getBaselineOffset() {
+    if (this.child instanceof RBlock) {
+      return ((RBlock) this.child).getInlineBlockBaseline();
+    }
+    return null;
   }
 
   @Override

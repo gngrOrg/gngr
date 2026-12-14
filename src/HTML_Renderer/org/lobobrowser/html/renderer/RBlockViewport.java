@@ -39,6 +39,7 @@ import java.util.TreeSet;
 import java.util.logging.Level;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.HtmlObject;
 import org.lobobrowser.html.HtmlRendererContext;
@@ -538,11 +539,16 @@ public class RBlockViewport extends BaseRCollection {
       leftSpacing += paddingInsets.left;
       rightSpacing += paddingInsets.right;
     }
+    final RLine startLine = this.currentLine;
     if (leftSpacing > 0) {
       final RLine line = this.currentLine;
       line.addSpacing(new RSpacing(node, this.container, leftSpacing, line.height));
     }
     this.layoutChildren(node);
+    if ((this.currentLine != null) && (rs != null)
+        && ((this.currentLine == startLine) || !this.currentLine.isEmpty())) {
+      this.currentLine.recordInlineBoxMetrics(node, rs);
+    }
     if (rightSpacing > 0) {
       final RLine line = this.currentLine;
       line.addSpacing(new RSpacing(node, this.container, rightSpacing, line.height));
@@ -1309,7 +1315,7 @@ public class RBlockViewport extends BaseRCollection {
             }
             final RLine line = this.currentLine;
             if (line.width > 0) {
-              final RBlank rblank = new RBlank(textNode, fm, container, ascentPlusLeading, blankWidth, wordHeight);
+              final RBlank rblank = new RBlank(textNode, fm, container, descent, ascentPlusLeading, blankWidth, wordHeight, lineHeight);
               line.addBlank(rblank);
             }
             for (i++; i < length; i++) {
@@ -2426,6 +2432,9 @@ public class RBlockViewport extends BaseRCollection {
       case RenderState.DISPLAY_LIST_ITEM:
         bodyLayout.layoutListItem(markupElement);
         break;
+      case RenderState.DISPLAY_TABLE_CAPTION:
+        bodyLayout.layoutRBlock(markupElement);
+        break;
       case RenderState.DISPLAY_TABLE:
         bodyLayout.layoutRTable(markupElement);
         break;
@@ -3111,6 +3120,28 @@ public class RBlockViewport extends BaseRCollection {
     }
     cachedVisualWidth = (int) maxX;
     return cachedVisualWidth;
+  }
+
+  @Nullable Integer getLastLineBaseline() {
+    final ArrayList<BoundableRenderable> sr = this.seqRenderables;
+    if (sr == null) {
+      return null;
+    }
+    for (int i = sr.size() - 1; i >= 0; i--) {
+      final BoundableRenderable r = sr.get(i);
+      if (r instanceof RLine) {
+        final RLine line = (RLine) r;
+        if (line.hasLineBoxContent()) {
+          return Integer.valueOf(line.getY() + line.getBaselineOffset());
+        }
+      } else if ((r instanceof RBlock) && !r.isDelegated()) {
+        final Integer childBl = ((RBlock) r).getLastLineBaseline();
+        if (childBl != null) {
+          return Integer.valueOf(r.getY() + childBl.intValue());
+        }
+      }
+    }
+    return null;
   }
 
   @Override

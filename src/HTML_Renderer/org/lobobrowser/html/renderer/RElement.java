@@ -21,6 +21,7 @@
 
 package org.lobobrowser.html.renderer;
 
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.domimpl.UINode;
 
 import cz.vutbr.web.css.CSSProperty.VerticalAlign;
@@ -49,6 +50,10 @@ public interface RElement extends RCollection, UINode {
    */
   default public VerticalAlign getVAlign() {
     return VerticalAlign.BASELINE;
+  }
+
+  default @Nullable Integer getBaselineOffset() {
+    return null;
   }
 
   public int getMarginTop();

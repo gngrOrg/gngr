@@ -33,16 +33,28 @@ import org.lobobrowser.html.style.RenderState;
 final class RBlank extends BaseBoundableRenderable {
   // TODO: Is there a need for RBlank's at all?
   public final int ascentPlusLeading;
+  public final int lineBoxAscent;
+  public final int lineBoxDescent;
   private final FontMetrics fontMetrics;
 
   public RBlank(final ModelNode me, final FontMetrics fm, final RenderableContainer container, final int ascentPlusLeading,
       final int width, final int height) {
+    this(me, fm, container, height - ascentPlusLeading, ascentPlusLeading, width, height, height);
+  }
+
+  public RBlank(final ModelNode me, final FontMetrics fm, final RenderableContainer container, final int descent,
+      final int ascentPlusLeading, final int width, final int height, final int lineHeight) {
     super(container, me);
     this.fontMetrics = fm;
     this.ascentPlusLeading = ascentPlusLeading;
     // Dimensions set when constructed.
     this.width = width;
     this.height = height;
+    final int lead = lineHeight - height;
+    final int topHalfLeading = lead / 2;
+    final int bottomHalfLeading = lead - topHalfLeading;
+    this.lineBoxAscent = ascentPlusLeading + topHalfLeading;
+    this.lineBoxDescent = descent + bottomHalfLeading;
   }
 
   @Override

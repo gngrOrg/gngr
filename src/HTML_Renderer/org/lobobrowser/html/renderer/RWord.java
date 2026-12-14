@@ -55,7 +55,7 @@ class RWord extends BaseBoundableRenderable {
     this.ascentPlusLeading = ascentPlusLeading;
     this.height = height;
     final int lead = lineHeight - height;
-    final int topHalfLeading = Math.floorDiv(lead, 2);
+    final int topHalfLeading = lead / 2;
     final int bottomHalfLeading = lead - topHalfLeading;
     this.lineBoxAscent = ascentPlusLeading + topHalfLeading;
     this.lineBoxDescent = descent + bottomHalfLeading;

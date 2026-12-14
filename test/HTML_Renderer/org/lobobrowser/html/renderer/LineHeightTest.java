@@ -377,7 +377,7 @@ class LineHeightTest {
     final FontMetrics fm = element(doc, "p").getRenderState().getFontMetrics();
     final int lh = px(60);
     final int lead = lh - fm.getHeight();
-    final int topLead = Math.floorDiv(lead, 2);
+    final int topLead = lead / 2;
 
     final RBlock pBlock = block(doc, "p");
     assertEquals(lh, pBlock.getHeight());
@@ -520,5 +520,190 @@ class LineHeightTest {
 
     root.layout(800, 600, true, true, null, false);
     assertEquals(px(60), block(doc, "p").getHeight());
+  }
+
+  @Test
+  void negativeOddLeadingKeepsZeroTopShift() throws Exception {
+    final String html = "<html><body style='margin:0'>"
+        + "<p id='p' style='margin:0; font-size:20px'>x</p>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+    final HTMLElementImpl pEl = element(doc, "p");
+    final RBlock pBlock = block(doc, "p");
+    final RenderState rs = pEl.getRenderState();
+    final FontMetrics fm = rs.getFontMetrics();
+    final int h = fm.getHeight();
+    final int asc = fm.getAscent() + fm.getLeading();
+    final int desc = fm.getDescent();
+
+    final RWord word = new RWord(pEl, "x", pBlock, fm, desc, asc, h, h - 1, 0);
+    assertEquals(asc, word.lineBoxAscent, "lead=-1 with truncating div keeps topHalfLeading=0");
+    assertEquals(desc - 1, word.lineBoxDescent);
+
+    final RLine line = new RLine(pEl, pBlock, 0, 0, 200, 0, false);
+    line.addWord(word);
+    assertEquals(0, word.getY(), "Word top offset stays 0 for lead=-1 matching line-height:normal");
+  }
+
+  @Test
+  void inlineBlockVerticalAlignBottomHonorsBottomWithoutExtraStrutDescent() throws Exception {
+    final String html = "<html><body style='margin:0; font-size:20px'>"
+        + "<div id='wrapper' style='line-height:1'>"
+        + "  <div id='ib' style='display:inline-block; vertical-align:bottom; margin-bottom:20px; height:10px'>IB</div>"
+        + "  <div id='sib' style='height:10px'>SIB</div>"
+        + "</div>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+    final RBlock wrapper = block(doc, "wrapper");
+    final RInlineBlock ib = assertInstanceOf(RInlineBlock.class, element(doc, "ib").getUINode());
+    final RBlock sib = block(doc, "sib");
+
+    final List<RLine> lines = collectLines(wrapper);
+    assertFalse(lines.isEmpty());
+    assertEquals(ib.getHeight(), lines.get(0).getHeight(),
+        "vertical-align:bottom inline-block must not add strut descender below its margin-bottom edge");
+    assertEquals(ib.getHeight(), sib.getY());
+  }
+
+  @Test
+  void inlineBlockBaselineAlignsLastLineBoxAndFallsBackOnOverflowOrEmpty() throws Exception {
+    final String html = "<html><body style='margin:0; font-size:20px'>"
+        + "<div id='line1'>"
+        + "  <div id='b1' style='display:inline-block; line-height:200px'>aa</div>"
+        + "  <div id='b2' style='display:inline-block; line-height:30px'>aa</div>"
+        + "  <div id='b3' style='display:inline-block; line-height:normal'>aa</div>"
+        + "</div>"
+        + "<div id='line2'>"
+        + "  <div id='empty' style='display:inline-block; width:20px; height:40px'></div>"
+        + "  <div id='ovf' style='display:inline-block; overflow:hidden; height:40px; line-height:80px'>cc</div>"
+        + "</div>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+
+    final RInlineBlock b1 = assertInstanceOf(RInlineBlock.class, element(doc, "b1").getUINode());
+    final RInlineBlock b2 = assertInstanceOf(RInlineBlock.class, element(doc, "b2").getUINode());
+    final RInlineBlock b3 = assertInstanceOf(RInlineBlock.class, element(doc, "b3").getUINode());
+
+    final RBlock r1 = (RBlock) b1.getRenderables(false).next();
+    final RBlock r2 = (RBlock) b2.getRenderables(false).next();
+    final RBlock r3 = (RBlock) b3.getRenderables(false).next();
+    final int y1 = b1.getY() + collectLines(r1).get(0).getY() + firstWord(collectLines(r1).get(0)).getY();
+    final int y2 = b2.getY() + collectLines(r2).get(0).getY() + firstWord(collectLines(r2).get(0)).getY();
+    final int y3 = b3.getY() + collectLines(r3).get(0).getY() + firstWord(collectLines(r3).get(0)).getY();
+    assertEquals(y1, y2, "inline-blocks with different line-heights must share last line box baseline");
+    assertEquals(y1, y3, "inline-blocks with different line-heights must share last line box baseline");
+
+    final RInlineBlock empty = assertInstanceOf(RInlineBlock.class, element(doc, "empty").getUINode());
+    final RInlineBlock ovf = assertInstanceOf(RInlineBlock.class, element(doc, "ovf").getUINode());
+    assertEquals(empty.getY() + empty.getHeight(), ovf.getY() + ovf.getHeight(),
+        "empty and overflow!=visible inline-blocks align by bottom margin edge");
+  }
+
+  @Test
+  void inlineVerticalAlignTopAndBottomAlignWordsAndBlanks() throws Exception {
+    final String html = "<html><body style='margin:0'>"
+        + "<div id='box' style='line-height:60px'>"
+        + "  <span id='top' style='vertical-align:top; line-height:1'>top word</span>"
+        + "  <span id='bot' style='vertical-align:bottom; line-height:1'>bot</span>"
+        + "  base"
+        + "</div>"
+        + "<div id='blk' style='vertical-align:top; line-height:60px'>BlockText</div>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+
+    final RBlock box = block(doc, "box");
+    final RLine line = collectLines(box).get(0);
+    final HTMLElementImpl topEl = element(doc, "top");
+    final HTMLElementImpl botEl = element(doc, "bot");
+
+    RWord topWord = null;
+    RBlank topBlank = null;
+    RWord botWord = null;
+    for (final var it = line.getRenderables(false); it != null && it.hasNext();) {
+      final Renderable r = it.next();
+      if (r instanceof RWord) {
+        final RWord w = (RWord) r;
+        if (w.getModelNode().getParentModelNode() == topEl && topWord == null) {
+          topWord = w;
+        } else if (w.getModelNode().getParentModelNode() == botEl) {
+          botWord = w;
+        }
+      } else if (r instanceof RBlank) {
+        final RBlank b = (RBlank) r;
+        if (b.getModelNode().getParentModelNode() == topEl) {
+          topBlank = b;
+        }
+      }
+    }
+    assertNotNull(topWord);
+    assertNotNull(topBlank);
+    assertNotNull(botWord);
+    assertEquals(topWord.lineBoxAscent - topWord.ascentPlusLeading, topWord.getY());
+    assertEquals(topBlank.lineBoxAscent - topBlank.ascentPlusLeading, topBlank.getY());
+    assertEquals(line.getHeight() - botWord.lineBoxDescent - botWord.ascentPlusLeading, botWord.getY());
+
+    final RBlock blk = block(doc, "blk");
+    final RWord blkWord = firstWord(collectLines(blk).get(0));
+    assertNotNull(blkWord);
+    assertTrue(blkWord.getY() > 0, "vertical-align on a block must not affect its text line alignment");
+  }
+
+  @Test
+  void tableCaptionUsesOwnBlockStrut() throws Exception {
+    final String html = "<html><body style='margin:0'>"
+        + "<div id='tbl' style='display:table; font-size:20px; line-height:60px'>"
+        + "  <div id='cap' style='display:table-caption; font-size:12px; line-height:normal'>Caption</div>"
+        + "  <div style='display:table-row'><div style='display:table-cell'>Cell</div></div>"
+        + "</div>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+    final RBlock cap = block(doc, "cap");
+    final FontMetrics capFm = element(doc, "cap").getRenderState().getFontMetrics();
+    final List<RLine> lines = collectLines(cap);
+    assertEquals(1, lines.size());
+    assertEquals(capFm.getHeight(), lines.get(0).getHeight());
+    final RWord capWord = firstWord(lines.get(0));
+    assertNotNull(capWord);
+    assertEquals(0, capWord.getY());
+  }
+
+  @Test
+  void emptyInlineLineHeightExpandsNonEmptyLineOnly() throws Exception {
+    final String html = "<html><body style='margin:0; font-size:16px'>"
+        + "<div id='nonEmpty' style='line-height:1'><span style='line-height:5'></span>X</div>"
+        + "<div id='onlyEmpty' style='line-height:1'><span style='line-height:5'></span></div>"
+        + "<div id='elemOnly' style='line-height:normal'><a id='a'>"
+        + "  <span style='display:inline-block; width:10px; height:10px'></span>"
+        + "</a></div>"
+        + "<div id='wrap' style='width:30px; line-height:1'>aaaa <span style='line-height:5'>bbbb</span></div>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+
+    final int lh1 = element(doc, "nonEmpty").getRenderState().getLineHeight();
+    final int lh5 = (int) Math.round(element(doc, "nonEmpty").getRenderState().getComputedFontSize() * 5.0);
+    final RBlock nonEmpty = block(doc, "nonEmpty");
+    assertEquals(lh5, nonEmpty.getHeight());
+    final RLine neLine = collectLines(nonEmpty).get(0);
+    final RWord xWord = firstWord(neLine);
+    assertNotNull(xWord);
+    assertEquals(neLine.getBaselineOffset() - xWord.ascentPlusLeading, xWord.getY());
+
+    assertEquals(0, block(doc, "onlyEmpty").getHeight());
+
+    final RBlock elemOnly = block(doc, "elemOnly");
+    final RLine elemLine = collectLines(elemOnly).get(0);
+    assertEquals(px(10), elemLine.getHeight());
+
+    final RBlock wrap = block(doc, "wrap");
+    final List<RLine> wrapLines = collectLines(wrap);
+    assertEquals(2, wrapLines.size());
+    assertEquals(lh1, wrapLines.get(0).getHeight(), "Wrapped inline must not inflate the preceding line");
+    assertEquals(lh5, wrapLines.get(1).getHeight());
   }
 }
