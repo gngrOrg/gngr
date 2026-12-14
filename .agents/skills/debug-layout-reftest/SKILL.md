@@ -14,16 +14,19 @@ Follow this workflow when diagnosing a failing layout test or reftest mismatch i
 
 ## 1. Compare Test and Reference Source
 
+0. **When triaging a batch reftest report (`results.json`):** Diff current vs. baseline `{id: pass}` results (only reading paths outside the repo when explicitly provided or approved per `AGENTS.md`), cluster regressions by test family/CSS feature, inspect one representative test/reference pair per cluster, and spot-check representative progressions touching the same layout path before finalizing a fix.
 1. Inspect the failing test markup/CSS and locate its `<link rel="match" ...>` reference document to confirm the expected visual result.
 2. Check whether `RBlock`, `DelayedPair`, `RFlex`, `RTable`, `RUIControl`, or `RLine` owns the behavior under test (see `docs/HTML_Renderer.md`).
 
 ## 2. Run a One-Off Java Layout/Style Inspector
 
-Write a standalone `.java` scratch file (per `AGENTS.md`, run directly with `java <file.java>` without a separate `javac` step):
+Write a standalone `.java` scratch file (per `AGENTS.md`, run directly with `java <file.java>` without a separate `javac` step), or pipe a short read-only snippet into `jshell --class-path ... - <<'EOF'` when no scratch file is needed:
 
 - **No `package` declaration:** Keep the inspector in the default package when running from a scratch directory (or JDK single-file launch will fail on package/path mismatch); inspect protected/package-private fields (e.g., `bodyLayout`, `hasHScrollBar`, `hasVScrollBar`) via reflection if needed.
 - **Always call `System.exit(0);`** at the end of `main()` so AWT/Swing or HTTP keepalive threads do not hang the process.
 - **Use `FakeUserAgentContext().withInternalCSSEnabled(true)`** so inline/internal `<style>` sheets and UA CSS apply.
+- **Sanitize `.xht` markup for `DocumentBuilderImpl` + `FakeUserAgentContext`:** Strip `<![CDATA[` and `]]>` from `<style>` blocks (HTML-mode parsing otherwise drops CDATA-wrapped CSS rules) and strip `background-image:[^;]+;` declarations so `FakeUserAgentContext.createHttpRequest()` does not throw `UnsupportedOperationException`.
+- **Dump full trees including positioned/floated subtrees:** `BaseElementRenderable` is package-private, so inspect elements via `BoundableRenderable.getModelNode()`; unwrap `PositionedRenderable.renderable` via reflection when recursing `RCollection.getRenderables(false)` so floats and `position: absolute`/`relative` subtrees are not hidden.
 - **Match `HtmlBlockPanel` overflow when inspecting scrollbars:** Set `root.setDefaultOverflowX(RenderState.OVERFLOW_AUTO)` and `root.setDefaultOverflowY(RenderState.OVERFLOW_AUTO)` before `root.layout(w, h, true, true, null, false)`.
 - **Classpath (requires compiled `bin/` from `ant` / `ant test`):**
   ```bash
@@ -31,10 +34,13 @@ Write a standalone `.java` scratch file (per `AGENTS.md`, run directly with `jav
   ```
 - Inspect both the test and reference documents side-by-side (`getBounds()`, `getVisualBounds()`, `bodyLayout.getVisualWidth()/getVisualHeight()`, `hasHScrollBar`/`hasVScrollBar`, margins/borders/insets, and `UIControl` widget bounds via `root.updateWidgetBounds(0, 0)`).
 
-## 3. Account for Headless 72 DPI Scaling
+## 3. Account for Headless 72 DPI, Box Model, and FontMetrics Quirks
 
 - Headless Java runs at **72 DPI** (`1 CSS px = 0.75 device px` via `HtmlValues.getPixelSize(..., null, 0)`), whereas visual GUI runs under Xvfb use 96 DPI.
 - Raw `availWidth`/`availHeight` passed to `root.layout(w, h, ...)` are device pixels.
+- Explicit `font-size: 16px` scales to `12px` at 72 DPI, whereas unset/inherited default font size stays `HtmlValues.DEFAULT_FONT_SIZE` (`16.0f`); derive expectations from `getComputedFontSize()` and `HtmlValues.getPixelSize(...)`.
+- `RBlock.getHeight()` includes vertical margins (margin-box height), while `bodyLayout.getHeight()` is content + padding height.
+- Java AWT `FontMetrics` can report `ascent + descent = fontSize + 1` (e.g., Ahem at 16/72/96px), making `line-height: 1em` have `lead = -1`; check actual `FontMetrics` at both 72px and 96px when diagnosing 1px vertical shifts.
 - When verifying layout math at 72 DPI:
   - Derive expected compound lengths from constituent `HtmlValues.getPixelSize(...)` values (do not assume `px(a + b) == px(a) + px(b)`).
   - Account for integer truncation in `HtmlInsets` percentages (`(dim * pct) / 100`).
