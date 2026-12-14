@@ -57,6 +57,7 @@ import org.w3c.dom.html.HTMLElement;
 import org.w3c.dom.html.HTMLFormElement;
 import org.xml.sax.SAXException;
 
+import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.CombinedSelector;
 import cz.vutbr.web.css.MatchCondition;
 import cz.vutbr.web.css.NodeData;
@@ -88,6 +89,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
       this.currentStyle = null;
       this.cachedNodeData = null;
+      this.lineHeightExplicitlyInherited = false;
       //TODO to be removed during code cleanup
       /*
       this.currentStyleDeclarationState = null;
@@ -112,6 +114,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedRules = null;
       this.cachedNodeData = null;
+      this.lineHeightExplicitlyInherited = false;
       if (deep) {
         final java.util.ArrayList<Node> nl = this.nodeList;
         if (nl != null) {
@@ -128,6 +131,16 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   }
 
   private volatile JStyleProperties currentStyle = null;
+  private volatile boolean lineHeightExplicitlyInherited = false;
+
+  @HideFromJS
+  public boolean isLineHeightExplicitlyInherited() {
+    return this.lineHeightExplicitlyInherited;
+  }
+
+  void setLineHeightExplicitlyInherited(final boolean value) {
+    this.lineHeightExplicitlyInherited = value;
+  }
 
   /**
    * Gets the style object associated with the element. It may return null only
@@ -186,6 +199,9 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
         final OrderedRule[] mainRules = filterRulesForPseudo(doc, cachedRules, psuedoElement);
         final NodeData nodeData = AnalyzerUtil.getElementStyle(this, psuedoElement, doc.getMatcher(), elementMatchCondition, mainRules);
+        final CSSProperty.LineHeight rawLineHeightProp = nodeData.getProperty("line-height", false);
+        this.lineHeightExplicitlyInherited = (rawLineHeightProp == CSSProperty.LineHeight.INHERIT)
+            || (rawLineHeightProp == CSSProperty.LineHeight.UNSET);
         final Node parent = this.parentNode;
         if ((parent != null) && (parent instanceof HTMLElementImpl)) {
           final HTMLElementImpl parentElement = (HTMLElementImpl) parent;
@@ -217,9 +233,13 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
      */
     final TermList content = genNodeData.getValue(TermList.class, "content", true);
     if (content != null) {
+      final CSSProperty.LineHeight rawGenLh = genNodeData.getProperty("line-height", false);
       genNodeData.inheritFrom(nodeData);
       genNodeData.concretize();
-      return new GeneratedElement(elem, genNodeData, content);
+      final GeneratedElement gen = new GeneratedElement(elem, genNodeData, content);
+      gen.setLineHeightExplicitlyInherited((rawGenLh == CSSProperty.LineHeight.INHERIT)
+          || (rawGenLh == CSSProperty.LineHeight.UNSET));
+      return gen;
     } else {
       return null;
     }
@@ -607,7 +627,8 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       "font-size",
       "font-family",
       "font-weight",
-      "font-variant"  // TODO: Add other font properties that affect layouting
+      "font-variant",  // TODO: Add other font properties that affect layouting
+      "line-height"
   };
 
   private static boolean layoutChanges(final JStyleProperties prevStyle, final JStyleProperties newStyle) {

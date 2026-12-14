@@ -28,7 +28,12 @@ public class RTab extends RWord {
 
   public RTab(final ModelNode me, final RenderableContainer container, final FontMetrics fontMetrics, final int descent, final int ascentPlusLeading,
       final int height, final int numSpaces) {
-    super(me, "\t", container, fontMetrics, descent, ascentPlusLeading, height, 0);
+    this(me, container, fontMetrics, descent, ascentPlusLeading, height, height, numSpaces);
+  }
+
+  public RTab(final ModelNode me, final RenderableContainer container, final FontMetrics fontMetrics, final int descent, final int ascentPlusLeading,
+      final int height, final int lineHeight, final int numSpaces) {
+    super(me, "\t", container, fontMetrics, descent, ascentPlusLeading, height, lineHeight, 0);
     this.width = fontMetrics.charWidth(' ') * numSpaces;
   }
 

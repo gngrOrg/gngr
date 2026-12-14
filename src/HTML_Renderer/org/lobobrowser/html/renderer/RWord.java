@@ -35,10 +35,18 @@ class RWord extends BaseBoundableRenderable {
   public final FontMetrics fontMetrics;
   public final int descent;
   public final int ascentPlusLeading;
+  public final int lineBoxAscent;
+  public final int lineBoxDescent;
 
   public RWord(final ModelNode me, final String word, final RenderableContainer container, final FontMetrics fontMetrics,
       final int descent, final int ascentPlusLeading,
       final int height, final int textTransform) {
+    this(me, word, container, fontMetrics, descent, ascentPlusLeading, height, height, textTransform);
+  }
+
+  public RWord(final ModelNode me, final String word, final RenderableContainer container, final FontMetrics fontMetrics,
+      final int descent, final int ascentPlusLeading,
+      final int height, final int lineHeight, final int textTransform) {
     super(container, me);
     final String renderedWord = textTransform == RenderState.TEXTTRANSFORM_NONE ? word : transformText(word, textTransform);
     this.shownWord = renderedWord;
@@ -46,6 +54,11 @@ class RWord extends BaseBoundableRenderable {
     this.descent = descent;
     this.ascentPlusLeading = ascentPlusLeading;
     this.height = height;
+    final int lead = lineHeight - height;
+    final int topHalfLeading = Math.floorDiv(lead, 2);
+    final int bottomHalfLeading = lead - topHalfLeading;
+    this.lineBoxAscent = ascentPlusLeading + topHalfLeading;
+    this.lineBoxDescent = descent + bottomHalfLeading;
     // TODO: In anti-aliasing, stringWidth is said not to be reliable.
     // Dimensions set when constructed.
     this.width = fontMetrics.stringWidth(renderedWord);

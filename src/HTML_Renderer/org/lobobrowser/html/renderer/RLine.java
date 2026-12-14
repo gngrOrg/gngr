@@ -56,6 +56,13 @@ class RLine extends BaseRCollection {
 
   private boolean allowOverflow = false;
   private boolean firstAllowOverflowWord = false;
+  private boolean hasVerticalMetrics = false;
+  private boolean strutApplied = false;
+  private int minBoxTop = 0;
+  private int maxBoxBottom = 0;
+  private int maxTopAlignHeight = 0;
+  private int maxBottomAlignHeight = 0;
+  private int maxMiddleAlignHeight = 0;
 
   public RLine(final ModelNode modelNode, final RenderableContainer container, final int x, final int y, final int desiredMaxWidth,
       final int height,
@@ -265,6 +272,9 @@ class RLine extends BaseRCollection {
           }
         }
       } else {
+        if (overflow != null) {
+          this.recomputeVerticalLayout();
+        }
         this.xoffset = newOffset;
         this.width = newWidth;
         if (overflow == null) {
@@ -277,20 +287,10 @@ class RLine extends BaseRCollection {
     }
 
     // Add it
+    this.applyStrutMetrics();
+    this.includeBaselineBox(-rword.lineBoxAscent, rword.lineBoxDescent);
+    this.applyVerticalBounds();
 
-    int extraHeight = 0;
-    final int maxDescent = this.height - this.baseLineOffset;
-    if (rword.descent > maxDescent) {
-      extraHeight += (rword.descent - maxDescent);
-    }
-    final int maxAscentPlusLeading = this.baseLineOffset;
-    if (rword.ascentPlusLeading > maxAscentPlusLeading) {
-      extraHeight += (rword.ascentPlusLeading - maxAscentPlusLeading);
-    }
-    if (extraHeight > 0) {
-      final int newHeight = this.height + extraHeight;
-      this.adjustHeight(newHeight, newHeight, VerticalAlign.BOTTOM);
-    }
     this.renderables.add(rword);
     rword.setParent(this);
     final int x = offset;
@@ -377,34 +377,29 @@ class RLine extends BaseRCollection {
 
     // Note: Renderable for widget doesn't paint the widget, but
     // it's needed for height readjustment.
-    final int boundsh = this.height;
     final int origXOffset = this.xoffset;
     final int pw = relement.getWidth();
     final int ph = relement.getHeight();
-    int requiredHeight;
-
     final @Nullable VerticalAlign valign = relement.getVAlign();
-    if (valign != null) {
-      switch (valign) {
-      case BASELINE:
-        requiredHeight = ph + (boundsh - this.baseLineOffset);
-        break;
-      case MIDDLE:
-        // TODO: This code probably only works with the older ABS-MIDDLE type of alignment.
-        requiredHeight = Math.max(ph, (ph / 2) + (boundsh - this.baseLineOffset));
-        break;
-      default:
-        requiredHeight = ph;
-        break;
+    if (this.hasExplicitBlockLineHeight()) {
+      this.applyStrutMetrics();
+    }
+    if (valign == VerticalAlign.TOP) {
+      if (ph > this.maxTopAlignHeight) {
+        this.maxTopAlignHeight = ph;
+      }
+    } else if (valign == VerticalAlign.BOTTOM) {
+      if (ph > this.maxBottomAlignHeight) {
+        this.maxBottomAlignHeight = ph;
+      }
+    } else if (valign == VerticalAlign.MIDDLE) {
+      if (ph > this.maxMiddleAlignHeight) {
+        this.maxMiddleAlignHeight = ph;
       }
     } else {
-      requiredHeight = ph;
+      this.includeBaselineBox(-ph, 0);
     }
-
-    if (requiredHeight > boundsh) {
-      // Height adjustment depends on bounds being already set.
-      this.adjustHeight(requiredHeight, ph, valign);
-    }
+    this.applyVerticalBounds();
     this.renderables.add(relement);
     relement.setParent(this);
     relement.setX(origXOffset);
@@ -484,84 +479,180 @@ class RLine extends BaseRCollection {
   }
   */
 
-  /**
-   * Rearrange line elements based on a new line height and alignment provided.
-   * All line elements are expected to have bounds preset.
-   *
-   * @param newHeight
-   * @param alignmentY
-   */
-  private void adjustHeight(final int newHeight, final int elementHeight, final @Nullable VerticalAlign valign) {
-    // Set new line height
-    // int oldHeight = this.height;
-    this.height = newHeight;
-    final ArrayList<Renderable> renderables = this.renderables;
-    // Find max baseline
-    final FontMetrics firstFm = this.modelNode.getRenderState().getFontMetrics();
-    int maxDescent = firstFm.getDescent();
-    int maxAscentPlusLeading = firstFm.getAscent() + firstFm.getLeading();
-    for (final Renderable renderable : renderables) {
-      final Object r = renderable;
-      if (r instanceof RStyleChanger) {
-        final RStyleChanger rstyleChanger = (RStyleChanger) r;
-        final FontMetrics fm = rstyleChanger.getModelNode().getRenderState().getFontMetrics();
-        final int descent = fm.getDescent();
-        if (descent > maxDescent) {
-          maxDescent = descent;
-        }
-        final int ascentPlusLeading = fm.getAscent() + fm.getLeading();
-        if (ascentPlusLeading > maxAscentPlusLeading) {
-          maxAscentPlusLeading = ascentPlusLeading;
+  private RenderState getBlockRenderState() {
+    final RCollection parent = this.getParent();
+    if (parent instanceof RBlockViewport) {
+      final ModelNode vpNode = ((RBlockViewport) parent).getModelNode();
+      if (vpNode != null) {
+        final RenderState vpRs = vpNode.getRenderState();
+        if (vpRs != null) {
+          return vpRs;
         }
       }
     }
-    final int textHeight = maxDescent + maxAscentPlusLeading;
+    return this.modelNode == null ? null : this.modelNode.getRenderState();
+  }
 
-    // TODO: Need to take into account previous RElement's and
-    // their alignments?
+  private boolean hasExplicitBlockLineHeight() {
+    final RenderState rs = getBlockRenderState();
+    return (rs != null) && !rs.getLineHeightInfo().isNormal();
+  }
 
-    int baseline;
-    if (valign != null) {
-      switch (valign) {
-      case BOTTOM:
-        baseline = newHeight - maxDescent;
-        break;
-      case MIDDLE:
-        baseline = ((newHeight + textHeight) / 2) - maxDescent;
-        break;
-      case BASELINE:
-        baseline = elementHeight;
-        break;
-      case TOP:
-        baseline = maxAscentPlusLeading;
-        break;
-      default:
-        baseline = elementHeight;
-        break;
-      }
+  private void includeBaselineBox(final int top, final int bottom) {
+    if (!this.hasVerticalMetrics) {
+      this.minBoxTop = top;
+      this.maxBoxBottom = bottom;
+      this.hasVerticalMetrics = true;
     } else {
-      baseline = elementHeight;
-    }
-    this.baseLineOffset = baseline;
-
-    // Change bounds of renderables accordingly
-    for (final Renderable renderable : renderables) {
-      final Object r = renderable;
-      if (r instanceof RWord) {
-        final RWord rword = (RWord) r;
-        rword.setY(baseline - rword.ascentPlusLeading);
-      } else if (r instanceof RBlank) {
-        final RBlank rblank = (RBlank) r;
-        rblank.setY(baseline - rblank.ascentPlusLeading);
-      } else if (r instanceof RElement) {
-        final RElement relement = (RElement) r;
-        // int w = relement.getWidth();
-        this.setElementY(relement, relement.getHeight(), relement.getVAlign());
-      } else {
-        // RSpacing and RStyleChanger don't matter?
+      if (top < this.minBoxTop) {
+        this.minBoxTop = top;
+      }
+      if (bottom > this.maxBoxBottom) {
+        this.maxBoxBottom = bottom;
       }
     }
-    // TODO: Could throw OverflowException when we add floating widgets
+  }
+
+  private void applyStrutMetrics() {
+    if (this.strutApplied) {
+      return;
+    }
+    this.strutApplied = true;
+    final RenderState rs = getBlockRenderState();
+    if (rs != null) {
+      final FontMetrics fm = rs.getFontMetrics();
+      final int ascent = fm.getAscent() + fm.getLeading();
+      final int descent = fm.getDescent();
+      final int lh = rs.getLineHeight();
+      final int lead = lh - (ascent + descent);
+      final int topLead = Math.floorDiv(lead, 2);
+      final int botLead = lead - topLead;
+      includeBaselineBox(-(ascent + topLead), descent + botLead);
+    }
+  }
+
+  private void repositionRenderables() {
+    for (final Renderable renderable : this.renderables) {
+      if (renderable instanceof RWord) {
+        final RWord rword = (RWord) renderable;
+        rword.setY(this.baseLineOffset - rword.ascentPlusLeading);
+      } else if (renderable instanceof RBlank) {
+        final RBlank rblank = (RBlank) renderable;
+        rblank.setY(this.baseLineOffset - rblank.ascentPlusLeading);
+      } else if (renderable instanceof RElement) {
+        final RElement relement = (RElement) renderable;
+        this.setElementY(relement, relement.getHeight(), relement.getVAlign());
+      } else if (renderable instanceof RSpacing) {
+        final RSpacing rspacing = (RSpacing) renderable;
+        rspacing.setY((this.height - rspacing.height) / 2);
+      }
+    }
+  }
+
+  private void applyVerticalBounds() {
+    boolean hasAny = this.hasVerticalMetrics;
+    int effMinTop = hasAny ? this.minBoxTop : 0;
+    int effMaxBottom = hasAny ? this.maxBoxBottom : 0;
+
+    if (this.maxTopAlignHeight > 0) {
+      if (!hasAny) {
+        effMinTop = 0;
+        effMaxBottom = this.maxTopAlignHeight;
+        hasAny = true;
+      } else if ((effMinTop + this.maxTopAlignHeight) > effMaxBottom) {
+        effMaxBottom = effMinTop + this.maxTopAlignHeight;
+      }
+    }
+    if (this.maxBottomAlignHeight > 0) {
+      if (!hasAny) {
+        effMinTop = 0;
+        effMaxBottom = this.maxBottomAlignHeight;
+        hasAny = true;
+      } else if ((effMaxBottom - this.maxBottomAlignHeight) < effMinTop) {
+        effMinTop = effMaxBottom - this.maxBottomAlignHeight;
+      }
+    }
+    if (this.maxMiddleAlignHeight > 0) {
+      if (!hasAny) {
+        effMinTop = 0;
+        effMaxBottom = this.maxMiddleAlignHeight;
+        hasAny = true;
+      } else {
+        final int currentHeight = effMaxBottom - effMinTop;
+        if (this.maxMiddleAlignHeight > currentHeight) {
+          final int extra = this.maxMiddleAlignHeight - currentHeight;
+          final int extraTop = extra / 2;
+          effMinTop -= extraTop;
+          effMaxBottom += (extra - extraTop);
+        }
+      }
+    }
+
+    final int newHeight = hasAny ? Math.max(0, effMaxBottom - effMinTop) : 0;
+    final int newBaseline = hasAny ? -effMinTop : 0;
+    if ((newHeight != this.height) || (newBaseline != this.baseLineOffset)) {
+      this.height = newHeight;
+      this.baseLineOffset = newBaseline;
+      repositionRenderables();
+    }
+  }
+
+  private void recomputeVerticalLayout() {
+    this.hasVerticalMetrics = false;
+    this.strutApplied = false;
+    this.minBoxTop = 0;
+    this.maxBoxBottom = 0;
+    this.maxTopAlignHeight = 0;
+    this.maxBottomAlignHeight = 0;
+    this.maxMiddleAlignHeight = 0;
+
+    boolean hasWord = false;
+    boolean hasElement = false;
+    for (final Renderable r : this.renderables) {
+      if (r instanceof RWord) {
+        final RWord w = (RWord) r;
+        hasWord = true;
+        this.includeBaselineBox(-w.lineBoxAscent, w.lineBoxDescent);
+      } else if (r instanceof RElement) {
+        final RElement el = (RElement) r;
+        hasElement = true;
+        final int ph = el.getHeight();
+        final @Nullable VerticalAlign valign = el.getVAlign();
+        if (valign == VerticalAlign.TOP) {
+          if (ph > this.maxTopAlignHeight) {
+            this.maxTopAlignHeight = ph;
+          }
+        } else if (valign == VerticalAlign.BOTTOM) {
+          if (ph > this.maxBottomAlignHeight) {
+            this.maxBottomAlignHeight = ph;
+          }
+        } else if (valign == VerticalAlign.MIDDLE) {
+          if (ph > this.maxMiddleAlignHeight) {
+            this.maxMiddleAlignHeight = ph;
+          }
+        } else {
+          this.includeBaselineBox(-ph, 0);
+        }
+      }
+    }
+    if (hasWord || (hasElement && this.hasExplicitBlockLineHeight())) {
+      this.applyStrutMetrics();
+    }
+    this.applyVerticalBounds();
+  }
+
+  void applyEmptyLineBreakHeight(final RenderState rs) {
+    if (rs == null) {
+      return;
+    }
+    final FontMetrics fm = rs.getFontMetrics();
+    final int ascent = fm.getAscent() + fm.getLeading();
+    final int descent = fm.getDescent();
+    final int lh = rs.getLineHeight();
+    final int lead = lh - (ascent + descent);
+    final int topLead = Math.floorDiv(lead, 2);
+    this.height = lh;
+    this.baseLineOffset = ascent + topLead;
   }
 
   @Override

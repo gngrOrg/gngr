@@ -79,6 +79,8 @@ public class StyleSheetRenderState implements RenderState {
   private Font iFont;
   private float iComputedFontSize = -1f;
   private FontMetrics iFontMetrics;
+  private LineHeightInfo iLineHeightInfo = null;
+  private int iLineHeight = -1;
   private Color iColor;
   private Color iBackgroundColor = INVALID_COLOR;
   private Color iTextBackgroundColor = INVALID_COLOR;
@@ -188,6 +190,8 @@ public class StyleSheetRenderState implements RenderState {
     this.iFont = null;
     this.iComputedFontSize = -1f;
     this.iFontMetrics = null;
+    this.iLineHeightInfo = null;
+    this.iLineHeight = -1;
     this.iColor = null;
     this.iTextDecoration = -1;
     this.iBlankWidth = -1;
@@ -487,6 +491,67 @@ public class StyleSheetRenderState implements RenderState {
       this.iFontMetrics = fm;
     }
     return fm;
+  }
+
+  private LineHeightInfo getInheritedLineHeightInfo() {
+    return this.prevRenderState != null ? this.prevRenderState.getLineHeightInfo() : LineHeightInfo.NORMAL;
+  }
+
+  @Override
+  public LineHeightInfo getLineHeightInfo() {
+    final LineHeightInfo cached = this.iLineHeightInfo;
+    if (cached != null) {
+      return cached;
+    }
+    LineHeightInfo result = null;
+    if ((this.element == null) || !this.element.isLineHeightExplicitlyInherited()) {
+      final NodeData nodeData = getNodeDataOrNull();
+      final CSSProperty.LineHeight prop = nodeData == null ? null : nodeData.getProperty("line-height", false);
+      if ((prop == CSSProperty.LineHeight.NORMAL) || (prop == CSSProperty.LineHeight.INITIAL)) {
+        result = LineHeightInfo.NORMAL;
+      } else if ((prop == CSSProperty.LineHeight.number) && (nodeData != null)) {
+        final Term<?> val = nodeData.getValue(Term.class, "line-height", false);
+        if ((val != null) && (val.getValue() instanceof Number)) {
+          final double factor = ((Number) val.getValue()).doubleValue();
+          if (Double.isFinite(factor) && (factor >= 0.0)) {
+            result = LineHeightInfo.ofNumber(factor);
+          }
+        }
+      } else if ((prop == CSSProperty.LineHeight.percentage) && (nodeData != null)) {
+        final Term<?> val = nodeData.getValue(Term.class, "line-height", false);
+        if ((val != null) && (val.getValue() instanceof Number)) {
+          final double pct = ((Number) val.getValue()).doubleValue();
+          if (Double.isFinite(pct) && (pct >= 0.0)) {
+            final double computedPx = (this.getComputedFontSize() * pct) / 100.0;
+            result = LineHeightInfo.ofLength(computedPx);
+          }
+        }
+      } else if ((prop == CSSProperty.LineHeight.length) && (nodeData != null)) {
+        final Term<?> val = nodeData.getValue(Term.class, "line-height", false);
+        if (val != null) {
+          final int px = HtmlValues.getPixelSize(val.toString(), this, -1);
+          if (px >= 0) {
+            result = LineHeightInfo.ofLength(px);
+          }
+        }
+      }
+    }
+    if (result == null) {
+      result = getInheritedLineHeightInfo();
+    }
+    this.iLineHeightInfo = result;
+    return result;
+  }
+
+  @Override
+  public int getLineHeight() {
+    final int cached = this.iLineHeight;
+    if (cached != -1) {
+      return cached;
+    }
+    final int lh = this.getLineHeightInfo().resolve(this);
+    this.iLineHeight = lh;
+    return lh;
   }
 
   public int getBlankWidth() {

@@ -268,7 +268,7 @@ public class RBlockViewport extends BaseRCollection {
     // there was a BR.
     final RLine lastLine = this.currentLine;
     final Rectangle lastBounds = lastLine.getBounds();
-    if ((lastBounds.height > 0) || (lastBounds.y > maxYWholeBlock)) {
+    if ((lastBounds.height > 0) || (lastBounds.width > 0) || (lastBounds.y > maxYWholeBlock)) {
       final int lastTopX = lastBounds.x + lastBounds.width;
       if (lastTopX > this.maxX) {
         this.maxX = lastTopX;
@@ -498,7 +498,7 @@ public class RBlockViewport extends BaseRCollection {
       }
     } else {
       final int prevLineHeight = prevLine.getHeight();
-      if (prevLineHeight > 0) {
+      if ((prevLineHeight > 0) || !prevLine.isEmpty()) {
         this.currentCollapsibleMargin = 0;
       }
       initialAllowOverflow = prevLine.isAllowOverflow();
@@ -829,10 +829,9 @@ public class RBlockViewport extends BaseRCollection {
       this.addLine(startNode, null, insets.top);
       line = this.currentLine;
     }
-    if (line.getHeight() == 0) {
+    if ((line.getHeight() == 0) && line.isEmpty()) {
       final RenderState rs = startNode.getRenderState();
-      final int fontHeight = rs.getFontMetrics().getHeight();
-      line.setHeight(fontHeight);
+      line.applyEmptyLineBreakHeight(rs);
     }
     line.setLineBreak(new LineBreak(breakType));
     int newLineY;
@@ -1124,9 +1123,10 @@ public class RBlockViewport extends BaseRCollection {
       initialAllowOverflow = false;
     }
     final int prevLineHeight = prevLine == null ? 0 : prevLine.height;
+    final boolean prevLineEmpty = (prevLine == null) || ((prevLineHeight == 0) && prevLine.isEmpty());
     int newLineY = prevLine == null ? insets.top : prevLine.y + prevLineHeight;
     int blockX;
-    int blockY = prevLineHeight == 0 ? this.getNewBlockY(block, newLineY) : newLineY;
+    int blockY = prevLineEmpty ? this.getNewBlockY(block, newLineY) : newLineY;
     final int blockWidth = block.getWidth();
     if (obeysFloats) {
       // TODO: execution of fetchLeftOffset done twice with positionRElement.
@@ -1288,6 +1288,7 @@ public class RBlockViewport extends BaseRCollection {
     final int descent = fm.getDescent();
     final int ascentPlusLeading = fm.getAscent() + fm.getLeading();
     final int wordHeight = fm.getHeight();
+    final int lineHeight = renderState.getLineHeight();
     final int blankWidth = fm.charWidth(' ');
     final int whiteSpace = this.overrideNoWrap ? RenderState.WS_NOWRAP : renderState.getWhiteSpace();
     final int textTransform = renderState.getTextTransform();
@@ -1302,7 +1303,7 @@ public class RBlockViewport extends BaseRCollection {
           if (Character.isWhitespace(ch)) {
             final int wlen = word.length();
             if (wlen > 0) {
-              final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, textTransform);
+              final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
               this.addWordToLine(rword);
               word.delete(0, wlen);
             }
@@ -1323,7 +1324,7 @@ public class RBlockViewport extends BaseRCollection {
           }
         }
         if (word.length() > 0) {
-          final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, textTransform);
+          final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
           this.addWordToLine(rword);
         }
       } finally {
@@ -1339,7 +1340,7 @@ public class RBlockViewport extends BaseRCollection {
           lastCharSlashR = true;
           break;
         case '\n':
-          final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, textTransform);
+          final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
           this.addWordToLine(rword);
           line.delete(0, line.length());
           final RLine prevLine = this.currentLine;
@@ -1365,7 +1366,7 @@ public class RBlockViewport extends BaseRCollection {
             // line.append("        ");
 
             // Solution 2.
-            addWordToLine(new RTab(textNode, container, fm, descent, ascentPlusLeading, wordHeight, NUM_SPACES));
+            addWordToLine(new RTab(textNode, container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, NUM_SPACES));
           } else {
             line.append(ch);
           }
@@ -1373,7 +1374,7 @@ public class RBlockViewport extends BaseRCollection {
         }
       }
       if (line.length() > 0) {
-        final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, textTransform);
+        final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
         this.addWordToLine(rword);
       }
     }

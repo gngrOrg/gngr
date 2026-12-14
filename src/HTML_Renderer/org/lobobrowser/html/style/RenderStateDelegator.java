@@ -73,6 +73,16 @@ public abstract class RenderStateDelegator implements RenderState {
     return delegate.getFontMetrics();
   }
 
+  @Override
+  public LineHeightInfo getLineHeightInfo() {
+    return delegate.getLineHeightInfo();
+  }
+
+  @Override
+  public int getLineHeight() {
+    return delegate.getLineHeight();
+  }
+
   public Color getOverlayColor() {
     return delegate.getOverlayColor();
   }
