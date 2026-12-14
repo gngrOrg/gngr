@@ -706,4 +706,64 @@ class LineHeightTest {
     assertEquals(lh1, wrapLines.get(0).getHeight(), "Wrapped inline must not inflate the preceding line");
     assertEquals(lh5, wrapLines.get(1).getHeight());
   }
+
+  @Test
+  void inlineVerticalAlignTopSubtreeSharesBaselineAcrossMixedFontSizes() throws Exception {
+    final String html = "<html><body style='margin:0'>"
+        + "<div id='test'><span style='vertical-align:top'>"
+        + "  <span style='font-size:500%'>A</span> x"
+        + "</span></div>"
+        + "<div id='ref'><span>"
+        + "  <span style='font-size:500%'>A</span> x"
+        + "</span></div>"
+        + "<div id='tall' style='line-height:200px'><span style='vertical-align:top'>"
+        + "  x <span style='font-size:500%'>A</span>"
+        + "</span></div>"
+        + "</body></html>";
+    final RBlock root = layoutWithRoot(html, 800, 600);
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+
+    final RLine testLine = collectLines(block(doc, "test")).get(0);
+    final RLine refLine = collectLines(block(doc, "ref")).get(0);
+    assertEquals(refLine.getHeight(), testLine.getHeight());
+
+    final RWord testA = firstWord(testLine);
+    RWord testX = null;
+    for (final var it = testLine.getRenderables(false); it != null && it.hasNext();) {
+      final Renderable r = it.next();
+      if ((r instanceof RWord) && (r != testA)) {
+        testX = (RWord) r;
+      }
+    }
+    final RWord refA = firstWord(refLine);
+    RWord refX = null;
+    for (final var it = refLine.getRenderables(false); it != null && it.hasNext();) {
+      final Renderable r = it.next();
+      if ((r instanceof RWord) && (r != refA)) {
+        refX = (RWord) r;
+      }
+    }
+    assertNotNull(testA);
+    assertNotNull(testX);
+    assertNotNull(refA);
+    assertNotNull(refX);
+    assertEquals(testA.getY() + testA.ascentPlusLeading, testX.getY() + testX.ascentPlusLeading,
+        "A and x inside vertical-align:top subtree must share the subtree baseline");
+    assertEquals(refX.getY(), testX.getY(),
+        "x inside vertical-align:top subtree must match reference position");
+
+    final RLine tallLine = collectLines(block(doc, "tall")).get(0);
+    final RWord tallX = firstWord(tallLine);
+    RWord tallA = null;
+    for (final var it = tallLine.getRenderables(false); it != null && it.hasNext();) {
+      final Renderable r = it.next();
+      if ((r instanceof RWord) && (r != tallX)) {
+        tallA = (RWord) r;
+      }
+    }
+    assertNotNull(tallX);
+    assertNotNull(tallA);
+    assertEquals(tallA.getY() + tallA.ascentPlusLeading, tallX.getY() + tallX.ascentPlusLeading,
+        "Preceding small x must reposition to share baseline when taller A arrives within taller line");
+  }
 }

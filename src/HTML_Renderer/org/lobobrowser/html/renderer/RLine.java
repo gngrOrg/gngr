@@ -29,7 +29,9 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Rectangle;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -68,9 +70,50 @@ class RLine extends BaseRCollection {
   private boolean hasPendingInlineBaseline = false;
   private int pendingInlineMinTop = 0;
   private int pendingInlineMaxBottom = 0;
-  private int pendingInlineMaxTopAlign = 0;
-  private int pendingInlineMaxBottomAlign = 0;
   private boolean hasExplicitPendingInline = false;
+  private @Nullable Map<ModelNode, AlignedSubtree> alignedSubtrees = null;
+  private @Nullable Map<ModelNode, AlignedSubtree> pendingAlignedSubtrees = null;
+
+  private static final class AlignedSubtree {
+    final VerticalAlign align;
+    boolean hasMetrics = false;
+    int minTop = 0;
+    int maxBottom = 0;
+
+    AlignedSubtree(final VerticalAlign align) {
+      this.align = align;
+    }
+
+    boolean include(final int top, final int bottom) {
+      if (!this.hasMetrics) {
+        this.minTop = top;
+        this.maxBottom = bottom;
+        this.hasMetrics = true;
+        return true;
+      }
+      boolean changed = false;
+      if (top < this.minTop) {
+        this.minTop = top;
+        changed = true;
+      }
+      if (bottom > this.maxBottom) {
+        this.maxBottom = bottom;
+        changed = true;
+      }
+      return changed;
+    }
+
+    int getHeight() {
+      return this.hasMetrics ? Math.max(0, this.maxBottom - this.minTop) : 0;
+    }
+
+    int getBaselineY(final int lineHeight) {
+      if (!this.hasMetrics) {
+        return 0;
+      }
+      return this.align == VerticalAlign.TOP ? -this.minTop : (lineHeight - this.maxBottom);
+    }
+  }
 
   public RLine(final ModelNode modelNode, final RenderableContainer container, final int x, final int y, final int desiredMaxWidth,
       final int height,
@@ -297,22 +340,9 @@ class RLine extends BaseRCollection {
     // Add it
     this.hasWords = true;
     this.applyStrutMetrics();
-    this.applyPendingInlineMetrics();
-    final @Nullable VerticalAlign valign = this.getInlineVerticalAlign(rword.getModelNode());
-    if (valign == VerticalAlign.TOP) {
-      final int boxH = Math.max(0, rword.lineBoxAscent + rword.lineBoxDescent);
-      if (boxH > this.maxTopAlignHeight) {
-        this.maxTopAlignHeight = boxH;
-      }
-    } else if (valign == VerticalAlign.BOTTOM) {
-      final int boxH = Math.max(0, rword.lineBoxAscent + rword.lineBoxDescent);
-      if (boxH > this.maxBottomAlignHeight) {
-        this.maxBottomAlignHeight = boxH;
-      }
-    } else {
-      this.includeBaselineBox(-rword.lineBoxAscent, rword.lineBoxDescent);
-    }
-    this.applyVerticalBounds();
+    boolean subtreeChanged = this.applyPendingInlineMetrics();
+    subtreeChanged |= this.recordWordMetrics(rword);
+    this.applyVerticalBounds(subtreeChanged);
 
     this.renderables.add(rword);
     rword.setParent(this);
@@ -368,17 +398,12 @@ class RLine extends BaseRCollection {
         yoffset = 0;
         break;
       case BASELINE:
-      default: {
-        final Integer elemBaseline = relement.getBaselineOffset();
-        final int baseline = elemBaseline != null ? elemBaseline.intValue() : elementHeight;
-        yoffset = this.baseLineOffset - baseline;
+      default:
+        yoffset = this.getBaselineYForElement(relement) - (elemBaselineOrHeight(relement, elementHeight));
         break;
       }
-      }
     } else {
-      final Integer elemBaseline = relement.getBaselineOffset();
-      final int baseline = elemBaseline != null ? elemBaseline.intValue() : elementHeight;
-      yoffset = this.baseLineOffset - baseline;
+      yoffset = this.getBaselineYForElement(relement) - (elemBaselineOrHeight(relement, elementHeight));
     }
     // RLine only sets origins, not sizes.
     // relement.setBounds(x, yoffset, width, height);
@@ -410,30 +435,15 @@ class RLine extends BaseRCollection {
     final int pw = relement.getWidth();
     final int ph = relement.getHeight();
     final @Nullable VerticalAlign valign = relement.getVAlign();
+    boolean subtreeChanged = false;
     if (this.hasExplicitBlockLineHeight() || this.hasExplicitPendingInline) {
       this.applyStrutMetrics();
     }
     if (this.hasWords || this.hasExplicitPendingInline) {
-      this.applyPendingInlineMetrics();
+      subtreeChanged |= this.applyPendingInlineMetrics();
     }
-    if (valign == VerticalAlign.TOP) {
-      if (ph > this.maxTopAlignHeight) {
-        this.maxTopAlignHeight = ph;
-      }
-    } else if (valign == VerticalAlign.BOTTOM) {
-      if (ph > this.maxBottomAlignHeight) {
-        this.maxBottomAlignHeight = ph;
-      }
-    } else if (valign == VerticalAlign.MIDDLE) {
-      if (ph > this.maxMiddleAlignHeight) {
-        this.maxMiddleAlignHeight = ph;
-      }
-    } else {
-      final Integer elemBaseline = relement.getBaselineOffset();
-      final int baseline = elemBaseline != null ? elemBaseline.intValue() : ph;
-      this.includeBaselineBox(-baseline, ph - baseline);
-    }
-    this.applyVerticalBounds();
+    subtreeChanged |= this.recordElementMetrics(relement);
+    this.applyVerticalBounds(subtreeChanged);
     this.renderables.add(relement);
     relement.setParent(this);
     relement.setX(origXOffset);
@@ -536,15 +546,13 @@ class RLine extends BaseRCollection {
 
   boolean hasLineBoxContent() {
     return this.hasVerticalMetrics || (this.maxTopAlignHeight > 0) || (this.maxBottomAlignHeight > 0)
-        || (this.maxMiddleAlignHeight > 0) || (this.lineBreak != null);
+        || (this.maxMiddleAlignHeight > 0) || (this.lineBreak != null)
+        || ((this.alignedSubtrees != null) && !this.alignedSubtrees.isEmpty());
   }
 
-  private @Nullable VerticalAlign getInlineVerticalAlign(final @Nullable ModelNode node) {
+  private @Nullable ModelNode getInlineSubtreeRoot(final @Nullable ModelNode startElement) {
     final ModelNode blockNode = getBlockModelNode();
-    ModelNode cur = node;
-    if ((cur != null) && !(cur instanceof HTMLElementImpl)) {
-      cur = cur.getParentModelNode();
-    }
+    ModelNode cur = startElement;
     while ((cur != null) && (cur != blockNode)) {
       final RenderState rs = cur.getRenderState();
       if ((rs == null) || (rs.getDisplay() != RenderState.DISPLAY_INLINE)) {
@@ -552,49 +560,139 @@ class RLine extends BaseRCollection {
       }
       final @Nullable VerticalAlign va = rs.getVerticalAlign();
       if ((va == VerticalAlign.TOP) || (va == VerticalAlign.BOTTOM)) {
-        return va;
+        return cur;
       }
       cur = cur.getParentModelNode();
     }
     return null;
   }
 
-  private void setWordY(final RWord rword) {
-    final @Nullable VerticalAlign valign = this.getInlineVerticalAlign(rword.getModelNode());
-    final int y;
-    if (valign == VerticalAlign.TOP) {
-      y = rword.lineBoxAscent - rword.ascentPlusLeading;
-    } else if (valign == VerticalAlign.BOTTOM) {
-      y = this.height - rword.lineBoxDescent - rword.ascentPlusLeading;
-    } else {
-      y = this.baseLineOffset - rword.ascentPlusLeading;
+  private @Nullable ModelNode getInlineSubtreeRootForContent(final @Nullable ModelNode node) {
+    final ModelNode start = ((node != null) && !(node instanceof HTMLElementImpl)) ? node.getParentModelNode() : node;
+    return getInlineSubtreeRoot(start);
+  }
+
+  private @Nullable ModelNode getInlineSubtreeRootForElement(final @Nullable ModelNode elementNode) {
+    return getInlineSubtreeRoot(elementNode == null ? null : elementNode.getParentModelNode());
+  }
+
+  private AlignedSubtree getOrCreateSubtree(final boolean pending, final ModelNode root) {
+    Map<ModelNode, AlignedSubtree> map = pending ? this.pendingAlignedSubtrees : this.alignedSubtrees;
+    if (map == null) {
+      map = new IdentityHashMap<>(4);
+      if (pending) {
+        this.pendingAlignedSubtrees = map;
+      } else {
+        this.alignedSubtrees = map;
+      }
     }
-    rword.setY(y);
+    AlignedSubtree st = map.get(root);
+    if (st == null) {
+      final RenderState rs = root.getRenderState();
+      final VerticalAlign align = rs == null ? VerticalAlign.TOP : rs.getVerticalAlign();
+      st = new AlignedSubtree(align);
+      map.put(root, st);
+    }
+    return st;
+  }
+
+  private static int elemBaselineOrHeight(final RElement relement, final int elementHeight) {
+    final Integer elemBaseline = relement.getBaselineOffset();
+    return elemBaseline != null ? elemBaseline.intValue() : elementHeight;
+  }
+
+  private int getBaselineYForElement(final RElement relement) {
+    final ModelNode root = this.getInlineSubtreeRootForElement(relement.getModelNode());
+    if ((root != null) && (this.alignedSubtrees != null)) {
+      final AlignedSubtree st = this.alignedSubtrees.get(root);
+      if ((st != null) && st.hasMetrics) {
+        return st.getBaselineY(this.height);
+      }
+    }
+    return this.baseLineOffset;
+  }
+
+  private boolean recordWordMetrics(final RWord w) {
+    final ModelNode root = this.getInlineSubtreeRootForContent(w.getModelNode());
+    if (root != null) {
+      return this.getOrCreateSubtree(false, root).include(-w.lineBoxAscent, w.lineBoxDescent);
+    }
+    this.includeBaselineBox(-w.lineBoxAscent, w.lineBoxDescent);
+    return false;
+  }
+
+  private boolean recordElementMetrics(final RElement el) {
+    final int ph = el.getHeight();
+    final @Nullable VerticalAlign valign = el.getVAlign();
+    if (valign == VerticalAlign.TOP) {
+      if (ph > this.maxTopAlignHeight) {
+        this.maxTopAlignHeight = ph;
+      }
+      return false;
+    } else if (valign == VerticalAlign.BOTTOM) {
+      if (ph > this.maxBottomAlignHeight) {
+        this.maxBottomAlignHeight = ph;
+      }
+      return false;
+    } else if (valign == VerticalAlign.MIDDLE) {
+      if (ph > this.maxMiddleAlignHeight) {
+        this.maxMiddleAlignHeight = ph;
+      }
+      return false;
+    } else {
+      final int baseline = elemBaselineOrHeight(el, ph);
+      final ModelNode root = this.getInlineSubtreeRootForElement(el.getModelNode());
+      if (root != null) {
+        return this.getOrCreateSubtree(false, root).include(-baseline, ph - baseline);
+      }
+      this.includeBaselineBox(-baseline, ph - baseline);
+      return false;
+    }
+  }
+
+  private void setInlineTextY(final BoundableRenderable r, final int ascentPlusLeading, final int lineBoxAscent,
+      final int lineBoxDescent) {
+    final ModelNode root = this.getInlineSubtreeRootForContent(r.getModelNode());
+    final int y;
+    if (root != null) {
+      final AlignedSubtree st = this.alignedSubtrees == null ? null : this.alignedSubtrees.get(root);
+      if ((st != null) && st.hasMetrics) {
+        y = st.getBaselineY(this.height) - ascentPlusLeading;
+      } else {
+        final RenderState rootRs = root.getRenderState();
+        final @Nullable VerticalAlign align = rootRs == null ? null : rootRs.getVerticalAlign();
+        y = (align == VerticalAlign.TOP)
+            ? (lineBoxAscent - ascentPlusLeading)
+            : (this.height - lineBoxDescent - ascentPlusLeading);
+      }
+    } else {
+      y = this.baseLineOffset - ascentPlusLeading;
+    }
+    r.setY(y);
+  }
+
+  private void setWordY(final RWord rword) {
+    setInlineTextY(rword, rword.ascentPlusLeading, rword.lineBoxAscent, rword.lineBoxDescent);
   }
 
   private void setBlankY(final RBlank rblank) {
-    final @Nullable VerticalAlign valign = this.getInlineVerticalAlign(rblank.getModelNode());
-    final int y;
-    if (valign == VerticalAlign.TOP) {
-      y = rblank.lineBoxAscent - rblank.ascentPlusLeading;
-    } else if (valign == VerticalAlign.BOTTOM) {
-      y = this.height - rblank.lineBoxDescent - rblank.ascentPlusLeading;
-    } else {
-      y = this.baseLineOffset - rblank.ascentPlusLeading;
-    }
-    rblank.setY(y);
+    setInlineTextY(rblank, rblank.ascentPlusLeading, rblank.lineBoxAscent, rblank.lineBoxDescent);
   }
 
-  private void applyPendingInlineMetrics() {
+  private boolean applyPendingInlineMetrics() {
     if (this.hasPendingInlineBaseline) {
       this.includeBaselineBox(this.pendingInlineMinTop, this.pendingInlineMaxBottom);
     }
-    if (this.pendingInlineMaxTopAlign > this.maxTopAlignHeight) {
-      this.maxTopAlignHeight = this.pendingInlineMaxTopAlign;
+    boolean changed = false;
+    if (this.pendingAlignedSubtrees != null) {
+      for (final Map.Entry<ModelNode, AlignedSubtree> entry : this.pendingAlignedSubtrees.entrySet()) {
+        final AlignedSubtree pst = entry.getValue();
+        if (pst.hasMetrics) {
+          changed |= this.getOrCreateSubtree(false, entry.getKey()).include(pst.minTop, pst.maxBottom);
+        }
+      }
     }
-    if (this.pendingInlineMaxBottomAlign > this.maxBottomAlignHeight) {
-      this.maxBottomAlignHeight = this.pendingInlineMaxBottomAlign;
-    }
+    return changed;
   }
 
   void recordInlineBoxMetrics(final ModelNode node, final RenderState rs) {
@@ -607,20 +705,13 @@ class RLine extends BaseRCollection {
     final int botLead = lead - topLead;
     final int boxTop = -(ascent + topLead);
     final int boxBottom = descent + botLead;
-    final int boxHeight = Math.max(0, boxBottom - boxTop);
     final boolean explicitLh = !rs.getLineHeightInfo().isNormal();
     if (explicitLh) {
       this.hasExplicitPendingInline = true;
     }
-    final @Nullable VerticalAlign valign = this.getInlineVerticalAlign(node);
-    if (valign == VerticalAlign.TOP) {
-      if (boxHeight > this.pendingInlineMaxTopAlign) {
-        this.pendingInlineMaxTopAlign = boxHeight;
-      }
-    } else if (valign == VerticalAlign.BOTTOM) {
-      if (boxHeight > this.pendingInlineMaxBottomAlign) {
-        this.pendingInlineMaxBottomAlign = boxHeight;
-      }
+    final ModelNode root = this.getInlineSubtreeRootForContent(node);
+    if (root != null) {
+      this.getOrCreateSubtree(true, root).include(boxTop, boxBottom);
     } else if (!this.hasPendingInlineBaseline) {
       this.pendingInlineMinTop = boxTop;
       this.pendingInlineMaxBottom = boxBottom;
@@ -635,8 +726,8 @@ class RLine extends BaseRCollection {
     }
     if (this.hasWords || (this.hasLineBoxContent() && explicitLh)) {
       this.applyStrutMetrics();
-      this.applyPendingInlineMetrics();
-      this.applyVerticalBounds();
+      final boolean changed = this.applyPendingInlineMetrics();
+      this.applyVerticalBounds(changed);
     }
   }
 
@@ -689,27 +780,43 @@ class RLine extends BaseRCollection {
     }
   }
 
-  private void applyVerticalBounds() {
+  private void applyVerticalBounds(final boolean forceReposition) {
     boolean hasAny = this.hasVerticalMetrics;
     int effMinTop = hasAny ? this.minBoxTop : 0;
     int effMaxBottom = hasAny ? this.maxBoxBottom : 0;
-
-    if (this.maxTopAlignHeight > 0) {
-      if (!hasAny) {
-        effMinTop = 0;
-        effMaxBottom = this.maxTopAlignHeight;
-        hasAny = true;
-      } else if ((effMinTop + this.maxTopAlignHeight) > effMaxBottom) {
-        effMaxBottom = effMinTop + this.maxTopAlignHeight;
+    int effMaxTopAlign = this.maxTopAlignHeight;
+    int effMaxBottomAlign = this.maxBottomAlignHeight;
+    if (this.alignedSubtrees != null) {
+      for (final AlignedSubtree st : this.alignedSubtrees.values()) {
+        final int h = st.getHeight();
+        if (st.align == VerticalAlign.TOP) {
+          if (h > effMaxTopAlign) {
+            effMaxTopAlign = h;
+          }
+        } else if (st.align == VerticalAlign.BOTTOM) {
+          if (h > effMaxBottomAlign) {
+            effMaxBottomAlign = h;
+          }
+        }
       }
     }
-    if (this.maxBottomAlignHeight > 0) {
+
+    if (effMaxTopAlign > 0) {
       if (!hasAny) {
         effMinTop = 0;
-        effMaxBottom = this.maxBottomAlignHeight;
+        effMaxBottom = effMaxTopAlign;
         hasAny = true;
-      } else if ((effMaxBottom - this.maxBottomAlignHeight) < effMinTop) {
-        effMinTop = effMaxBottom - this.maxBottomAlignHeight;
+      } else if ((effMinTop + effMaxTopAlign) > effMaxBottom) {
+        effMaxBottom = effMinTop + effMaxTopAlign;
+      }
+    }
+    if (effMaxBottomAlign > 0) {
+      if (!hasAny) {
+        effMinTop = 0;
+        effMaxBottom = effMaxBottomAlign;
+        hasAny = true;
+      } else if ((effMaxBottom - effMaxBottomAlign) < effMinTop) {
+        effMinTop = effMaxBottom - effMaxBottomAlign;
       }
     }
     if (this.maxMiddleAlignHeight > 0) {
@@ -730,7 +837,7 @@ class RLine extends BaseRCollection {
 
     final int newHeight = hasAny ? Math.max(0, effMaxBottom - effMinTop) : 0;
     final int newBaseline = hasAny ? -effMinTop : 0;
-    if ((newHeight != this.height) || (newBaseline != this.baseLineOffset)) {
+    if (forceReposition || (newHeight != this.height) || (newBaseline != this.baseLineOffset)) {
       this.height = newHeight;
       this.baseLineOffset = newBaseline;
       repositionRenderables();
@@ -746,49 +853,19 @@ class RLine extends BaseRCollection {
     this.maxTopAlignHeight = 0;
     this.maxBottomAlignHeight = 0;
     this.maxMiddleAlignHeight = 0;
+    if (this.alignedSubtrees != null) {
+      this.alignedSubtrees.clear();
+    }
 
     boolean hasWord = false;
     boolean hasElement = false;
     for (final Renderable r : this.renderables) {
       if (r instanceof RWord) {
-        final RWord w = (RWord) r;
         hasWord = true;
-        final @Nullable VerticalAlign valign = this.getInlineVerticalAlign(w.getModelNode());
-        if (valign == VerticalAlign.TOP) {
-          final int boxH = Math.max(0, w.lineBoxAscent + w.lineBoxDescent);
-          if (boxH > this.maxTopAlignHeight) {
-            this.maxTopAlignHeight = boxH;
-          }
-        } else if (valign == VerticalAlign.BOTTOM) {
-          final int boxH = Math.max(0, w.lineBoxAscent + w.lineBoxDescent);
-          if (boxH > this.maxBottomAlignHeight) {
-            this.maxBottomAlignHeight = boxH;
-          }
-        } else {
-          this.includeBaselineBox(-w.lineBoxAscent, w.lineBoxDescent);
-        }
+        this.recordWordMetrics((RWord) r);
       } else if (r instanceof RElement) {
-        final RElement el = (RElement) r;
         hasElement = true;
-        final int ph = el.getHeight();
-        final @Nullable VerticalAlign valign = el.getVAlign();
-        if (valign == VerticalAlign.TOP) {
-          if (ph > this.maxTopAlignHeight) {
-            this.maxTopAlignHeight = ph;
-          }
-        } else if (valign == VerticalAlign.BOTTOM) {
-          if (ph > this.maxBottomAlignHeight) {
-            this.maxBottomAlignHeight = ph;
-          }
-        } else if (valign == VerticalAlign.MIDDLE) {
-          if (ph > this.maxMiddleAlignHeight) {
-            this.maxMiddleAlignHeight = ph;
-          }
-        } else {
-          final Integer elemBaseline = el.getBaselineOffset();
-          final int baseline = elemBaseline != null ? elemBaseline.intValue() : ph;
-          this.includeBaselineBox(-baseline, ph - baseline);
-        }
+        this.recordElementMetrics((RElement) r);
       }
     }
     this.hasWords = hasWord;
@@ -796,7 +873,7 @@ class RLine extends BaseRCollection {
       this.applyStrutMetrics();
       this.applyPendingInlineMetrics();
     }
-    this.applyVerticalBounds();
+    this.applyVerticalBounds(true);
   }
 
   void applyEmptyLineBreakHeight(final RenderState rs) {
