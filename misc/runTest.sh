@@ -43,7 +43,7 @@ xvfb-run -s "-dpi 96 -screen 0 900x900x24+32" ant -f src/build.xml -Dgngr.profil
 GNGR_PID=$!
 
 cd "$TEST_DIR"
-GRINDER_VERSION="${GRINDER_VERSION:-1.6.0}"
+GRINDER_VERSION="${GRINDER_VERSION:-1.7.1}"
 if [ -z "${GRINDER_JAR:-}" ]; then
   GRINDER_JAR="$TEST_DIR/grinder-assembly-${GRINDER_VERSION}.jar"
   if [ ! -f "$GRINDER_JAR" ]; then
@@ -79,7 +79,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-python3 -m http.server 8000 &> /dev/null &
+#python3 -m http.server 8000 &> /dev/null &
+"$GRINDER_JAVA" -Xmx196m -jar $GRINDER_JAR serve --port=8000 &> /dev/null &
 HTTP_SERVER_PID=$!
 
 for _ in $(seq 1 60); do
