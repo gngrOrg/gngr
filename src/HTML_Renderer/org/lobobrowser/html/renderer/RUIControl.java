@@ -470,16 +470,4 @@ class RUIControl extends BaseElementRenderable {
     final int bl = this.widget.getBaselineOffset(widgetW, widgetH);
     return bl >= 0 ? Integer.valueOf(border.top + bl) : null;
   }
-
-  @Override
-  public void setInnerWidth(Integer newWidth) {
-    super.setInnerWidth(newWidth);
-    widthConstrained = true;
-  }
-
-  @Override
-  public void setInnerHeight(Integer newHeight) {
-    super.setInnerHeight(newHeight);
-    heightConstrained = true;
-  }
 }

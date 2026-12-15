@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedSet;
-import java.util.TreeSet;
 import java.util.logging.Level;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -105,7 +104,7 @@ public class RBlockViewport extends BaseRCollection {
   private final HtmlRendererContext rendererContext;
   private final FrameContext frameContext;
 
-  private SortedSet<PositionedRenderable> positionedRenderables;
+  private final PositionedRenderables positioned = new PositionedRenderables(this);
   private ArrayList<@NonNull BoundableRenderable> seqRenderables = null;
   private ArrayList<ExportableFloat> exportableFloats = null;
   // private Collection exportedRenderables;
@@ -118,7 +117,6 @@ public class RBlockViewport extends BaseRCollection {
   private int availContentHeight; // does not include insets
   private int availContentWidth; // does not include insets
   private int yLimit;
-  private int positionedOrdinal;
   private int currentCollapsibleMargin;
   private Insets paddingInsets;
   private boolean overrideNoWrap;
@@ -291,7 +289,7 @@ public class RBlockViewport extends BaseRCollection {
     }
 
     // Check positioned renderables for maxX and maxY
-    final SortedSet<PositionedRenderable> posRenderables = this.positionedRenderables;
+    final SortedSet<PositionedRenderable> posRenderables = this.positioned.getSet();
     if (posRenderables != null) {
       final boolean isFloatLimit = this.isFloatLimit();
       final Iterator<PositionedRenderable> i = posRenderables.iterator();
@@ -316,13 +314,12 @@ public class RBlockViewport extends BaseRCollection {
   private void layoutPass(final NodeImpl rootNode) {
     final RenderableContainer container = this.container;
     container.clearDelayedPairs();
-    this.positionedOrdinal = 0;
 
     // Remove sequential renderables...
     this.seqRenderables = null;
 
     // Remove other renderables...
-    this.positionedRenderables = null;
+    this.positioned.reset();
     this.activePositionedInline = null;
     this.positionedInlines = null;
 
@@ -442,7 +439,7 @@ public class RBlockViewport extends BaseRCollection {
 
         // Now other renderables, but only those that can be
         // vertically aligned
-        final Set<PositionedRenderable> others = this.positionedRenderables;
+        final Set<PositionedRenderable> others = this.positioned.getSet();
         if (others != null) {
           final Iterator<PositionedRenderable> i2 = others.iterator();
           while (i2.hasNext()) {
@@ -1599,7 +1596,7 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   public Iterator<@NonNull ? extends Renderable> getRenderables(final boolean topFirst) {
-    final SortedSet<PositionedRenderable> others = this.positionedRenderables;
+    final SortedSet<PositionedRenderable> others = this.positioned.getSet();
     final ArrayList<@NonNull ? extends Renderable> sr = this.seqRenderables;
     if ((others == null) || (others.size() == 0)) {
       return sr == null ? null : sr.iterator();
@@ -1617,7 +1614,7 @@ public class RBlockViewport extends BaseRCollection {
 
   @Override
   protected Iterator<@NonNull ? extends Renderable> getSelectionRenderables() {
-    final SortedSet<PositionedRenderable> others = this.positionedRenderables;
+    final SortedSet<PositionedRenderable> others = this.positioned.getSet();
     final ArrayList<@NonNull ? extends Renderable> sr = this.seqRenderables;
     if ((others == null) || others.isEmpty()) {
       return sr == null ? null : sr.iterator();
@@ -1643,7 +1640,7 @@ public class RBlockViewport extends BaseRCollection {
       baseIterator = ArrayUtilities.iterator(array, range.offset, range.length);
     }
 
-    final SortedSet<PositionedRenderable> others = this.positionedRenderables;
+    final SortedSet<PositionedRenderable> others = this.positioned.getSet();
     if ((others == null) || (others.size() == 0)) {
       return baseIterator;
     } else {
@@ -1686,7 +1683,7 @@ public class RBlockViewport extends BaseRCollection {
 
   public Iterator<? extends Renderable> getRenderables(final int pointx, final int pointy) {
     Collection<BoundableRenderable> result = null;
-    final SortedSet<PositionedRenderable> others = this.positionedRenderables;
+    final SortedSet<PositionedRenderable> others = this.positioned.getSet();
     final int size = others == null ? 0 : others.size();
     final PositionedRenderable[] otherArray = size == 0 ? null : others.toArray(PositionedRenderable.EMPTY_ARRAY);
     // Try to find in other renderables with z-index >= 0 first.
@@ -1968,26 +1965,7 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
-    final BoundableRenderable r = pair.positionPairChild(sizeOnly);
-    if (pair.isStackingDelegation || pair.isRelative) {
-      this.addPositionedRenderable(r, false, false, false, false);
-    } else {
-      r.setOriginalParent(this);
-      if (!pair.isFixed && !this.container.createsStackingContext()) {
-        this.addPositionedRenderable(r, false, false, false, true);
-        final RenderableContainer sc = getStackingContextAncestor(this.container.getParentContainer());
-        if ((sc != null) && (sc != this.container)) {
-          final DelayedPair sp = DelayedPair.forStackingDelegation(this.container, sc, r);
-          if (this.container instanceof BaseElementRenderable) {
-            ((BaseElementRenderable) this.container).addDelayedPairFirst(sp);
-          } else {
-            this.container.addDelayedPair(sp);
-          }
-        }
-      } else {
-        this.addPositionedRenderable(r, false, false, pair.isFixed, false);
-      }
-    }
+    this.positioned.importDelayedPair(pair, sizeOnly, this.container, null);
     this.cachedVisualHeight = null;
     this.cachedVisualWidth = null;
   }
@@ -1997,25 +1975,7 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void addPositionedRenderable(final @NonNull BoundableRenderable renderable, final boolean verticalAlignable, final boolean isFloat, final boolean isFixed, final boolean isDelegated) {
-    // Expected to be called only in GUI thread.
-    final PositionedRenderable pr = new PositionedRenderable(renderable, verticalAlignable, this.positionedOrdinal++, isFloat, isFixed, isDelegated);
-    addPosRenderable(pr);
-    renderable.setParent(this);
-    if (renderable instanceof RUIControl) {
-      this.container.addComponent(((RUIControl) renderable).widget.getComponent());
-    }
-  }
-
-  private void addPosRenderable(final PositionedRenderable pr) {
-    // System.out.println("Adding : " + pr);
-    // System.out.println("  to: " + this);
-    SortedSet<PositionedRenderable> others = this.positionedRenderables;
-    if (others == null) {
-      others = new TreeSet<>(new ZIndexComparator());
-      this.positionedRenderables = others;
-    }
-    others.add(pr);
-    // System.out.println("  total: " + others.size());
+    this.positioned.add(renderable, verticalAlignable, isFloat, isFixed, isDelegated, this.container);
   }
 
   public int getFirstLineHeight() {
@@ -2110,7 +2070,7 @@ public class RBlockViewport extends BaseRCollection {
 
   RenderableSpot hitTestInViewport(final int vpX, final int vpY, final boolean allowClippedContent,
       final int blockX, final int blockY) {
-    final SortedSet<PositionedRenderable> others = this.positionedRenderables;
+    final SortedSet<PositionedRenderable> others = this.positioned.getSet();
     final int size = others == null ? 0 : others.size();
     final PositionedRenderable[] otherArray = size == 0 ? null : others.toArray(PositionedRenderable.EMPTY_ARRAY);
     final ArrayList<BoundableRenderable> sr = this.seqRenderables;
@@ -2197,23 +2157,7 @@ public class RBlockViewport extends BaseRCollection {
     }
     final int px = pr.isFixed() ? blockX : vpX;
     final int py = pr.isFixed() ? blockY : vpY;
-    final Rectangle clip = pr.getClipBoundsInParent();
-    if ((clip != null) && !clip.contains(px, py)) {
-      return null;
-    }
-    final Renderable target = (pr.renderable instanceof TranslatedRenderable)
-        ? ((TranslatedRenderable) pr.renderable).getChild()
-        : pr.renderable;
-    if (target instanceof RPositionedInline) {
-      final Point offset = pr.getOffset();
-      return pr.renderable.hitTest(px - offset.x - pr.renderable.getVisualX(),
-          py - offset.y - pr.renderable.getVisualY());
-    }
-    final Rectangle vb = pr.getVisualBounds();
-    if (vb.contains(px, py)) {
-      return pr.renderable.hitTest(px - vb.x, py - vb.y);
-    }
-    return null;
+    return PositionedRenderables.findChildSpot(pr, px, py, true);
   }
 
   public void paint(final Graphics gIn) {
@@ -2770,7 +2714,7 @@ public class RBlockViewport extends BaseRCollection {
   // }
   //
   // // Check positioned renderables for maxX and maxY
-  // SortedSet posRenderables = this.positionedRenderables;
+  // SortedSet posRenderables = this.positioned.getSet();
   // if(posRenderables != null) {
   // Iterator i = posRenderables.iterator();
   // while(i.hasNext()) {

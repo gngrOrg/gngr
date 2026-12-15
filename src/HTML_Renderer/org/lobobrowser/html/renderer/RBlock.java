@@ -178,16 +178,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   // || overflow == OVERFLOW_VERTICAL || overflow == OVERFLOW_AUTO);
   // }
   //
-  public final boolean isOverflowVisibleX() {
-    final int overflow = this.overflowX;
-    return (overflow == RenderState.OVERFLOW_NONE) || (overflow == RenderState.OVERFLOW_VISIBLE);
-  }
-
-  public final boolean isOverflowVisibleY() {
-    final int overflow = this.overflowY;
-    return (overflow == RenderState.OVERFLOW_NONE) || (overflow == RenderState.OVERFLOW_VISIBLE);
-  }
-
   public int getFirstLineHeight() {
     return this.bodyLayout.getFirstLineHeight();
   }
@@ -227,14 +217,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     if (this.getModelNode() instanceof HTMLHtmlElement) {
       return null;
     }
-    final boolean noScrolls = !(this.hasHScrollBar || this.hasVScrollBar);
-    if (this.isOverflowVisibleX() && this.isOverflowVisibleY() && noScrolls) {
-      return null;
-    }
-    final Insets insets = this.getInsetsMarginBorder(this.hasHScrollBar, this.hasVScrollBar);
-    final int hInset = insets.left + insets.right;
-    final int vInset = insets.top + insets.bottom;
-    return new Rectangle(insets.left, insets.top, Math.max(0, this.width - hInset), Math.max(0, this.height - vInset));
+    return super.getClipBounds();
   }
 
   @Override
@@ -1317,17 +1300,14 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   @Override
   public boolean paintSelection(final Graphics g, final boolean inSelection, final RenderableSpot startPoint, final RenderableSpot endPoint) {
     final boolean isHtmlElem = this.getModelNode() instanceof HTMLHtmlElement;
-    final boolean noScrolls = !(this.hasHScrollBar || this.hasVScrollBar);
-    if (isHtmlElem || (this.isOverflowVisibleX() && this.isOverflowVisibleY() && noScrolls)) {
+    if (isHtmlElem || !this.clipsOverflow(this.hasHScrollBar, this.hasVScrollBar)) {
       return super.paintSelection(g, inSelection, startPoint, endPoint);
     }
     final Graphics newG = g.create();
     try {
-      final Insets insets = this.getInsetsMarginBorder(this.hasHScrollBar, this.hasVScrollBar);
       // Just clip, don't translate.
-      newG.clipRect(insets.left, insets.top,
-          Math.max(0, this.width - insets.left - insets.right),
-          Math.max(0, this.height - insets.top - insets.bottom));
+      final Rectangle clip = this.getOverflowClipRect(this.hasHScrollBar, this.hasVScrollBar);
+      newG.clipRect(clip.x, clip.y, clip.width, clip.height);
       return super.paintSelection(newG, inSelection, startPoint, endPoint);
     } finally {
       newG.dispose();
@@ -1978,22 +1958,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       this.marginTopOriginal = marginTopOriginal;
       this.marginBottomOriginal = marginBottomOriginal;
     }
-  }
-
-  @Override
-  public void setInnerWidth(final Integer newWidth) {
-    final Insets insets = getInsets(hasHScrollBar, hasVScrollBar);
-    final int hInset = insets.left + insets.right;
-    bodyLayout.setWidth(newWidth);
-    width = newWidth + hInset;
-  }
-
-  @Override
-  public void setInnerHeight(final Integer newHeight) {
-    final Insets insets = getInsets(hasHScrollBar, hasVScrollBar);
-    final int vInset = insets.top + insets.bottom;
-    bodyLayout.setHeight(newHeight);
-    height = newHeight + vInset;
   }
 
   private static boolean isSimpleLine(final Renderable r) {

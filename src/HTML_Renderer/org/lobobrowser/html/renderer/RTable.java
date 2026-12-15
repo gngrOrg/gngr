@@ -28,15 +28,12 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Insets;
-import java.awt.Rectangle;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.SortedSet;
-import java.util.TreeSet;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.HtmlRendererContext;
@@ -52,8 +49,7 @@ class RTable extends BaseBlockyRenderable {
   private static final int MAX_CACHE_SIZE = 10;
   private final Map<LayoutKey, LayoutValue> cachedLayout = new HashMap<>(5);
   private final TableMatrix tableMatrix;
-  private SortedSet<@NonNull PositionedRenderable> positionedRenderables;
-  private int otherOrdinal;
+  private final PositionedRenderables positioned = new PositionedRenderables(this);
   private LayoutKey lastLayoutKey = null;
   private LayoutValue lastLayoutValue = null;
 
@@ -62,14 +58,6 @@ class RTable extends BaseBlockyRenderable {
       final RenderableContainer container) {
     super(container, modelNode, pcontext);
     this.tableMatrix = new TableMatrix(modelNode, pcontext, rcontext, frameContext, this, this);
-  }
-
-  private boolean isOverflowVisibleX() {
-    return (this.overflowX == RenderState.OVERFLOW_NONE) || (this.overflowX == RenderState.OVERFLOW_VISIBLE);
-  }
-
-  private boolean isOverflowVisibleY() {
-    return (this.overflowY == RenderState.OVERFLOW_NONE) || (this.overflowY == RenderState.OVERFLOW_VISIBLE);
   }
 
   @Override
@@ -82,36 +70,15 @@ class RTable extends BaseBlockyRenderable {
 
     this.prePaint(g);
     final Dimension size = this.getSize();
-    final boolean clipOverflow = !this.isOverflowVisibleX() || !this.isOverflowVisibleY();
-    final Graphics paintG;
-    if (clipOverflow) {
-      final Insets insets = this.getInsetsMarginBorder(false, false);
-      final int clipW = Math.max(0, this.width - insets.left - insets.right);
-      final int clipH = Math.max(0, this.height - insets.top - insets.bottom);
-      paintG = g.create(insets.left, insets.top, clipW, clipH);
-      paintG.translate(-insets.left, -insets.top);
-    } else {
-      paintG = g;
-    }
+    final Graphics paintG = this.clipsOverflow(false, false)
+        ? createClippedGraphics(g, this.getOverflowClipRect(false, false))
+        : g;
     try {
-      final Collection<PositionedRenderable> prs = this.positionedRenderables;
-      if (prs != null) {
-        for (final PositionedRenderable pr : prs) {
-          if (!pr.isDelegated() && (pr.renderable.getZIndex() < 0)) {
-            pr.paint(paintG);
-          }
-        }
-      }
+      this.positioned.paintNegativeZ(paintG);
       // TODO: No scrollbars
       final TableMatrix tm = this.tableMatrix;
       tm.paint(paintG, size);
-      if (prs != null) {
-        for (final PositionedRenderable pr : prs) {
-          if (!pr.isDelegated() && (pr.renderable.getZIndex() >= 0)) {
-            pr.paint(paintG);
-          }
-        }
-      }
+      this.positioned.paintNonNegativeZ(paintG);
     } finally {
       if (paintG != g) {
         paintG.dispose();
@@ -146,11 +113,7 @@ class RTable extends BaseBlockyRenderable {
       }
     }
     if (layoutValue == null) {
-      final Collection<PositionedRenderable> prs = this.positionedRenderables;
-      if (prs != null) {
-        prs.clear();
-      }
-      this.otherOrdinal = 0;
+      this.positioned.reset();
       this.clearGUIComponents();
       this.clearDelayedPairs();
       this.applyStyle(availWidth, availHeight);
@@ -215,7 +178,7 @@ class RTable extends BaseBlockyRenderable {
    * int)
    */
   public RenderableSpot getLowestRenderableSpot(final int x, final int y) {
-    final Collection<PositionedRenderable> prs = this.positionedRenderables;
+    final Collection<PositionedRenderable> prs = this.positioned.getSet();
     if (prs != null) {
       final Iterator<PositionedRenderable> i = prs.iterator();
       while (i.hasNext()) {
@@ -236,73 +199,13 @@ class RTable extends BaseBlockyRenderable {
     return new RenderableSpot(this, x, y);
   }
 
-  private static RenderableSpot hitTestPositioned(final PositionedRenderable pr, final int x, final int y) {
-    if (pr.isDelegated()) {
-      return null;
-    }
-    final Rectangle clip = pr.getClipBoundsInParent();
-    if ((clip != null) && !clip.contains(x, y)) {
-      return null;
-    }
-    final Renderable target = (pr.renderable instanceof TranslatedRenderable)
-        ? ((TranslatedRenderable) pr.renderable).getChild()
-        : pr.renderable;
-    if (target instanceof RPositionedInline) {
-      final java.awt.Point offset = pr.getOffset();
-      return pr.renderable.hitTest(x - offset.x - pr.renderable.getVisualX(),
-          y - offset.y - pr.renderable.getVisualY());
-    }
-    final Rectangle vb = pr.getVisualBounds();
-    if (vb.contains(x, y)) {
-      return pr.renderable.hitTest(x - vb.x, y - vb.y);
-    }
-    return null;
-  }
-
   @Override
   public RenderableSpot hitTest(final int x, final int y) {
-    if (!this.isOverflowVisibleX() || !this.isOverflowVisibleY()) {
-      final Insets insets = this.getInsetsMarginBorder(false, false);
-      if ((x < insets.left) || (x >= (this.width - insets.right))
-          || (y < insets.top) || (y >= (this.height - insets.bottom))) {
-        return new RenderableSpot(this, x, y);
-      }
+    if (this.clipsOverflow(false, false) && !this.getOverflowClipRect(false, false).contains(x, y)) {
+      return new RenderableSpot(this, x, y);
     }
-
-    final SortedSet<PositionedRenderable> prs = this.positionedRenderables;
-    final int size = prs == null ? 0 : prs.size();
-    final PositionedRenderable[] prArray = size == 0 ? null : prs.toArray(PositionedRenderable.EMPTY_ARRAY);
-    int index = size - 1;
-
-    if (prArray != null) {
-      for (; index >= 0; index--) {
-        final PositionedRenderable pr = prArray[index];
-        if (pr.renderable.getZIndex() < 0) {
-          break;
-        }
-        final RenderableSpot spot = hitTestPositioned(pr, x, y);
-        if (spot != null) {
-          return spot;
-        }
-      }
-    }
-
-    final RenderableSpot matrixSpot = this.tableMatrix.hitTest(x, y);
-    if (matrixSpot != null) {
-      return matrixSpot;
-    }
-
-    if (prArray != null) {
-      for (; index >= 0; index--) {
-        final PositionedRenderable pr = prArray[index];
-        final RenderableSpot spot = hitTestPositioned(pr, x, y);
-        if (spot != null) {
-          return spot;
-        }
-      }
-    }
-
-    return new RenderableSpot(this, x, y);
+    final RenderableSpot spot = this.positioned.findSpot(x, y, true, () -> this.tableMatrix.hitTest(x, y));
+    return spot != null ? spot : new RenderableSpot(this, x, y);
   }
 
   /*
@@ -311,14 +214,13 @@ class RTable extends BaseBlockyRenderable {
    * @see org.xamjwg.html.renderer.RCollection#getRenderables()
    */
   public Iterator<@NonNull ? extends Renderable> getRenderables(final boolean topFirst) {
-    final Collection<@NonNull PositionedRenderable> prs = this.positionedRenderables;
-    if (prs != null) {
+    final Collection<@NonNull PositionedRenderable> prs = this.positioned.getSet();
+    if ((prs != null) || topFirst) {
       final List<@NonNull Renderable> c = new java.util.LinkedList<>();
-      final Iterator<@NonNull PositionedRenderable> i = prs.iterator();
-      while (i.hasNext()) {
-        final PositionedRenderable pr = i.next();
-        final BoundableRenderable r = pr.renderable;
-        c.add(r);
+      if (prs != null) {
+        for (final PositionedRenderable pr : prs) {
+          c.add(pr.renderable);
+        }
       }
       final Iterator<@NonNull RAbstractCell> i2 = this.tableMatrix.getCells();
       while (i2.hasNext()) {
@@ -354,40 +256,8 @@ class RTable extends BaseBlockyRenderable {
     return this.container.getPaintedBackgroundColor();
   }
 
-  private final void addPositionedRenderable(final @NonNull BoundableRenderable renderable,
-      final boolean verticalAlignable, final boolean isFloat, final boolean isFixed, final boolean isDelegated) {
-    // Expected to be called only in GUI thread.
-    SortedSet<@NonNull PositionedRenderable> others = this.positionedRenderables;
-    if (others == null) {
-      others = new TreeSet<>(new ZIndexComparator());
-      this.positionedRenderables = others;
-    }
-    others.add(new PositionedRenderable(renderable, verticalAlignable, this.otherOrdinal++, isFloat, isFixed, isDelegated));
-    renderable.setParent(this);
-    if (renderable instanceof RUIControl) {
-      this.addComponent(((RUIControl) renderable).widget.getComponent());
-    }
-  }
-
   private void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
-    final BoundableRenderable r = pair.positionPairChild(sizeOnly);
-    if (pair.isStackingDelegation || pair.isRelative) {
-      this.addPositionedRenderable(r, false, false, false, false);
-    } else {
-      final Insets mb = this.getInsetsMarginBorder(false, false);
-      r.setX(r.getX() + mb.left);
-      r.setY(r.getY() + mb.top);
-      r.setOriginalParent(this);
-      if (!pair.isFixed && !this.createsStackingContext()) {
-        this.addPositionedRenderable(r, false, false, false, true);
-        final RenderableContainer sc = RBlockViewport.getStackingContextAncestor(this.container);
-        if ((sc != null) && (sc != this)) {
-          this.addDelayedPairFirst(DelayedPair.forStackingDelegation(this, sc, r));
-        }
-      } else {
-        this.addPositionedRenderable(r, false, false, pair.isFixed, false);
-      }
-    }
+    this.positioned.importDelayedPair(pair, sizeOnly, this, this.getInsetsMarginBorder(false, false));
   }
 
   @Override

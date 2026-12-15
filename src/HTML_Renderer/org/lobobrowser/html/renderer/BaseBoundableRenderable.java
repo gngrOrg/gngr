@@ -426,14 +426,6 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
     }
   }
 
-  public void setInnerWidth(final Integer newWidth) {
-    setWidth(newWidth);
-  }
-
-  public void setInnerHeight(final Integer newHeight) {
-    setHeight(newHeight);
-  }
-
   private BoundableRenderable delegator;
 
   public void setDelegator(final BoundableRenderable pDelegator) {

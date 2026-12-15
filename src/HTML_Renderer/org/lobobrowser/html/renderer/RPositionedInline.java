@@ -34,7 +34,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.SortedSet;
-import java.util.TreeSet;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -80,8 +79,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
   private int maxFragY;
 
   private final List<Fragment> fragments = new ArrayList<>(4);
-  private SortedSet<@NonNull PositionedRenderable> positionedRenderables;
-  private int positionedOrdinal;
+  private final PositionedRenderables positioned = new PositionedRenderables(this);
   private Collection<DelayedPair> delayedPairs;
 
   RPositionedInline(final RenderableContainer hostContainer, final ModelNode modelNode) {
@@ -107,10 +105,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     this.maxFragX = 0;
     this.maxFragY = 0;
     this.fragments.clear();
-    if (this.positionedRenderables != null) {
-      this.positionedRenderables.clear();
-    }
-    this.positionedOrdinal = 0;
+    this.positioned.reset();
     if (this.delayedPairs != null) {
       this.delayedPairs.clear();
     }
@@ -270,16 +265,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
 
   private void addPositionedRenderable(final @NonNull BoundableRenderable renderable,
       final boolean isFixed, final boolean isDelegated) {
-    SortedSet<@NonNull PositionedRenderable> others = this.positionedRenderables;
-    if (others == null) {
-      others = new TreeSet<>(new ZIndexComparator());
-      this.positionedRenderables = others;
-    }
-    others.add(new PositionedRenderable(renderable, false, this.positionedOrdinal++, false, isFixed, isDelegated));
-    renderable.setParent(this);
-    if (renderable instanceof RUIControl) {
-      this.hostViewport.container.addComponent(((RUIControl) renderable).widget.getComponent());
-    }
+    this.positioned.add(renderable, false, false, isFixed, isDelegated, this.hostViewport.container);
   }
 
   @Override
@@ -318,7 +304,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     int minY = vy;
     int maxX = vx + this.width;
     int maxY = vy + this.height;
-    final SortedSet<@NonNull PositionedRenderable> prs = this.positionedRenderables;
+    final SortedSet<@NonNull PositionedRenderable> prs = this.positioned.getSet();
     if (prs != null) {
       for (final PositionedRenderable pr : prs) {
         if (pr.isDelegated()) {
@@ -354,7 +340,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     final Graphics g2 = g.create();
     g2.translate(this.relativeOffsetX, this.relativeOffsetY);
     try {
-      final SortedSet<@NonNull PositionedRenderable> prs = this.positionedRenderables;
+      final SortedSet<@NonNull PositionedRenderable> prs = this.positioned.getSet();
       if (prs != null) {
         for (final PositionedRenderable pr : prs) {
           if (pr.renderable.getZIndex() >= 0) {
@@ -439,7 +425,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
 
   @Override
   public RenderableSpot hitTest(final int localX, final int localY) {
-    final SortedSet<@NonNull PositionedRenderable> prs = this.positionedRenderables;
+    final SortedSet<@NonNull PositionedRenderable> prs = this.positioned.getSet();
     final int prSize = prs == null ? 0 : prs.size();
     final PositionedRenderable[] prArray = prSize == 0 ? null : prs.toArray(PositionedRenderable.EMPTY_ARRAY);
     int index = prSize - 1;
@@ -525,7 +511,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
 
   @Override
   public Iterator<@NonNull ? extends Renderable> getRenderables(final boolean topFirst) {
-    final SortedSet<@NonNull PositionedRenderable> prs = this.positionedRenderables;
+    final SortedSet<@NonNull PositionedRenderable> prs = this.positioned.getSet();
     if ((prs == null) || prs.isEmpty()) {
       return Collections.emptyIterator();
     }
@@ -539,7 +525,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
 
   @Override
   public void updateWidgetBounds(final int guiX, final int guiY) {
-    final SortedSet<@NonNull PositionedRenderable> prs = this.positionedRenderables;
+    final SortedSet<@NonNull PositionedRenderable> prs = this.positioned.getSet();
     if (prs == null) {
       return;
     }

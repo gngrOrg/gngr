@@ -137,36 +137,6 @@ public class RImgControl extends RUIControl {
     return new Dimension(Math.max(0, w), Math.max(0, h));
   }
 
-  private void updateWidthHeight() {
-    final boolean widthConstrained = isWidthConstrained();
-    final boolean heightConstrained = isHeightConstrained();
-    if (!widthConstrained && heightConstrained) {
-      final Dimension prefSize = widget.getPreferredSize();
-      if (prefSize.height != 0) {
-        final Insets insets = this.getInsets(false, false);
-        this.width = ((prefSize.width * getInnerMostHeight()) / prefSize.height) + insets.left + insets.right;
-      }
-    } else if (!heightConstrained && widthConstrained) {
-      final Dimension prefSize = widget.getPreferredSize();
-      if (prefSize.width != 0) {
-        final Insets insets = this.getInsets(false, false);
-        this.height = ((prefSize.height * getInnerMostWidth()) / prefSize.width) + insets.top + insets.bottom;
-      }
-    }
-  }
-
-  @Override
-  public void setInnerWidth(final Integer newWidth) {
-    super.setInnerWidth(newWidth);
-    updateWidthHeight();
-  }
-
-  @Override
-  public void setInnerHeight(final Integer newHeight) {
-    super.setInnerHeight(newHeight);
-    updateWidthHeight();
-  }
-
   @Override
   public boolean isReadyToPaint() {
     return super.isReadyToPaint() && widget.isReadyToPaint();

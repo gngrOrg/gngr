@@ -1580,18 +1580,53 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     */
   }
 
+  public final boolean isOverflowVisibleX() {
+    return isOverflowVisible(this.overflowX);
+  }
+
+  public final boolean isOverflowVisibleY() {
+    return isOverflowVisible(this.overflowY);
+  }
+
+  static boolean isOverflowVisible(final int overflow) {
+    return (overflow == RenderState.OVERFLOW_NONE) || (overflow == RenderState.OVERFLOW_VISIBLE);
+  }
+
+  /**
+   * @return {@code true} if descendants must be clipped to the padding box,
+   *         i.e. overflow is not visible on some axis or a scrollbar is shown.
+   */
+  final boolean clipsOverflow(final boolean hscroll, final boolean vscroll) {
+    return !this.isOverflowVisibleX() || !this.isOverflowVisibleY() || hscroll || vscroll;
+  }
+
+  /**
+   * @return the padding-box rectangle (inside margin, border and any
+   *         scrollbars) used for overflow clipping, in this element's
+   *         coordinate space.
+   */
+  final Rectangle getOverflowClipRect(final boolean hscroll, final boolean vscroll) {
+    final Insets insets = this.getInsetsMarginBorder(hscroll, vscroll);
+    return new Rectangle(insets.left, insets.top,
+        Math.max(0, this.width - insets.left - insets.right),
+        Math.max(0, this.height - insets.top - insets.bottom));
+  }
+
+  /**
+   * @return a graphics context clipped to {@code clip} that keeps the
+   *         coordinate space of {@code g}. Callers must dispose it.
+   */
+  static Graphics createClippedGraphics(final Graphics g, final Rectangle clip) {
+    final Graphics clipped = g.create(clip.x, clip.y, clip.width, clip.height);
+    clipped.translate(-clip.x, -clip.y);
+    return clipped;
+  }
+
   @Override
   public Rectangle getClipBounds() {
-    final Insets insets = this.getInsetsMarginBorder(this.hasHScrollBar(), this.hasVScrollBar());
-    final int hInset = insets.left + insets.right;
-    final int vInset = insets.top + insets.bottom;
-    if (((overflowX == RenderState.OVERFLOW_NONE) || (overflowX == RenderState.OVERFLOW_VISIBLE))
-        && ((overflowY == RenderState.OVERFLOW_NONE) || (overflowY == RenderState.OVERFLOW_VISIBLE))
-        && !this.hasHScrollBar() && !this.hasVScrollBar()) {
-      return null;
-    } else {
-      return new Rectangle(insets.left, insets.top, Math.max(0, this.width - hInset), Math.max(0, this.height - vInset));
-    }
+    final boolean hscroll = this.hasHScrollBar();
+    final boolean vscroll = this.hasVScrollBar();
+    return this.clipsOverflow(hscroll, vscroll) ? this.getOverflowClipRect(hscroll, vscroll) : null;
   }
 
   @Override

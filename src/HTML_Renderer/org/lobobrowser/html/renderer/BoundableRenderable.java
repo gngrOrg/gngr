@@ -162,9 +162,6 @@ public interface BoundableRenderable extends Renderable {
 
   public void invalidateLayoutUpTree();
 
-  public void setInnerWidth(Integer newWidth);
-  public void setInnerHeight(Integer newHeight);
-
   public void setDelegator(final BoundableRenderable pDelegator);
   public boolean isDelegated();
 
