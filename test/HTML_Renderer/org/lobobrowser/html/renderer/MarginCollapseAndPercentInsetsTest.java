@@ -217,6 +217,31 @@ class MarginCollapseAndPercentInsetsTest {
   }
 
   @Test
+  void singleAutoHorizontalMarginConsumesAllAvailableWidth() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div id='parent' style='width:300px;'>"
+        + "  <div id='leftAuto' style='width:200px; height:10px; margin-left:auto;'></div>"
+        + "  <div id='rightAuto' style='width:200px; height:10px; margin-right:auto;'></div>"
+        + "  <div id='bothAuto' style='width:200px; height:10px; margin-left:auto; margin-right:auto;'></div>"
+        + "</div></body></html>",
+        800, 600);
+
+    final int freeWidth = rblock(doc, "parent").getWidth() - px(200);
+    final RBlock leftAuto = rblock(doc, "leftAuto");
+    assertEquals(freeWidth, leftAuto.getMarginLeft());
+    assertEquals(0, leftAuto.getMarginRight());
+
+    final RBlock rightAuto = rblock(doc, "rightAuto");
+    assertEquals(0, rightAuto.getMarginLeft());
+    assertEquals(freeWidth, rightAuto.getMarginRight());
+
+    final RBlock bothAuto = rblock(doc, "bothAuto");
+    assertEquals(freeWidth / 2, bothAuto.getMarginLeft());
+    assertEquals(freeWidth / 2, bothAuto.getMarginRight());
+  }
+
+  @Test
   void percentagePaddingEvaluatingToZeroAllowsParentChildMarginCollapse() throws Exception {
     final HTMLDocumentImpl doc = layoutHtml(
         "<!DOCTYPE html><html><head><style>"

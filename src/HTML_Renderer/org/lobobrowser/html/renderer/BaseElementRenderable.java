@@ -726,14 +726,15 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     final Dimension changes = new Dimension();
     final HtmlInsets minsets = rs.getMarginInsets();
     if (minsets != null) {
-      if (availWidth > 1) {
-        // TODO: Consider the case when only one is auto
-        final int autoMarginX = availWidth / 2;
-        if (minsets.leftType == HtmlInsets.TYPE_AUTO) {
+      if (availWidth > 0) {
+        final boolean leftAuto = minsets.leftType == HtmlInsets.TYPE_AUTO;
+        final boolean rightAuto = minsets.rightType == HtmlInsets.TYPE_AUTO;
+        final int autoMarginX = leftAuto && rightAuto ? availWidth / 2 : availWidth;
+        if (leftAuto) {
           this.marginInsets.left = autoMarginX;
           changes.width += autoMarginX;
         }
-        if (minsets.rightType == HtmlInsets.TYPE_AUTO) {
+        if (rightAuto) {
           this.marginInsets.right = autoMarginX;
           changes.width += autoMarginX;
         }
