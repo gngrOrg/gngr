@@ -21,6 +21,12 @@ package org.lobobrowser.harness;
 
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBuffer;
+import java.awt.image.DataBufferInt;
+import java.awt.image.SampleModel;
+import java.awt.image.SinglePixelPackedSampleModel;
+import java.awt.image.WritableRaster;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -159,6 +165,18 @@ public final class ImageComparator {
           new Rectangle(0, 0, maxW, maxH));
     }
 
+    final int total = w1 * h1;
+    if (total == 0 || actual == ref) {
+      return new ComparisonResult(true, false, 0, total, 0.0, null);
+    }
+
+    final int[] aPixels = getArgbPixels(actual);
+    final int[] rPixels = getArgbPixels(ref);
+    final int firstMismatch = Arrays.mismatch(aPixels, 0, total, rPixels, 0, total);
+    if (firstMismatch < 0) {
+      return new ComparisonResult(true, false, 0, total, 0.0, null);
+    }
+
     final int threshold = config.channelThreshold;
     int diffPixels = 0;
     int minX = Integer.MAX_VALUE;
@@ -166,30 +184,35 @@ public final class ImageComparator {
     int maxX = -1;
     int maxY = -1;
 
-    for (int y = 0; y < h1; y++) {
-      for (int x = 0; x < w1; x++) {
-        final int p1 = actual.getRGB(x, y);
-        final int p2 = ref.getRGB(x, y);
-        if (p1 != p2 && pixelsDiffer(p1, p2, threshold)) {
+    int y = firstMismatch / w1;
+    int xStart = firstMismatch - y * w1;
+    for (; y < h1; y++, xStart = 0) {
+      final int rowOffset = y * w1;
+      boolean rowHasDiff = false;
+      for (int x = xStart; x < w1; x++) {
+        final int idx = rowOffset + x;
+        final int p1 = aPixels[idx];
+        final int p2 = rPixels[idx];
+        if (p1 != p2 && (threshold == 1 || pixelsDiffer(p1, p2, threshold))) {
           diffPixels++;
+          rowHasDiff = true;
           if (x < minX) {
             minX = x;
           }
           if (x > maxX) {
             maxX = x;
           }
-          if (y < minY) {
-            minY = y;
-          }
-          if (y > maxY) {
-            maxY = y;
-          }
         }
+      }
+      if (rowHasDiff) {
+        if (y < minY) {
+          minY = y;
+        }
+        maxY = y;
       }
     }
 
-    final int total = w1 * h1;
-    final double ratio = total == 0 ? 0.0 : ((double) diffPixels) / total;
+    final double ratio = ((double) diffPixels) / total;
     final boolean matched = diffPixels < config.effectiveFailureLimit();
     final Rectangle bbox = diffPixels == 0
         ? null
@@ -213,25 +236,36 @@ public final class ImageComparator {
     final int outH = Math.max(1, Math.max(h1, h2));
     final int threshold = config.channelThreshold;
 
+    final int[] aPixels = (w1 > 0 && h1 > 0) ? getArgbPixels(actual) : new int[0];
+    final int[] rPixels = (w2 > 0 && h2 > 0) ? getArgbPixels(ref) : new int[0];
+
     final BufferedImage diff = new BufferedImage(outW, outH, BufferedImage.TYPE_INT_ARGB);
+    final int[] outPixels = ((DataBufferInt) diff.getRaster().getDataBuffer()).getData();
+    final int commonW = Math.min(w1, w2);
+    final int commonH = Math.min(h1, h2);
+
     for (int y = 0; y < outH; y++) {
-      for (int x = 0; x < outW; x++) {
-        final boolean inActual = x < w1 && y < h1;
-        final boolean inRef = x < w2 && y < h2;
-        if (!inActual || !inRef) {
-          diff.setRGB(x, y, 0xFFFF0000);
-          continue;
-        }
-        final int p1 = actual.getRGB(x, y);
-        final int p2 = ref.getRGB(x, y);
-        if (p1 != p2 && pixelsDiffer(p1, p2, threshold)) {
-          diff.setRGB(x, y, 0xFFFF0000);
+      final int outRow = y * outW;
+      if (y >= commonH) {
+        Arrays.fill(outPixels, outRow, outRow + outW, 0xFFFF0000);
+        continue;
+      }
+      final int aRow = y * w1;
+      final int rRow = y * w2;
+      for (int x = 0; x < commonW; x++) {
+        final int p1 = aPixels[aRow + x];
+        final int p2 = rPixels[rRow + x];
+        if (p1 != p2 && (threshold == 1 || pixelsDiffer(p1, p2, threshold))) {
+          outPixels[outRow + x] = 0xFFFF0000;
         } else {
           final int r = (((p1 >>> 16) & 0xFF) * 35 + 255 * 65) / 100;
           final int g = (((p1 >>> 8) & 0xFF) * 35 + 255 * 65) / 100;
           final int b = ((p1 & 0xFF) * 35 + 255 * 65) / 100;
-          diff.setRGB(x, y, 0xFF000000 | (r << 16) | (g << 8) | b);
+          outPixels[outRow + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
         }
+      }
+      if (commonW < outW) {
+        Arrays.fill(outPixels, outRow + commonW, outRow + outW, 0xFFFF0000);
       }
     }
     return diff;
@@ -299,5 +333,46 @@ public final class ImageComparator {
     }
     final int db = Math.abs((p1 & 0xFF) - (p2 & 0xFF));
     return db >= threshold;
+  }
+
+  private static int[] getArgbPixels(final BufferedImage img) {
+    final int[] direct = getDirectArgbPixels(img);
+    if (direct != null) {
+      return direct;
+    }
+    final int w = img.getWidth();
+    final int h = img.getHeight();
+    final int[] argb = new int[w * h];
+    img.getRGB(0, 0, w, h, argb, 0, w);
+    return argb;
+  }
+
+  private static int[] getDirectArgbPixels(final BufferedImage img) {
+    if (img.getType() != BufferedImage.TYPE_INT_ARGB) {
+      return null;
+    }
+    final WritableRaster raster = img.getRaster();
+    if (raster.getParent() != null
+        || raster.getMinX() != 0
+        || raster.getMinY() != 0
+        || raster.getSampleModelTranslateX() != 0
+        || raster.getSampleModelTranslateY() != 0) {
+      return null;
+    }
+    final SampleModel sm = raster.getSampleModel();
+    if (!(sm instanceof SinglePixelPackedSampleModel)) {
+      return null;
+    }
+    final int w = img.getWidth();
+    final int h = img.getHeight();
+    if (((SinglePixelPackedSampleModel) sm).getScanlineStride() != w) {
+      return null;
+    }
+    final DataBuffer db = raster.getDataBuffer();
+    if (!(db instanceof DataBufferInt) || db.getNumBanks() != 1 || db.getOffset() != 0) {
+      return null;
+    }
+    final int[] data = ((DataBufferInt) db).getData();
+    return data.length >= (long) w * h ? data : null;
   }
 }

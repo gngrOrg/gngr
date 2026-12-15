@@ -141,6 +141,7 @@ All commands below are sent to `127.0.0.1:<gsPort>`. Each `GRINDER` session star
 - **Server-side parallelism:** Both `GrinderServer` and `HarnessServer` accept connections into a cached worker thread pool and guard each window with its own `ReentrantLock`. Commands targeting **different** windows execute in parallel (only brief Swing EDT resize/paint steps serialize on the EDT), while concurrent commands targeting the **same** window ID are serialized cleanly.
 - **`Render_Harness` isolation:** Each window gets an independent `HtmlPanel`, `HarnessUserAgentContext`, `HarnessHtmlRendererContext`, and per-context active-request counter, so slow subresources or `<iframe>` loads in one window do not block readiness checks in another window. `Render_Harness` also resolves local filesystem paths in `TO` (unlike full gngr), but does not support `about:` URLs, JS, cookies, or HTTP caching.
 - **Full browser (`Platform_Core`) shared profile state:** Each `FramePanel` has its own `NavigationEngine` and per-page `RequestManager`, but all windows in one gngr instance share the profile's `CookieStore`, `CacheManager`, `RequestEngine` thread pool (3–5 threads), and H2 permission database (note that `TO` invokes `frame.allowAllFirstPartyRequests()`, which affects persisted first-party host rules in that profile).
+- **Worker sizing:** Set the worker count to `number of processors + 2` (`(os.cpu_count() or 1) + 2`) to overlap HTTP/disk I/O and readiness waits with CPU work.
 
 ---
 
@@ -243,7 +244,8 @@ class GrinderClient:
             sock.sendall(b"QUIT\r\n")
 
 
-def run_batch(profile_dir: str, grinder_key: str, urls: list[str], workers: int = 4) -> dict[str, bytes]:
+def run_batch(profile_dir: str, grinder_key: str, urls: list[str], workers: int = (os.cpu_count() or 1) + 2) -> dict[str, bytes]:
+    workers = max(1, workers)
     client = GrinderClient(profile_dir, grinder_key)
     results: dict[str, bytes] = {}
     try:

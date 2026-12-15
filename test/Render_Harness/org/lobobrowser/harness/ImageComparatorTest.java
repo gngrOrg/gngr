@@ -143,4 +143,61 @@ class ImageComparatorTest {
     assertFalse(mismatchFail.passed);
     assertEquals("bad", mismatchFail.primaryOutcome.refPath);
   }
+
+  @Test
+  void fastAndFallbackImageFormatsAndSubimagesProduceExactResults() {
+    // Same instance and identical distinct TYPE_INT_ARGB copies take the fast path.
+    final BufferedImage argb1 = solidImage(16, 12, 0xFF204060);
+    final BufferedImage argb2 = solidImage(16, 12, 0xFF204060);
+    final ComparisonResult sameInst = ImageComparator.compare(argb1, argb1, ComparisonConfig.EXACT);
+    assertTrue(sameInst.matched);
+    assertEquals(0, sameInst.diffPixels);
+    final ComparisonResult equalCopy = ImageComparator.compare(argb1, argb2, ComparisonConfig.EXACT);
+    assertTrue(equalCopy.matched);
+    assertEquals(0, equalCopy.diffPixels);
+
+    // Non-ARGB formats (TYPE_INT_RGB and TYPE_4BYTE_ABGR) use the bulk fallback path.
+    final BufferedImage rgbImg = new BufferedImage(16, 12, BufferedImage.TYPE_INT_RGB);
+    final BufferedImage abgrImg = new BufferedImage(16, 12, BufferedImage.TYPE_4BYTE_ABGR);
+    for (int y = 0; y < 12; y++) {
+      for (int x = 0; x < 16; x++) {
+        rgbImg.setRGB(x, y, 0xFF102030);
+        abgrImg.setRGB(x, y, 0xFF102030);
+      }
+    }
+    assertTrue(ImageComparator.compare(rgbImg, abgrImg, ComparisonConfig.EXACT).matched);
+    abgrImg.setRGB(14, 10, 0xFF102090);
+    final ComparisonResult nonArgbDiff = ImageComparator.compare(rgbImg, abgrImg, ComparisonConfig.EXACT);
+    assertFalse(nonArgbDiff.matched);
+    assertEquals(1, nonArgbDiff.diffPixels);
+    assertEquals(new Rectangle(14, 10, 1, 1), nonArgbDiff.diffBBox);
+
+    // Subimages have non-zero raster offsets and parent scanline strides; must use bulk fallback.
+    final BufferedImage parentA = solidImage(20, 20, 0xFFFFFFFF);
+    final BufferedImage parentB = solidImage(20, 20, 0xFFFFFFFF);
+    parentA.setRGB(0, 0, 0xFF000000); // Outside subimage; must be ignored
+    parentA.setRGB(6, 7, 0xFF00AA00); // At (2, 2) inside subimage (4, 5, 8x6)
+    final BufferedImage subA = parentA.getSubimage(4, 5, 8, 6);
+    final BufferedImage subB = parentB.getSubimage(4, 5, 8, 6);
+    final ComparisonResult subDiff = ImageComparator.compare(subA, subB, ComparisonConfig.EXACT);
+    assertFalse(subDiff.matched);
+    assertEquals(1, subDiff.diffPixels);
+    assertEquals(new Rectangle(2, 2, 1, 1), subDiff.diffBBox);
+
+    final BufferedImage subDiffImg = ImageComparator.renderDiffImage(subA, subB, ComparisonConfig.EXACT);
+    assertEquals(0xFFFF0000, subDiffImg.getRGB(2, 2));
+    assertEquals(0xFFFFFFFF, subDiffImg.getRGB(0, 0));
+
+    // Mismatched dimensions in renderDiffImage fill non-overlapping bands with red.
+    final BufferedImage small = solidImage(4, 3, 0xFFFFFFFF);
+    final BufferedImage large = solidImage(6, 5, 0xFFFFFFFF);
+    small.setRGB(1, 1, 0xFF000000);
+    final BufferedImage mismatchDiffImg = ImageComparator.renderDiffImage(small, large, ComparisonConfig.EXACT);
+    assertEquals(6, mismatchDiffImg.getWidth());
+    assertEquals(5, mismatchDiffImg.getHeight());
+    assertEquals(0xFFFFFFFF, mismatchDiffImg.getRGB(0, 0));
+    assertEquals(0xFFFF0000, mismatchDiffImg.getRGB(1, 1));
+    assertEquals(0xFFFF0000, mismatchDiffImg.getRGB(5, 0));
+    assertEquals(0xFFFF0000, mismatchDiffImg.getRGB(0, 4));
+  }
 }

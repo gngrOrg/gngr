@@ -20,7 +20,7 @@ Follow this workflow when diagnosing a failing layout test or reftest mismatch i
    misc/runReftest.sh --server=http://127.0.0.1:3010 --tests=<test.xht> --dump-layout-on-fail --out=<scratch-dir>
    ```
    - Compares against the checked-in `official/gngr` baseline by default (`--baseline=latest` or `--baseline=<runId>` selects run archives); writes `actual.png`, `ref.png`, `diff.png`, and `layout.txt` (both actual & reference `RBlock`/`RBlockViewport`/`PositionedRenderable` trees) on failures.
-   - Pass `--no-build` on repeated queries and `--filter` / `--only-baseline-fail` / `--fail-on-regression` (`--workers=2..4`) for fast batch regression checks after edits.
+   - Pass `--no-build` on repeated queries and `--filter` / `--only-baseline-fail` / `--fail-on-regression` for fast batch regression checks after edits. Set `--workers=$(( $(nproc) + 2 ))` (number of processors + 2) to overlap HTTP/disk I/O and readiness waits with CPU work, and **omit `--out`** during fast sweeps (passing `--out` encodes 3 PNGs for every failing test, including known baseline failures; only pass `--out=<scratch-dir>` and `--dump-layout-on-fail` when inspecting specific failures).
 2. Inspect the failing test markup/CSS and locate its `<link rel="match" ...>` reference document to confirm the expected visual result.
 3. Check whether `RBlock`, `DelayedPair`, `RFlex`, `RTable`, `RUIControl`, or `RLine` owns the behavior under test (see `docs/HTML_Renderer.md`).
 

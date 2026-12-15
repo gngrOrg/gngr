@@ -93,12 +93,15 @@ HarnessServer (daemon thread "HarnessGrinderServer", dispatches connections to c
 - `ReftestRunner` runs in-process without `port.dat` or TCP sockets, pulling manifests/baselines from Grinder (`grinder serve`, e.g. `http://127.0.0.1:3010`) or running ad-hoc pairs (`--test`/`--ref`) and raw URLs (`--urls`), rendering via pooled `OffscreenRenderSession` instances, and comparing `BufferedImage`s in memory:
   - **CI parity defaults:** `800×800` viewport, `96 DPI` (under `xvfb-run -a -s "-dpi 96 -screen 0 900x900x24"` in `misc/runReftest.sh`), and `grinder-fuzzy` comparison (`channelThreshold=10`, `failureThreshold=25`, `failureScale=1.0`, overridable via `--exact` / `--failure-scale` with parity warnings).
   - **Baseline handling:** `--server=<url>` compares against `/api/baselines/official/gngr/results.json` by default (falling back to `/api/baselines/latest/results.json?browser=gngr` if unavailable). `--baseline` accepts URLs, local files (projected API, raw Grinder `{ meta, css21-reftests }`, or `ReftestRunner` `<out>/results.json`), or shorthands (`official`, `official/<browser>`, `latest`, `<runId>`). Refuses `--out` paths inside `grinder-report/`.
-  - **Reference grouping & cache:** Sorts filtered tests by primary reference URL with a bounded LRU + single-flight `RefImageCache` (default 24 entries) and worker pool (default 2 workers; `--workers=2..4`).
-  - **Diagnostics:** `--dump-layout-on-fail` / `--dump-layout` emits `LayoutDumper` trees (`layout.txt` when `--out` is set, or stdout otherwise) alongside failure-only `actual.png`, `ref.png`, `diff.png`, and `<out>/results.json`.
+  - **Reference grouping & cache:** Sorts filtered tests by primary reference URL with a bounded LRU + single-flight `RefImageCache` (default 24 entries) and worker pool (default 2 workers; recommended `--workers=$(( $(nproc) + 2 ))`, i.e. number of processors + 2, to overlap HTTP/disk I/O and readiness waits with CPU work).
+  - **Diagnostics:** `--dump-layout-on-fail` / `--dump-layout` emits `LayoutDumper` trees (`layout.txt` when `--out` is set, or stdout otherwise) alongside failure-only `actual.png`, `ref.png`, `diff.png`, and `<out>/results.json`. Passing `--out` renders `diff.png` and encodes 3 PNGs for every failing test (including known baseline failures), so **omit `--out` for fast batch regression sweeps** and pass `--out` only when inspecting specific failures.
 - Quick examples:
-  - `misc/runReftest.sh --server=http://127.0.0.1:3010 --tests=z-index-abspos-001.xht --fail-on-regression`
-  - `misc/runReftest.sh --no-build --server=http://127.0.0.1:3010 --filter="^float-" --workers=4 --dump-layout-on-fail --out=tmp-reftest-out`
-  - `misc/runReftest.sh --test=/path/to/test.xht --ref=/path/to/ref.xht --out=tmp-reftest-out`
+  - Fast batch sweep (no `--out` PNG encoding overhead):
+    `misc/runReftest.sh --no-build --server=http://127.0.0.1:3010 --filter="^float-" --workers=$(( $(nproc) + 2 )) --fail-on-regression`
+  - Inspecting a specific failure with diff PNGs and layout dump:
+    `misc/runReftest.sh --server=http://127.0.0.1:3010 --tests=z-index-abspos-001.xht --dump-layout-on-fail --out=tmp-reftest-out`
+  - Ad-hoc local pair:
+    `misc/runReftest.sh --test=/path/to/test.xht --ref=/path/to/ref.xht --out=tmp-reftest-out`
 
 ## 4. Threading, Invariants & Known Quirks
 
