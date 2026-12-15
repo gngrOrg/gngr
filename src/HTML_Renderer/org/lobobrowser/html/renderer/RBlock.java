@@ -218,34 +218,22 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
   @Override
   public Rectangle getClipBounds() {
+    if (this.getModelNode() instanceof HTMLHtmlElement) {
+      return null;
+    }
+    final boolean noScrolls = !(this.hasHScrollBar || this.hasVScrollBar);
+    if (this.isOverflowVisibleX() && this.isOverflowVisibleY() && noScrolls) {
+      return null;
+    }
     final Insets insets = this.getInsetsMarginBorder(this.hasHScrollBar, this.hasVScrollBar);
-    // final Insets insets = this.getInsetsPadding(this.hasHScrollBar, this.hasVScrollBar);
-    // final Insets insets = this.getInsets(this.hasHScrollBar, this.hasVScrollBar);
     final int hInset = insets.left + insets.right;
     final int vInset = insets.top + insets.bottom;
-    // if (((overflowX == RenderState.OVERFLOW_NONE) || (overflowX == RenderState.OVERFLOW_VISIBLE))
-        // && ((overflowY == RenderState.OVERFLOW_NONE) || (overflowY == RenderState.OVERFLOW_VISIBLE))
-    if (!(this.hasHScrollBar || this.hasVScrollBar)) {
-      // return new Rectangle(insets.left - relativeOffsetX, insets.top - relativeOffsetY, this.getVisualWidth() - hInset, this.getVisualHeight() - vInset);
-      // return new Rectangle(insets.left - relativeOffsetX, insets.top - relativeOffsetY, this.width - hInset, this.height - vInset);
-      return null;
-      // return new Rectangle(0, 0, 100, 100);
-    } else {
-      // return new Rectangle(insets.left - relativeOffsetX, insets.top - relativeOffsetY, this.width - hInset, this.height - vInset);
-      return new Rectangle( - relativeOffsetX,  - relativeOffsetY, this.width - hInset, this.height - vInset);
-    }
+    return new Rectangle(insets.left, insets.top, Math.max(0, this.width - hInset), Math.max(0, this.height - vInset));
   }
 
   @Override
   public Rectangle getClipBoundsWithoutInsets() {
-    final int hInset = this.hasVScrollBar ? SCROLL_BAR_THICKNESS : 0;
-    final int vInset = this.hasHScrollBar ? SCROLL_BAR_THICKNESS : 0;
-    if (!(this.hasHScrollBar || this.hasVScrollBar)) {
-      return null;
-    } else {
-      // return new Rectangle( - relativeOffsetX,  - relativeOffsetY, this.width, this.height);
-      return new Rectangle( - relativeOffsetX,  - relativeOffsetY, this.width - hInset, this.height - vInset);
-    }
+    return this.getClipBounds();
   }
 
   @Override
@@ -270,14 +258,15 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     if (isHtmlElem || (xVisible && yVisible && noScrolls)) {
       bodyLayout.paint(g);
     } else {
-      // Clip when there potential scrolling or hidden overflow  was requested.
-      final Graphics newG = g.create(insets.left, insets.top, this.width - insets.left - insets.right, this.height - insets.top
-          - insets.bottom);
+      // Clip when potential scrolling or hidden overflow was requested.
+      final int clipW = Math.max(0, this.width - insets.left - insets.right);
+      final int clipH = Math.max(0, this.height - insets.top - insets.bottom);
+      final Graphics newG = g.create(insets.left, insets.top, clipW, clipH);
       try {
         // Second, translate
         newG.translate(-insets.left, -insets.top);
         // Third, paint in clipped + translated region.
-        bodyLayout.paint(newG, g);
+        bodyLayout.paint(newG);
       } finally {
         newG.dispose();
       }
@@ -420,7 +409,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     this.hasHScrollBar = value.hasHScrollBar;
     this.hasVScrollBar = value.hasVScrollBar;
 
-    bodyLayout.positionDelayed();
     if (!sizeOnly && (!this.isOverflowVisibleX() || !this.isOverflowVisibleY()
         || this.isScrollable() || !(this.container instanceof Renderable))) {
       BaseElementRenderable.updateStickyDescendants(this);
@@ -432,7 +420,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
     // Even if we didn't do layout, the parent is
     // expected to have removed its delayed pairs.
-    this.sendDelayedPairsToParent();
+    if (!sizeOnly) {
+      this.sendDelayedPairsToParent();
+    }
   }
 
   private final boolean correctViewportOrigin(final Insets insets, final int blockWidth, final int blockHeight) {
@@ -440,11 +430,12 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     final int viewPortX = bodyLayout.x;
     final int viewPortY = bodyLayout.y;
     boolean corrected = false;
+    final int visualWidth = bodyLayout.getVisualWidth();
     if (viewPortX > insets.left) {
       bodyLayout.x = insets.left;
       corrected = true;
-    } else if (viewPortX < (blockWidth - insets.right - bodyLayout.width)) {
-      bodyLayout.x = Math.min(insets.left, blockWidth - insets.right - bodyLayout.width);
+    } else if (viewPortX < (blockWidth - insets.right - visualWidth)) {
+      bodyLayout.x = Math.min(insets.left, blockWidth - insets.right - visualWidth);
       corrected = true;
     }
     if (viewPortY > insets.top) {
@@ -843,6 +834,61 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     }
 
     insets = getInsetsMarginBorder(hscroll, vscroll);
+    this.width = resultingWidth;
+    this.height = resultingHeight;
+    this.hasHScrollBar = hscroll;
+    this.hasVScrollBar = vscroll;
+    if (!(hscroll || vscroll)) {
+      bodyLayout.x = insets.left;
+      bodyLayout.y = insets.top;
+    }
+
+    if (!sizeOnly) {
+      for (int delayedPass = 0; delayedPass < 3; delayedPass++) {
+        bodyLayout.positionDelayed();
+        final int curInnerW = Math.max(0, resultingWidth - insets.left - insets.right);
+        final int curInnerH = Math.max(0, resultingHeight - insets.top - insets.bottom);
+        final int checkW = isHtmlElem
+            ? Math.max(curInnerW, Math.max(0, availWidth - insets.left - insets.right))
+            : curInnerW;
+        final int checkH = isHtmlElem
+            ? Math.max(curInnerH, Math.max(0, availHeight - insets.top - insets.bottom))
+            : curInnerH;
+        final boolean rootHandlesH = isHtmlElem && (this.container instanceof RBlock)
+            && ((((RBlock) this.container).defaultOverflowX == RenderState.OVERFLOW_AUTO)
+                || (((RBlock) this.container).defaultOverflowX == RenderState.OVERFLOW_SCROLL));
+        final boolean rootHandlesV = isHtmlElem && (this.container instanceof RBlock)
+            && ((((RBlock) this.container).defaultOverflowY == RenderState.OVERFLOW_AUTO)
+                || (((RBlock) this.container).defaultOverflowY == RenderState.OVERFLOW_SCROLL));
+        final boolean needH = hauto && !hscroll && !rootHandlesH && (bodyLayout.getVisualWidth() > checkW);
+        final boolean needV = vauto && !vscroll && !rootHandlesV && (bodyLayout.getVisualHeight() > checkH);
+        if ((!needH && !needV) || (delayedPass >= 2)) {
+          break;
+        }
+        hscroll |= needH;
+        vscroll |= needV;
+        insets = this.getInsetsMarginBorder(hscroll, vscroll);
+        this.hasHScrollBar = hscroll;
+        this.hasVScrollBar = vscroll;
+        this.clearGUIComponents();
+        final int retryVpW = Math.max(0, resultingWidth - insets.left - insets.right);
+        final int retryVpH = Math.max(0, resultingHeight - insets.top - insets.bottom);
+        final FloatingBounds retryFloatBounds = blockFloatBounds != null
+            ? new ShiftedFloatingBounds(blockFloatBounds, -insets.left, -insets.right, -insets.top)
+            : null;
+        bodyLayout.layout(retryVpW, retryVpH, paddingInsets, -1, retryFloatBounds, false);
+        final int alignmentXPercent = rs.getAlignXPercent();
+        if (alignmentXPercent > 0) {
+          final int canvasWidth = Math.max(bodyLayout.width, resultingWidth - insets.left - insets.right);
+          bodyLayout.alignX(alignmentXPercent, canvasWidth, paddingInsets);
+        }
+        final int alignmentYPercent = rs.getAlignYPercent();
+        if (alignmentYPercent > 0) {
+          final int canvasHeight = Math.max(bodyLayout.height, resultingHeight - insets.top - insets.bottom);
+          bodyLayout.alignY(alignmentYPercent, canvasHeight, paddingInsets);
+        }
+      }
+    }
 
     if (vscroll) {
       final JScrollBar sb = this.getVScrollBar();
@@ -866,14 +912,10 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       this.correctViewportOrigin(insets, resultingWidth, resultingHeight);
       // Now reset the scrollbar state. Depends
       // on block width and height.
-      this.width = resultingWidth;
-      this.height = resultingHeight;
       this.resetScrollBars(rs);
     } else {
       bodyLayout.x = insets.left;
       bodyLayout.y = insets.top;
-      this.width = resultingWidth;
-      this.height = resultingHeight;
     }
 
     // setupRelativePosition(rs, availWidth);
@@ -938,7 +980,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     if (hasHScrollBar || (effOverflowX == RenderState.OVERFLOW_HIDDEN)) {
       return super.getVisualWidth();
     } else {
-      return Math.max(super.getVisualWidth(), bodyLayout.getVisualWidth());
+      final Insets mb = this.getInsetsMarginBorder(false, this.hasVScrollBar);
+      return Math.max(super.getVisualWidth(), mb.left + bodyLayout.getVisualWidth());
     }
   }
 
@@ -948,7 +991,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     if (hasVScrollBar || (effOverflowY == RenderState.OVERFLOW_HIDDEN)) {
       return super.getVisualHeight();
     } else {
-      return Math.max(super.getVisualHeight(), bodyLayout.getVisualHeight());
+      final Insets mb = this.getInsetsMarginBorder(this.hasHScrollBar, false);
+      return Math.max(super.getVisualHeight(), mb.top + bodyLayout.getVisualHeight());
     }
   }
 
@@ -1294,11 +1338,18 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
    */
   @Override
   public boolean paintSelection(final Graphics g, final boolean inSelection, final RenderableSpot startPoint, final RenderableSpot endPoint) {
+    final boolean isHtmlElem = this.getModelNode() instanceof HTMLHtmlElement;
+    final boolean noScrolls = !(this.hasHScrollBar || this.hasVScrollBar);
+    if (isHtmlElem || (this.isOverflowVisibleX() && this.isOverflowVisibleY() && noScrolls)) {
+      return super.paintSelection(g, inSelection, startPoint, endPoint);
+    }
     final Graphics newG = g.create();
     try {
       final Insets insets = this.getInsetsMarginBorder(this.hasHScrollBar, this.hasVScrollBar);
       // Just clip, don't translate.
-      newG.clipRect(insets.left, insets.top, this.width - insets.left - insets.right, this.height - insets.top - insets.bottom);
+      newG.clipRect(insets.left, insets.top,
+          Math.max(0, this.width - insets.left - insets.right),
+          Math.max(0, this.height - insets.top - insets.bottom));
       return super.paintSelection(newG, inSelection, startPoint, endPoint);
     } finally {
       newG.dispose();
@@ -1498,7 +1549,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
         BaseElementRenderable.updateStickyDescendants(this);
       }
       this.resetScrollBars(null);
-      this.updateWidgetBounds();
+      this.updateScrollWidgetBounds();
       this.repaint();
 
       return diff != 0;
@@ -1527,12 +1578,24 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
         BaseElementRenderable.updateStickyDescendants(this);
       }
       this.resetScrollBars(null);
-      this.updateWidgetBounds();
+      this.updateScrollWidgetBounds();
       this.repaint();
       return diff != 0;
     }
 
     return false;
+  }
+
+  private void updateScrollWidgetBounds() {
+    if (this.getModelNode() instanceof HTMLHtmlElement) {
+      if (this.container instanceof RBlock) {
+        ((RBlock) this.container).updateWidgetBounds();
+      } else {
+        this.updateAllWidgetBounds();
+      }
+    } else {
+      this.updateWidgetBounds();
+    }
   }
 
   public boolean scrollByUnits(final int orientation, final int units) {

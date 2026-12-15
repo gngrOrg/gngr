@@ -186,8 +186,14 @@ public class TranslatedRenderable extends BaseBoundableRenderable implements RCo
     translatedChild.setOrdinal(ordinal);
   }*/
 
+  @Override
   public int getZIndex() {
     return translatedChild.getZIndex();
+  }
+
+  @Override
+  public boolean hasExplicitZIndex() {
+    return translatedChild.hasExplicitZIndex();
   }
 
   private final @NonNull BoundableRenderable translatedChild;

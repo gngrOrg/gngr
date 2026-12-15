@@ -97,7 +97,9 @@ public class RInlineBlock extends BaseElementRenderable {
     this.relativeOffsetY = 0;
     this.child.layout(availWidth, availHeight, false, false, null, sizeOnly);
     // this.child.doLayout(availWidth, availHeight, sizeOnly);
-    sendDelayedPairsToParent();
+    if (!sizeOnly) {
+      sendDelayedPairsToParent();
+    }
     assignDimension();
     markLayoutValid();
   }
@@ -133,6 +135,16 @@ public class RInlineBlock extends BaseElementRenderable {
   @Override
   public int getZIndex() {
     return this.child.getZIndex();
+  }
+
+  @Override
+  public boolean hasExplicitZIndex() {
+    return this.child.hasExplicitZIndex();
+  }
+
+  @Override
+  public boolean createsStackingContext() {
+    return false;
   }
 
   @Override

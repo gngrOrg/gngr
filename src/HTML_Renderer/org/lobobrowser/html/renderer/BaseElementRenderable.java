@@ -36,6 +36,8 @@ import java.net.URL;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedList;
+import java.util.ListIterator;
 import java.util.function.Function;
 import java.util.logging.Level;
 
@@ -63,6 +65,8 @@ import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.gui.GUITasks;
 import org.w3c.dom.Node;
 import org.w3c.dom.css.CSS2Properties;
+import org.w3c.dom.html.HTMLBodyElement;
+import org.w3c.dom.html.HTMLHtmlElement;
 
 import cz.vutbr.web.css.CSSProperty;
 
@@ -89,6 +93,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   protected volatile Image backgroundImage;
   protected volatile boolean backgroundImageError = false;
   protected int zIndex;
+  protected boolean hasExplicitZIndex = false;
   protected Color borderTopColor;
   protected Color borderLeftColor;
   protected Color borderBottomColor;
@@ -553,6 +558,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.borderBottomColor = null;
     this.borderRightColor = null;
     this.zIndex = 0;
+    this.hasExplicitZIndex = false;
     this.backgroundColor = null;
     this.backgroundImage = null;
     this.backgroundImageError = false;
@@ -604,7 +610,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     }
     final RenderState rs = rootElement.getRenderState();
 
-    BackgroundInfo binfo = resolveBackgroundInfo(rootNode, rs);
+    BackgroundInfo binfo = this.isCanvasPropagatedBackground(rootNode) ? null : resolveBackgroundInfo(rootNode, rs);
 
     this.backgroundColor = binfo == null ? null : binfo.backgroundColor;
     final java.net.URL backgroundImageUri = binfo == null ? null : binfo.backgroundImage;
@@ -670,18 +676,13 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
           this.paddingInsets = paddingInsets;
           this.marginInsets = tentativeMarginInsets;
         }
-        // TODO: Why is props from root element being used here and not the renderstate of the current element?
-        final String zIndex = props.getZIndex();
-        if (zIndex != null) {
-          try {
-            this.zIndex = Integer.parseInt(zIndex);
-          } catch (final NumberFormatException err) {
-            logger.log(Level.WARNING, "Unable to parse z-index [" + zIndex + "] in element " + this.modelNode + ".", err);
-            this.zIndex = 0;
-          }
+        final Integer zVal = props.getZIndexValue();
+        if (zVal != null) {
+          this.zIndex = zVal.intValue();
+          this.hasExplicitZIndex = true;
         } else {
-          // TODO: when zIndex is not specified or auto, that information should be retained, for GH-193
           this.zIndex = 0;
+          this.hasExplicitZIndex = false;
         }
         this.overflowX = rs.getOverflowX();
         this.overflowY = rs.getOverflowY();
@@ -802,6 +803,29 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     return this.zIndex;
   }
 
+  @Override
+  public boolean hasExplicitZIndex() {
+    return this.hasExplicitZIndex;
+  }
+
+  @Override
+  public boolean createsStackingContext() {
+    if (!(this.modelNode instanceof HTMLElementImpl)) {
+      return true;
+    }
+    if ((this.container == null) || !(this.container instanceof Renderable)) {
+      return true;
+    }
+    final HTMLElementImpl el = (HTMLElementImpl) this.modelNode;
+    final RenderState rs = el.getRenderState();
+    final int pos = rs == null ? RenderState.POSITION_STATIC : rs.getPosition();
+    final boolean isFlexItem = (this.container instanceof RFlex);
+    if ((pos != RenderState.POSITION_STATIC) || isFlexItem) {
+      return el.getCurrentStyle().getZIndexValue() != null;
+    }
+    return false;
+  }
+
   private Color getBorderTopColor() {
     final Color c = this.borderTopColor;
     return c == null ? Color.black : c;
@@ -868,7 +892,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
           clientG.setColor(bkg);
           clientG.fillRect(0, 0, totalWidth, totalHeight);
         }
-        final BackgroundInfo binfo = resolveBackgroundInfo(node, rs);
+        final BackgroundInfo binfo = this.isCanvasPropagatedBackground(node) ? null : resolveBackgroundInfo(node, rs);
         final Image image = this.backgroundImage;
         if (image != null) {
           bkgBounds = clientG.getClipBounds();
@@ -1103,6 +1127,21 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       }
     }
 
+  }
+
+  private boolean isCanvasPropagatedBackground(final ModelNode node) {
+    if (!(this.container instanceof BaseElementRenderable)) {
+      return false;
+    }
+    if (node instanceof HTMLHtmlElement) {
+      return true;
+    }
+    if ((node instanceof HTMLBodyElement) && (node.getParentModelNode() instanceof HTMLHtmlElement)) {
+      final RenderState htmlRs = node.getParentModelNode().getRenderState();
+      final BackgroundInfo htmlBg = htmlRs == null ? null : htmlRs.getBackgroundInfo();
+      return (htmlBg == null) || ((htmlBg.backgroundColor == null) && (htmlBg.backgroundImage == null));
+    }
+    return false;
   }
 
   private static BackgroundInfo resolveBackgroundInfo(final ModelNode node, final RenderState rs) {
@@ -1365,15 +1404,38 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     // Does not remove from parent.
     // Sending components to parent is done
     // by sendDelayedPairsToParent().
-    Collection<DelayedPair> gc = this.delayedPairs;
+    LinkedList<DelayedPair> gc = (LinkedList<DelayedPair>) this.delayedPairs;
     if (gc == null) {
-      // Sequence is important.
-      // TODO: But possibly added multiple
-      // times in table layout?
-      gc = new java.util.LinkedList<>();
+      gc = new LinkedList<>();
       this.delayedPairs = gc;
+    } else {
+      final ListIterator<DelayedPair> it = gc.listIterator();
+      while (it.hasNext()) {
+        final DelayedPair existing = it.next();
+        if ((existing.child == pair.child) && (existing.isStackingDelegation == pair.isStackingDelegation)) {
+          it.set(pair);
+          return;
+        }
+      }
     }
     gc.add(pair);
+  }
+
+  void addDelayedPairFirst(final DelayedPair pair) {
+    LinkedList<DelayedPair> gc = (LinkedList<DelayedPair>) this.delayedPairs;
+    if (gc == null) {
+      gc = new LinkedList<>();
+      this.delayedPairs = gc;
+    } else {
+      final ListIterator<DelayedPair> it = gc.listIterator();
+      while (it.hasNext()) {
+        final DelayedPair existing = it.next();
+        if ((existing.child == pair.child) && (existing.isStackingDelegation == pair.isStackingDelegation)) {
+          it.remove();
+        }
+      }
+    }
+    gc.addFirst(pair);
   }
 
   public RenderableContainer getParentContainer() {
@@ -1495,23 +1557,21 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
 
   @Override
   public Rectangle getClipBounds() {
-    // TODO: Check when this is called and see whether to use margin-border insets just as in rblock's override
-    final Insets insets = this.getInsetsPadding(false, false);
+    final Insets insets = this.getInsetsMarginBorder(this.hasHScrollBar(), this.hasVScrollBar());
     final int hInset = insets.left + insets.right;
     final int vInset = insets.top + insets.bottom;
     if (((overflowX == RenderState.OVERFLOW_NONE) || (overflowX == RenderState.OVERFLOW_VISIBLE))
-        && ((overflowY == RenderState.OVERFLOW_NONE) || (overflowY == RenderState.OVERFLOW_VISIBLE))) {
-      // return new Rectangle(insets.left, insets.top, this.getVisualWidth() - hInset, this.getVisualHeight() - vInset);
+        && ((overflowY == RenderState.OVERFLOW_NONE) || (overflowY == RenderState.OVERFLOW_VISIBLE))
+        && !this.hasHScrollBar() && !this.hasVScrollBar()) {
       return null;
     } else {
-      return new Rectangle(insets.left, insets.top, this.width - hInset, this.height - vInset);
+      return new Rectangle(insets.left, insets.top, Math.max(0, this.width - hInset), Math.max(0, this.height - vInset));
     }
   }
 
   @Override
   public Rectangle getClipBoundsWithoutInsets() {
-    // TODO: Stub
-    return null;
+    return this.getClipBounds();
   }
 
   // Used for relative positioning
@@ -1775,7 +1835,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     }
     final ModelNode node = this.modelNode;
     final RenderState rs = node.getRenderState();
-    final BackgroundInfo binfo = resolveBackgroundInfo(node, rs);
+    final BackgroundInfo binfo = this.isCanvasPropagatedBackground(node) ? null : resolveBackgroundInfo(node, rs);
     if (binfo != null && binfo.backgroundImage != null) {
       return this.backgroundImage != null || backgroundImageError;
     } else {

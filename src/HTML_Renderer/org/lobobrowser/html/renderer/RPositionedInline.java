@@ -30,7 +30,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.logging.Level;
@@ -69,6 +71,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
   private int relativeOffsetX;
   private int relativeOffsetY;
   private int zIndex;
+  private boolean hasExplicitZIndex;
 
   private boolean hasBounds;
   private int minFragX;
@@ -97,6 +100,7 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     this.relativeOffsetX = 0;
     this.relativeOffsetY = 0;
     this.zIndex = 0;
+    this.hasExplicitZIndex = false;
     this.hasBounds = false;
     this.minFragX = 0;
     this.minFragY = 0;
@@ -179,18 +183,17 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     }
 
     int parsedZ = 0;
+    boolean explicitZ = false;
     if (this.modelNode instanceof HTMLElementImpl) {
       final JStyleProperties props = ((HTMLElementImpl) this.modelNode).getCurrentStyle();
-      final String zText = props.getZIndex();
-      if (zText != null) {
-        try {
-          parsedZ = Integer.parseInt(zText);
-        } catch (final NumberFormatException err) {
-          logger.log(Level.WARNING, "Unable to parse z-index [" + zText + "] in element " + this.modelNode + ".", err);
-        }
+      final Integer zVal = props.getZIndexValue();
+      if (zVal != null) {
+        parsedZ = zVal.intValue();
+        explicitZ = true;
       }
     }
     this.zIndex = parsedZ;
+    this.hasExplicitZIndex = explicitZ;
   }
 
   void computeOffset(final RenderState rs) {
@@ -242,20 +245,37 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     for (final DelayedPair pair : batch) {
       if (pair.containingBlock == this) {
         final BoundableRenderable r = pair.positionPairChild(sizeOnly);
-        this.addPositionedRenderable(r, pair.isFixed);
+        if (pair.isStackingDelegation || pair.isRelative) {
+          this.addPositionedRenderable(r, false, false);
+        } else {
+          r.setOriginalParent(this);
+          if (!pair.isFixed && !this.createsStackingContext()) {
+            this.addPositionedRenderable(r, false, true);
+            final RenderableContainer sc = RBlockViewport.getStackingContextAncestor(this.parentContainer);
+            if ((sc != null) && (sc != this) && (this.parentContainer != null)) {
+              this.parentContainer.addDelayedPair(DelayedPair.forStackingDelegation(this, sc, r));
+            }
+          } else {
+            this.addPositionedRenderable(r, pair.isFixed, false);
+          }
+        }
+        if ((this.delayedPairs != null) && !this.delayedPairs.isEmpty()) {
+          this.drainDelayedPairs(sizeOnly);
+        }
       } else if (this.parentContainer != null) {
         this.parentContainer.addDelayedPair(pair);
       }
     }
   }
 
-  private void addPositionedRenderable(final @NonNull BoundableRenderable renderable, final boolean isFixed) {
+  private void addPositionedRenderable(final @NonNull BoundableRenderable renderable,
+      final boolean isFixed, final boolean isDelegated) {
     SortedSet<@NonNull PositionedRenderable> others = this.positionedRenderables;
     if (others == null) {
       others = new TreeSet<>(new ZIndexComparator());
       this.positionedRenderables = others;
     }
-    others.add(new PositionedRenderable(renderable, false, this.positionedOrdinal++, false, isFixed, false));
+    others.add(new PositionedRenderable(renderable, false, this.positionedOrdinal++, false, isFixed, isDelegated));
     renderable.setParent(this);
     if (renderable instanceof RUIControl) {
       this.hostViewport.container.addComponent(((RUIControl) renderable).widget.getComponent());
@@ -275,6 +295,19 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
   @Override
   public int getZIndex() {
     return this.zIndex;
+  }
+
+  @Override
+  public boolean hasExplicitZIndex() {
+    return this.hasExplicitZIndex;
+  }
+
+  @Override
+  public boolean createsStackingContext() {
+    if (this.modelNode instanceof HTMLElementImpl) {
+      return ((HTMLElementImpl) this.modelNode).getCurrentStyle().getZIndexValue() != null;
+    }
+    return false;
   }
 
   @Override
@@ -459,9 +492,21 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
     if (pr.isDelegated()) {
       return null;
     }
+    final Rectangle clip = pr.getClipBoundsInParent();
+    if ((clip != null) && !clip.contains(localX, localY)) {
+      return null;
+    }
     if (pr.renderable instanceof TranslatedRenderable) {
       final BoundableRenderable child = (BoundableRenderable) ((TranslatedRenderable) pr.renderable).getChild();
-      final Point origInVp = child.getOriginalParent().getOriginRelativeTo(this.hostViewport);
+      final RCollection origParent = child.getOriginalParent();
+      if (origParent == this) {
+        final Rectangle vb = pr.getVisualBounds();
+        if (vb.contains(localX, localY)) {
+          return child.hitTest(localX - vb.x, localY - vb.y);
+        }
+        return null;
+      }
+      final Point origInVp = origParent.getOriginRelativeTo(this.hostViewport);
       final int cx = (origInVp.x - this.x) + child.getVisualX();
       final int cy = (origInVp.y - this.y) + child.getVisualY();
       final int relX = localX - cx;
@@ -600,10 +645,38 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
 
   @Override
   public void addDelayedPair(final DelayedPair pair) {
-    if (this.delayedPairs == null) {
-      this.delayedPairs = new ArrayList<>();
+    LinkedList<DelayedPair> pairs = (LinkedList<DelayedPair>) this.delayedPairs;
+    if (pairs == null) {
+      pairs = new LinkedList<>();
+      this.delayedPairs = pairs;
+    } else {
+      final ListIterator<DelayedPair> it = pairs.listIterator();
+      while (it.hasNext()) {
+        final DelayedPair existing = it.next();
+        if ((existing.child == pair.child) && (existing.isStackingDelegation == pair.isStackingDelegation)) {
+          it.set(pair);
+          return;
+        }
+      }
     }
-    this.delayedPairs.add(pair);
+    pairs.add(pair);
+  }
+
+  void addDelayedPairFirst(final DelayedPair pair) {
+    LinkedList<DelayedPair> pairs = (LinkedList<DelayedPair>) this.delayedPairs;
+    if (pairs == null) {
+      pairs = new LinkedList<>();
+      this.delayedPairs = pairs;
+    } else {
+      final ListIterator<DelayedPair> it = pairs.listIterator();
+      while (it.hasNext()) {
+        final DelayedPair existing = it.next();
+        if ((existing.child == pair.child) && (existing.isStackingDelegation == pair.isStackingDelegation)) {
+          it.remove();
+        }
+      }
+    }
+    pairs.addFirst(pair);
   }
 
   @Override

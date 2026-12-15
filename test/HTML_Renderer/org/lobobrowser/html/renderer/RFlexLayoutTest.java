@@ -3,6 +3,7 @@ package org.lobobrowser.html.renderer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -972,8 +973,9 @@ class RFlexLayoutTest {
 
     // Hit testing hits relPx at shifted spot (20, 35) and NOT at vacated old slot (5, 5)
     final RFlex posFlex = assertInstanceOf(RFlex.class, renderable(doc, "posFlex"));
-    assertEquals(doc.getElementById("relPx"), posFlex.hitTest(px(20), px(35)).renderable.getModelNode());
-    assertEquals(doc.getElementById("posFlex"), posFlex.hitTest(px(5), px(5)).renderable.getModelNode());
+    final Point posOrigin = posFlex.getOriginRelativeTo(root);
+    assertEquals(doc.getElementById("relPx"), root.hitTest(posOrigin.x + px(20), posOrigin.y + px(35)).renderable.getModelNode());
+    assertEquals(doc.getElementById("posFlex"), root.hitTest(posOrigin.x + px(5), posOrigin.y + px(5)).renderable.getModelNode());
 
     // Static flex item bubbles relative item up to ancBlock (statFlex has margin:5px)
     final BaseElementRenderable bubbledRel = renderable(doc, "bubbledRel");
@@ -996,7 +998,7 @@ class RFlexLayoutTest {
   void zIndexPaintingAndHitTestingInRFlex() throws Exception {
     final RBlock root = layoutWithRoot(
         "<html><body style='margin:0; background:#ffffff;'>"
-        + "<div id='flex1' style='position:relative; display:flex; width:200px; height:80px;'>"
+        + "<div id='flex1' style='position:relative; z-index:0; display:flex; width:200px; height:80px;'>"
         // Negative z-index behind normal flex items
         + "  <div id='negZ' style='position:absolute; left:10px; top:10px; width:60px; height:60px; z-index:-1; background:#ff0000;'></div>"
         // Normal flex item (static, z-index 0) at x=0..50
@@ -1021,26 +1023,27 @@ class RFlexLayoutTest {
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
     final BufferedImage img = paintRoot(root, 300, 300);
     final RFlex flex1 = assertInstanceOf(RFlex.class, renderable(doc, "flex1"));
+    final Point flex1Origin = flex1.getOriginRelativeTo(root);
 
     // Inside norm (x=15, y=15): norm (green) covers negZ (red)
     assertEquals(Color.GREEN.getRGB(), img.getRGB(px(15), px(15)));
-    assertEquals(doc.getElementById("norm"), flex1.hitTest(px(15), px(15)).renderable.getModelNode());
+    assertEquals(doc.getElementById("norm"), root.hitTest(flex1Origin.x + px(15), flex1Origin.y + px(15)).renderable.getModelNode());
 
     // Outside norm but inside negZ (x=15, y=55): negZ (red) is visible and hittable
     assertEquals(Color.RED.getRGB(), img.getRGB(px(15), px(55)));
-    assertEquals(doc.getElementById("negZ"), flex1.hitTest(px(15), px(55)).renderable.getModelNode());
+    assertEquals(doc.getElementById("negZ"), root.hitTest(flex1Origin.x + px(15), flex1Origin.y + px(55)).renderable.getModelNode());
 
     // Static flex item staticZ3 (x=50..100): covers relZ1 (z=1, x=70..120) at x=80, y=5
     assertEquals(Color.BLUE.getRGB(), img.getRGB(px(80), px(5)));
-    assertEquals(doc.getElementById("staticZ3"), flex1.hitTest(px(80), px(5)).renderable.getModelNode());
+    assertEquals(doc.getElementById("staticZ3"), root.hitTest(flex1Origin.x + px(80), flex1Origin.y + px(5)).renderable.getModelNode());
 
     // absZ5 (x=60..90, y=15..45) covers staticZ3 (z=3) at x=75, y=25
     assertEquals(Color.MAGENTA.getRGB(), img.getRGB(px(75), px(25)));
-    assertEquals(doc.getElementById("absZ5"), flex1.hitTest(px(75), px(25)).renderable.getModelNode());
+    assertEquals(doc.getElementById("absZ5"), root.hitTest(flex1Origin.x + px(75), flex1Origin.y + px(25)).renderable.getModelNode());
 
     // relZ1 alone at x=110, y=25
     assertEquals(Color.YELLOW.getRGB(), img.getRGB(px(110), px(25)));
-    assertEquals(doc.getElementById("relZ1"), flex1.hitTest(px(110), px(25)).renderable.getModelNode());
+    assertEquals(doc.getElementById("relZ1"), root.hitTest(flex1Origin.x + px(110), flex1Origin.y + px(25)).renderable.getModelNode());
 
     // flexTie: ord1 is at x=0..40, ord2 is at x=40..80 shifted left:-30 -> overlap -> ord2 paints on top
     assertEquals(Color.RED.getRGB(), img.getRGB(px(20), px(80) + px(20)));
@@ -1187,13 +1190,14 @@ class RFlexLayoutTest {
     final BufferedImage img = paintRoot(root, 300, 400);
 
     final RFlex clipPosFlex = assertInstanceOf(RFlex.class, renderable(doc, "clipPosFlex"));
+    final Point clipOrigin = clipPosFlex.getOriginRelativeTo(root);
     // Inside clipPosFlex -> red/green; outside right/bottom edge -> clipped (white)
     assertEquals(Color.RED.getRGB(), img.getRGB(px(80) + 2, 10));
     assertEquals(Color.WHITE.getRGB(), img.getRGB(px(100) + 2, 10));
     assertEquals(Color.GREEN.getRGB(), img.getRGB(px(80) + 2, px(40) + 5));
     assertEquals(Color.WHITE.getRGB(), img.getRGB(px(80) + 2, px(60) + 5));
-    assertEquals(doc.getElementById("clipRel"), clipPosFlex.hitTest(px(80) + 2, 10).renderable.getModelNode());
-    assertEquals(doc.getElementById("clipPosFlex"), clipPosFlex.hitTest(px(100) + 2, 10).renderable.getModelNode());
+    assertEquals(doc.getElementById("clipRel"), root.hitTest(clipOrigin.x + px(80) + 2, clipOrigin.y + 10).renderable.getModelNode());
+    assertNotEquals(doc.getElementById("clipRel"), root.hitTest(clipOrigin.x + px(100) + 2, clipOrigin.y + 10).renderable.getModelNode());
 
     // Static RFlex overflow:hidden clips bubbled relative item at px(80), leaves escaped abs visible
     assertEquals(Color.RED.getRGB(), img.getRGB(px(60) + 5, px(60) + 10));

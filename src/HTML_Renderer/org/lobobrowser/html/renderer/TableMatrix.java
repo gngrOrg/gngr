@@ -1554,6 +1554,7 @@ final class TableMatrix {
   private final void finalLayout(final int hasBorder, final int cellSpacing, final boolean sizeOnly) {
     // finalLayout needs to adjust actualSize of columns and rows
     // given that things might change as we layout one last time.
+    this.container.clearDelayedPairs();
     final ColSizeInfo[] colSizes = this.columnSizes;
     final RowSizeInfo[] rowSizes = this.rowSizes;
     for (@NonNull RAbstractCell cell : this.ALL_CELLS) {

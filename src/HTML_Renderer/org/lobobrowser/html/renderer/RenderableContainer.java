@@ -106,4 +106,8 @@ public interface RenderableContainer {
   public Point getOriginRelativeTo(RCollection bodyLayout);
 
   public Point getOriginRelativeToAbs(RCollection bodyLayout);
+
+  default public boolean createsStackingContext() {
+    return false;
+  }
 }

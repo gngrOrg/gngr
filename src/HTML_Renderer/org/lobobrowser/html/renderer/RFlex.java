@@ -962,7 +962,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       final Collection<PositionedRenderable> posRends = this.positionedRenderables;
       if (posRends != null) {
         for (final PositionedRenderable pr : posRends) {
-          if (!pr.isDelegated() && !pr.isFixed()) {
+          if (!pr.isFixed() && !(pr.renderable instanceof TranslatedRenderable)) {
             final Rectangle vb = pr.getVisualBounds();
             maxRight = Math.max(maxRight, vb.x + vb.width - insetsMB.left);
             maxBottom = Math.max(maxBottom, vb.y + vb.height - insetsMB.top);
@@ -1031,7 +1031,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
 
     this.sendGUIComponentsToParent();
-    this.sendDelayedPairsToParent();
+    if (!sizeOnly) {
+      this.sendDelayedPairsToParent();
+    }
   }
 
   private void shiftChildrenBy(final int dx, final int dy) {
@@ -1159,9 +1161,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
     final int position = itemRs.getPosition();
     final boolean isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
-    final boolean isZIndexedStatic = (position == RenderState.POSITION_STATIC) && (item.getZIndex() != 0);
+    final boolean isZIndexedStatic = (position == RenderState.POSITION_STATIC) && item.hasExplicitZIndex();
     if (isRelative || isZIndexedStatic) {
-      final RenderableContainer containingBlock = RBlockViewport.getPositionedAncestor(this);
+      final RenderableContainer containingBlock = RBlockViewport.getStackingContextAncestor(this);
       final int pairPos = (position == RenderState.POSITION_STICKY) ? RenderState.POSITION_STICKY : RenderState.POSITION_RELATIVE;
       this.addDelayedPair(new DelayedPair(this, containingBlock, item,
           null, null, null, null, null, null, null, 0, 0, pairPos));
@@ -1554,13 +1556,13 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
   }
 
   private void addPositionedRenderable(final @NonNull BoundableRenderable renderable,
-      final boolean verticalAlignable, final boolean isFloat, final boolean isFixed) {
+      final boolean verticalAlignable, final boolean isFloat, final boolean isFixed, final boolean isDelegated) {
     SortedSet<@NonNull PositionedRenderable> others = this.positionedRenderables;
     if (others == null) {
       others = new TreeSet<>(new ZIndexComparator());
       this.positionedRenderables = others;
     }
-    others.add(new PositionedRenderable(renderable, verticalAlignable, this.otherOrdinal++, isFloat, isFixed, false));
+    others.add(new PositionedRenderable(renderable, verticalAlignable, this.otherOrdinal++, isFloat, isFixed, isDelegated));
     renderable.setParent(this);
     if (renderable instanceof RUIControl) {
       this.addComponent(((RUIControl) renderable).widget.getComponent());
@@ -1569,12 +1571,23 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
 
   private void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
     final BoundableRenderable r = pair.positionPairChild(sizeOnly);
-    if (!pair.isRelative) {
+    if (pair.isStackingDelegation || pair.isRelative) {
+      this.addPositionedRenderable(r, false, false, false, false);
+    } else {
       final Insets mb = this.getInsetsMarginBorder(false, false);
       r.setX(r.getX() + mb.left);
       r.setY(r.getY() + mb.top);
+      r.setOriginalParent(this);
+      if (!pair.isFixed && !this.createsStackingContext()) {
+        this.addPositionedRenderable(r, false, false, false, true);
+        final RenderableContainer sc = RBlockViewport.getStackingContextAncestor(this.container);
+        if ((sc != null) && (sc != this)) {
+          this.addDelayedPairFirst(DelayedPair.forStackingDelegation(this, sc, r));
+        }
+      } else {
+        this.addPositionedRenderable(r, false, false, pair.isFixed, false);
+      }
     }
-    this.addPositionedRenderable(r, false, false, pair.isFixed);
   }
 
   @Override
@@ -1938,9 +1951,21 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     final Collection<PositionedRenderable> prs = this.positionedRenderables;
     if (prs != null) {
       for (final PositionedRenderable pr : prs) {
-        if (!pr.isDelegated()) {
-          final Rectangle vb = pr.getVisualBounds();
+        if (pr.isFixed()) {
+          continue;
+        }
+        if (pr.renderable instanceof TranslatedRenderable) {
+          Rectangle vb = pr.getVisualBounds();
+          final Rectangle clip = pr.getClipBoundsInParent();
+          if (clip != null) {
+            vb = vb.intersection(clip);
+            if (vb.isEmpty()) {
+              continue;
+            }
+          }
           res = Math.max(res, vb.x + vb.width);
+        } else {
+          res = Math.max(res, pr.renderable.getVisualX() + pr.renderable.getVisualWidth());
         }
       }
     }
@@ -1962,9 +1987,21 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     final Collection<PositionedRenderable> prs = this.positionedRenderables;
     if (prs != null) {
       for (final PositionedRenderable pr : prs) {
-        if (!pr.isDelegated()) {
-          final Rectangle vb = pr.getVisualBounds();
+        if (pr.isFixed()) {
+          continue;
+        }
+        if (pr.renderable instanceof TranslatedRenderable) {
+          Rectangle vb = pr.getVisualBounds();
+          final Rectangle clip = pr.getClipBoundsInParent();
+          if (clip != null) {
+            vb = vb.intersection(clip);
+            if (vb.isEmpty()) {
+              continue;
+            }
+          }
           res = Math.max(res, vb.y + vb.height);
+        } else {
+          res = Math.max(res, pr.renderable.getVisualY() + pr.renderable.getVisualHeight());
         }
       }
     }
@@ -1991,6 +2028,33 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     this.height = adjustHeightForBoxSizing(rs, newHeight.intValue()) + insets.top + insets.bottom;
   }
 
+  private static RenderableSpot hitTestPositionedChild(final PositionedRenderable pr, final int x, final int y,
+      final boolean isHitTest) {
+    if (pr.isDelegated()) {
+      return null;
+    }
+    final Rectangle clip = pr.getClipBoundsInParent();
+    if ((clip != null) && !clip.contains(x, y)) {
+      return null;
+    }
+    final Renderable target = (pr.renderable instanceof TranslatedRenderable)
+        ? ((TranslatedRenderable) pr.renderable).getChild()
+        : pr.renderable;
+    if (target instanceof RPositionedInline) {
+      final Point offset = pr.getOffset();
+      final int cx = x - offset.x - pr.renderable.getVisualX();
+      final int cy = y - offset.y - pr.renderable.getVisualY();
+      return isHitTest ? pr.renderable.hitTest(cx, cy) : pr.renderable.getLowestRenderableSpot(cx, cy);
+    }
+    final Rectangle vb = pr.getVisualBounds();
+    if (vb.contains(x, y)) {
+      final int cx = x - vb.x;
+      final int cy = y - vb.y;
+      return isHitTest ? pr.renderable.hitTest(cx, cy) : pr.renderable.getLowestRenderableSpot(cx, cy);
+    }
+    return null;
+  }
+
   private RenderableSpot findChildSpot(final int x, final int y, final boolean isHitTest) {
     final boolean xVisible = isOverflowVisibleX();
     final boolean yVisible = isOverflowVisibleY();
@@ -2013,18 +2077,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         if (pr.renderable.getZIndex() < 0) {
           break;
         }
-        if (!pr.isDelegated()) {
-          final Rectangle vb = pr.getVisualBounds();
-          if (vb.contains(x, y)) {
-            final int cx = x - vb.x;
-            final int cy = y - vb.y;
-            final RenderableSpot spot = isHitTest
-                ? pr.renderable.hitTest(cx, cy)
-                : pr.renderable.getLowestRenderableSpot(cx, cy);
-            if (spot != null) {
-              return spot;
-            }
-          }
+        final RenderableSpot spot = hitTestPositionedChild(pr, x, y, isHitTest);
+        if (spot != null) {
+          return spot;
         }
       }
     }
@@ -2046,18 +2101,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     if (prArray != null) {
       for (; index >= 0; index--) {
         final PositionedRenderable pr = prArray[index];
-        if (!pr.isDelegated()) {
-          final Rectangle vb = pr.getVisualBounds();
-          if (vb.contains(x, y)) {
-            final int cx = x - vb.x;
-            final int cy = y - vb.y;
-            final RenderableSpot spot = isHitTest
-                ? pr.renderable.hitTest(cx, cy)
-                : pr.renderable.getLowestRenderableSpot(cx, cy);
-            if (spot != null) {
-              return spot;
-            }
-          }
+        final RenderableSpot spot = hitTestPositionedChild(pr, x, y, isHitTest);
+        if (spot != null) {
+          return spot;
         }
       }
     }
@@ -2084,7 +2130,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     final List<@NonNull Renderable> selectionList = new ArrayList<>(this.flexItems.size() + prs.size());
     selectionList.addAll(this.flexItems);
     for (final PositionedRenderable pr : prs) {
-      if (!pr.isDelegated() && !(pr.renderable instanceof TranslatedRenderable)) {
+      if (!(pr.renderable instanceof TranslatedRenderable)) {
         selectionList.add(pr.renderable);
       }
     }

@@ -23,6 +23,7 @@ package org.lobobrowser.html.style;
 import java.net.MalformedURLException;
 import java.net.URL;
 
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.js.AbstractScriptableDelegate;
 import org.lobobrowser.js.HideFromJS;
 import org.lobobrowser.util.Urls;
@@ -33,6 +34,7 @@ import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.NodeData;
 import cz.vutbr.web.css.Term;
 import cz.vutbr.web.css.TermIdent;
+import cz.vutbr.web.css.TermInteger;
 import cz.vutbr.web.css.TermLength;
 import cz.vutbr.web.css.TermList;
 import cz.vutbr.web.css.TermNumeric;
@@ -701,23 +703,52 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
     return helperTryBoth("word-spacing");
   }
 
-  public String getZIndex() {
-    // TODO
-    // refer to issue #77
-    // According to the specs ZIndex value has to be integer but
-    // jStyle Parser returns an float.
-    // until then this is just a temp hack.
-    final String zIndex = helperGetValue("z-index");
-    float fZIndex = 0.0f;
-    if (zIndex != null) {
+  @HideFromJS
+  public @Nullable Integer getZIndexValue() {
+    final NodeData nodeData = getNodeData();
+    if (nodeData == null) {
+      return null;
+    }
+    final CSSProperty.ZIndex prop = nodeData.getProperty("z-index", true);
+    if (prop != CSSProperty.ZIndex.integer) {
+      return null;
+    }
+    final Term<?> val = nodeData.getValue("z-index", true);
+    if (val instanceof TermInteger) {
+      return Integer.valueOf(((TermInteger) val).getIntValue());
+    }
+    if (val instanceof TermNumeric) {
+      return Integer.valueOf(((TermNumeric<?>) val).getValue().intValue());
+    }
+    if (val != null) {
+      final String s = val.toString().trim();
       try {
-        fZIndex = Float.parseFloat(zIndex);
+        return Integer.valueOf(Integer.parseInt(s));
       } catch (final NumberFormatException err) {
-        err.printStackTrace();
+        try {
+          return Integer.valueOf((int) Float.parseFloat(s));
+        } catch (final NumberFormatException ignored) {
+          return null;
+        }
       }
     }
-    final int iZIndex = (int) fZIndex;
-    return "" + iZIndex;
+    return null;
+  }
+
+  public String getZIndex() {
+    final NodeData nodeData = getNodeData();
+    if (nodeData == null) {
+      return nullIfAbsent ? null : "";
+    }
+    final CSSProperty.ZIndex prop = nodeData.getProperty("z-index", true);
+    if (prop == null) {
+      return nullIfAbsent ? null : "";
+    }
+    if (prop == CSSProperty.ZIndex.integer) {
+      final Integer zVal = getZIndexValue();
+      return zVal != null ? Integer.toString(zVal.intValue()) : "auto";
+    }
+    return prop.toString();
   }
 
   public String getOverlayColor() {

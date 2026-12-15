@@ -35,34 +35,32 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
     if (i != null) {
       while (i.hasNext()) {
         final Renderable rn = i.next();
-        final Renderable r = (rn instanceof PositionedRenderable) ? ((PositionedRenderable) rn).renderable : rn;
-        if (r instanceof RCollection) {
-          // RUIControl is a RCollection too.
-          final RCollection rc = (RCollection) r;
-          final Point or = rc.getOriginRelativeTo(this);
-          // rc.updateWidgetBounds(guiX + rc.getX(), guiY + rc.getY());
-          rc.updateWidgetBounds(guiX + or.x, guiY + or.y);
-        }
-
-        /*
-        int ox = guiX;
-        int oy = guiY;
-        Renderable r = rn;
         if (rn instanceof PositionedRenderable) {
           final PositionedRenderable pr = (PositionedRenderable) rn;
-          final Point pro = pr.getOffset();
-          ox += pro.x;
-          oy += pro.y;
-          r = pr.renderable;
-        }
-        if (r instanceof RCollection) {
+          if (pr.isDelegated()) {
+            continue;
+          }
+          if (pr.renderable instanceof RCollection) {
+            final RCollection rc = (RCollection) pr.renderable;
+            if (pr.isFixed()) {
+              rc.updateWidgetBounds(guiX - this.getVisualX() + pr.renderable.getVisualX(),
+                  guiY - this.getVisualY() + pr.renderable.getVisualY());
+            } else {
+              final Point pro = pr.getOffset();
+              rc.updateWidgetBounds(guiX + pro.x + pr.renderable.getVisualX(),
+                  guiY + pro.y + pr.renderable.getVisualY());
+            }
+          }
+        } else if (rn instanceof RCollection) {
+          if ((rn instanceof BaseBoundableRenderable)
+              && (((BaseBoundableRenderable) rn).getDelegator() instanceof TranslatedRenderable)) {
+            continue;
+          }
           // RUIControl is a RCollection too.
-          final RCollection rc = (RCollection) r;
+          final RCollection rc = (RCollection) rn;
           final Point or = rc.getOriginRelativeTo(this);
-          // rc.updateWidgetBounds(guiX + rc.getX(), guiY + rc.getY());
-          rc.updateWidgetBounds(ox + or.x, oy + or.y);
+          rc.updateWidgetBounds(guiX + or.x, guiY + or.y);
         }
-        */
       }
     }
   }
@@ -134,38 +132,52 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
     if (i != null) {
       while (i.hasNext()) {
         final Object robj = i.next();
-        if (robj instanceof BoundableRenderable) {
-          final BoundableRenderable renderable = (BoundableRenderable) robj;
-          final Rectangle bounds = renderable.getVisualBounds();
-          if (!inSelection) {
-            if ((checkPoint1 != null) && checkStartSelection(bounds, checkPoint1)) {
-              if (checkPoint2 != null) {
-                checkPoint1 = checkPoint2;
-                checkPoint2 = null;
-              } else {
-                checkPoint1 = null;
-              }
-              inSelection = true;
-            } else if ((checkPoint2 != null) && checkStartSelection(bounds, checkPoint2)) {
-              checkPoint1 = null;
+        final BoundableRenderable renderable;
+        final Rectangle bounds;
+        if (robj instanceof PositionedRenderable) {
+          final PositionedRenderable pr = (PositionedRenderable) robj;
+          if (pr.renderable instanceof TranslatedRenderable) {
+            continue;
+          }
+          renderable = pr.renderable;
+          bounds = pr.getVisualBounds();
+          if (pr.isFixed()) {
+            bounds.translate(-this.getVisualX(), -this.getVisualY());
+          }
+        } else if (robj instanceof BoundableRenderable) {
+          renderable = (BoundableRenderable) robj;
+          bounds = renderable.getVisualBounds();
+        } else {
+          continue;
+        }
+        if (!inSelection) {
+          if ((checkPoint1 != null) && checkStartSelection(bounds, checkPoint1)) {
+            if (checkPoint2 != null) {
+              checkPoint1 = checkPoint2;
               checkPoint2 = null;
-              inSelection = true;
+            } else {
+              checkPoint1 = null;
             }
-          } else if (inSelection && (checkPoint1 != null) && checkEndSelection(bounds, checkPoint1)) {
+            inSelection = true;
+          } else if ((checkPoint2 != null) && checkStartSelection(bounds, checkPoint2)) {
+            checkPoint1 = null;
+            checkPoint2 = null;
+            inSelection = true;
+          }
+        } else if (inSelection && (checkPoint1 != null) && checkEndSelection(bounds, checkPoint1)) {
+          return false;
+        }
+        final int offsetX = bounds.x;
+        final int offsetY = bounds.y;
+        g.translate(offsetX, offsetY);
+        try {
+          final boolean newInSelection = renderable.paintSelection(g, inSelection, startPoint, endPoint);
+          if (inSelection && !newInSelection) {
             return false;
           }
-          final int offsetX = bounds.x;
-          final int offsetY = bounds.y;
-          g.translate(offsetX, offsetY);
-          try {
-            final boolean newInSelection = renderable.paintSelection(g, inSelection, startPoint, endPoint);
-            if (inSelection && !newInSelection) {
-              return false;
-            }
-            inSelection = newInSelection;
-          } finally {
-            g.translate(-offsetX, -offsetY);
-          }
+          inSelection = newInSelection;
+        } finally {
+          g.translate(-offsetX, -offsetY);
         }
       }
     }
@@ -206,33 +218,46 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
     if (i != null) {
       while (i.hasNext()) {
         final Renderable rn = i.next();
-        final Renderable robj = (rn instanceof PositionedRenderable) ? ((PositionedRenderable) rn).renderable : rn;
-        if (robj instanceof BoundableRenderable) {
-          final BoundableRenderable renderable = (BoundableRenderable) robj;
-          if (!inSelection) {
-            final Rectangle bounds = renderable.getVisualBounds();
-            if ((checkPoint1 != null) && checkStartSelection(bounds, checkPoint1)) {
-              if (checkPoint2 != null) {
-                checkPoint1 = checkPoint2;
-                checkPoint2 = null;
-              } else {
-                checkPoint1 = null;
-              }
-              inSelection = true;
-            } else if ((checkPoint2 != null) && checkStartSelection(bounds, checkPoint2)) {
-              checkPoint1 = null;
-              checkPoint2 = null;
-              inSelection = true;
-            }
-          } else if (inSelection && (checkPoint1 != null) && checkEndSelection(renderable.getBounds(), checkPoint1)) {
-            return false;
+        final BoundableRenderable renderable;
+        final Rectangle bounds;
+        if (rn instanceof PositionedRenderable) {
+          final PositionedRenderable pr = (PositionedRenderable) rn;
+          if (pr.renderable instanceof TranslatedRenderable) {
+            continue;
           }
-          final boolean newInSelection = renderable.extractSelectionText(buffer, inSelection, startPoint, endPoint);
-          if (inSelection && !newInSelection) {
-            return false;
+          renderable = pr.renderable;
+          bounds = pr.getVisualBounds();
+          if (pr.isFixed()) {
+            bounds.translate(-this.getVisualX(), -this.getVisualY());
           }
-          inSelection = newInSelection;
+        } else if (rn instanceof BoundableRenderable) {
+          renderable = (BoundableRenderable) rn;
+          bounds = renderable.getVisualBounds();
+        } else {
+          continue;
         }
+        if (!inSelection) {
+          if ((checkPoint1 != null) && checkStartSelection(bounds, checkPoint1)) {
+            if (checkPoint2 != null) {
+              checkPoint1 = checkPoint2;
+              checkPoint2 = null;
+            } else {
+              checkPoint1 = null;
+            }
+            inSelection = true;
+          } else if ((checkPoint2 != null) && checkStartSelection(bounds, checkPoint2)) {
+            checkPoint1 = null;
+            checkPoint2 = null;
+            inSelection = true;
+          }
+        } else if (inSelection && (checkPoint1 != null) && checkEndSelection(bounds, checkPoint1)) {
+          return false;
+        }
+        final boolean newInSelection = renderable.extractSelectionText(buffer, inSelection, startPoint, endPoint);
+        if (inSelection && !newInSelection) {
+          return false;
+        }
+        inSelection = newInSelection;
       }
     }
     if (inSelection && (checkPoint1 != null)) {

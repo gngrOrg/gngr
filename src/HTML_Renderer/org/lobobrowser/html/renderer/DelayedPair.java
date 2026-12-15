@@ -67,6 +67,7 @@ public class DelayedPair {
   private final FlexStaticPosition flexStaticPos;
   final boolean isFixed;
   final boolean isRelative;
+  final boolean isStackingDelegation;
 
   private boolean isAdded = false;
 
@@ -85,6 +86,16 @@ public class DelayedPair {
       final RenderState rs,
       final int initX, final int initY, final int position,
       final FlexStaticPosition flexStaticPos) {
+    this(immediateContainingBlock, containingBlock, child, left, right, top, bottom, width, height, rs,
+        initX, initY, position, flexStaticPos, false);
+  }
+
+  private DelayedPair(final RenderableContainer immediateContainingBlock, final RenderableContainer containingBlock,
+      final @NonNull BoundableRenderable child, final String left, final String right, final String top, final String bottom,
+      final String width, final String height,
+      final RenderState rs,
+      final int initX, final int initY, final int position,
+      final FlexStaticPosition flexStaticPos, final boolean isStackingDelegation) {
     this.immediateContainingBlock = immediateContainingBlock;
     this.containingBlock = containingBlock;
     this.child = child;
@@ -98,8 +109,15 @@ public class DelayedPair {
     this.initX = initX;
     this.initY = initY;
     this.flexStaticPos = flexStaticPos;
-    this.isFixed = position == RenderState.POSITION_FIXED;
-    this.isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
+    this.isStackingDelegation = isStackingDelegation;
+    this.isFixed = !isStackingDelegation && (position == RenderState.POSITION_FIXED);
+    this.isRelative = !isStackingDelegation && ((position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY));
+  }
+
+  static DelayedPair forStackingDelegation(final RenderableContainer immediateContainingBlock,
+      final RenderableContainer stackingContext, final @NonNull BoundableRenderable child) {
+    return new DelayedPair(immediateContainingBlock, stackingContext, child,
+        null, null, null, null, null, null, null, 0, 0, RenderState.POSITION_STATIC, null, true);
   }
 
   private static Integer helperGetPixelSize(final String spec, final RenderState rs, final int avail) {
@@ -241,6 +259,11 @@ public class DelayedPair {
   }
 
   public @NonNull BoundableRenderable positionPairChild(final boolean sizeOnly) {
+    if (this.isStackingDelegation) {
+      final TranslatedRenderable tr = new TranslatedRenderable(this.child);
+      this.child.setDelegator(tr);
+      return tr;
+    }
     final RenderableContainer parent = this.containingBlock;
     if (isRelative) {
       final RElement rChild = (RElement) this.child;

@@ -794,9 +794,9 @@ public class RBlockViewport extends BaseRCollection {
     final boolean isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
     if (isRelative) {
       final RenderableContainer immediateCB = this.effectiveContainer();
-      final RenderableContainer con = this.activePositionedInline != null
+      final RenderableContainer con = getStackingContextAncestor(this.activePositionedInline != null
           ? this.activePositionedInline
-          : getPositionedAncestor(this.container);
+          : this.container);
       final DelayedPair dp = new DelayedPair(immediateCB, con, renderable, null, null, null, null, null, null, null, 0, 0, position);
       immediateCB.addDelayedPair(dp);
       if (renderable instanceof RUIControl) {
@@ -1505,68 +1505,88 @@ public class RBlockViewport extends BaseRCollection {
   private static void populateZIndexGroups(final Collection<PositionedRenderable> others,
       final Iterator<? extends Renderable> seqRenderablesIterator,
       final ArrayList<Renderable> destination) {
-    // First, others with z-index < 0
-    final Iterator<PositionedRenderable> i1 = others.iterator();
-    Renderable pending = null;
-    while (i1.hasNext()) {
-      final PositionedRenderable pr = i1.next();
-      final BoundableRenderable r = pr.renderable;
-      if (r.getZIndex() >= 0) {
-        pending = pr;
-        break;
-      }
-      destination.add(pr);
-    }
-
-    // Second, sequential renderables
-    final Iterator<? extends Renderable> i2 = seqRenderablesIterator;
-    if (i2 != null) {
-      while (i2.hasNext()) {
-        destination.add(i2.next());
+    final ArrayList<PositionedRenderable> negZ = new ArrayList<>();
+    final ArrayList<PositionedRenderable> floats = new ArrayList<>();
+    final ArrayList<PositionedRenderable> nonNegZ = new ArrayList<>();
+    for (final PositionedRenderable pr : others) {
+      if (pr.isNonPositionedFloat()) {
+        floats.add(pr);
+      } else if (pr.renderable.getZIndex() < 0) {
+        negZ.add(pr);
+      } else {
+        nonNegZ.add(pr);
       }
     }
 
-    // Third, other renderables with z-index >= 0.
-    if (pending != null) {
-      destination.add(pending);
-      while (i1.hasNext()) {
-        final PositionedRenderable pr = i1.next();
-        destination.add(pr);
+    final ArrayList<Renderable> blockSeq = new ArrayList<>();
+    final ArrayList<Renderable> inlineSeq = new ArrayList<>();
+    if (seqRenderablesIterator != null) {
+      while (seqRenderablesIterator.hasNext()) {
+        final Renderable r = seqRenderablesIterator.next();
+        if (r instanceof RLine) {
+          inlineSeq.add(r);
+        } else {
+          blockSeq.add(r);
+        }
       }
     }
+
+    // CSS 2.1 Appendix E order:
+    // 1. Positioned children with z-index < 0
+    destination.addAll(negZ);
+    // 2. Non-inline (block) in-flow children
+    destination.addAll(blockSeq);
+    // 3. Non-positioned floats
+    destination.addAll(floats);
+    // 4. Inline lines / text
+    destination.addAll(inlineSeq);
+    // 5. Positioned children with z-index >= 0 (including z-index: auto)
+    destination.addAll(nonNegZ);
   }
 
   private static void populateZIndexGroupsTopFirst(final List<PositionedRenderable> others,
       final Iterator<? extends Renderable> seqRenderablesIterator,
       final ArrayList<Renderable> destination) {
-    // First, others with z-index >= 0
-    final Iterator<PositionedRenderable> i1 = CollectionUtilities.reverseIterator(others);
-    Renderable pending = null;
-    while (i1.hasNext()) {
-      final PositionedRenderable pr = i1.next();
-      final BoundableRenderable r = pr.renderable;
-      if (r.getZIndex() < 0) {
-        pending = pr;
-        break;
-      }
-      destination.add(pr);
-    }
-
-    // Second, sequential renderables
-    final Iterator<? extends Renderable> i2 = seqRenderablesIterator;
-    if (i2 != null) {
-      while (i2.hasNext()) {
-        destination.add(i2.next());
+    final ArrayList<PositionedRenderable> negZ = new ArrayList<>();
+    final ArrayList<PositionedRenderable> floats = new ArrayList<>();
+    final ArrayList<PositionedRenderable> nonNegZ = new ArrayList<>();
+    for (final PositionedRenderable pr : others) {
+      if (pr.isNonPositionedFloat()) {
+        floats.add(pr);
+      } else if (pr.renderable.getZIndex() < 0) {
+        negZ.add(pr);
+      } else {
+        nonNegZ.add(pr);
       }
     }
 
-    // Third, other renderables with z-index >= 0.
-    if (pending != null) {
-      destination.add(pending);
-      while (i1.hasNext()) {
-        final PositionedRenderable pr = i1.next();
-        destination.add(pr);
+    final ArrayList<Renderable> blockSeq = new ArrayList<>();
+    final ArrayList<Renderable> inlineSeq = new ArrayList<>();
+    if (seqRenderablesIterator != null) {
+      while (seqRenderablesIterator.hasNext()) {
+        final Renderable r = seqRenderablesIterator.next();
+        if (r instanceof RLine) {
+          inlineSeq.add(r);
+        } else {
+          blockSeq.add(r);
+        }
       }
+    }
+
+    for (int i = nonNegZ.size() - 1; i >= 0; i--) {
+      destination.add(nonNegZ.get(i));
+    }
+    for (int i = inlineSeq.size() - 1; i >= 0; i--) {
+      destination.add(inlineSeq.get(i));
+    }
+    for (int i = floats.size() - 1; i >= 0; i--) {
+      destination.add(floats.get(i));
+    }
+    for (int i = blockSeq.size() - 1; i >= 0; i--) {
+      destination.add(blockSeq.get(i));
+    }
+    for (int i = negZ.size() - 1; i >= 0; i--) {
+      destination.add(negZ.get(i));
     }
   }
 
@@ -1599,7 +1619,7 @@ public class RBlockViewport extends BaseRCollection {
       result.addAll(sr);
     }
     for (final PositionedRenderable pr : others) {
-      if (!pr.isDelegated() && !(pr.renderable instanceof TranslatedRenderable)) {
+      if (!(pr.renderable instanceof TranslatedRenderable)) {
         result.add(pr);
       }
     }
@@ -1624,8 +1644,7 @@ public class RBlockViewport extends BaseRCollection {
       final Iterator<PositionedRenderable> i = others.iterator();
       while (i.hasNext()) {
         final PositionedRenderable pr = i.next();
-        // if (pr.isFixed() || clipBounds.intersects(pr.renderable.getVisualBounds())) {
-        if (pr.isFixed() || clipBounds.intersects(pr.getVisualBounds())) {
+        if (pr.isFixed() || (clipBounds == null) || clipBounds.intersects(pr.getVisualBounds())) {
           matches.add(pr);
         }
         // matches.add(pr);
@@ -1911,13 +1930,56 @@ public class RBlockViewport extends BaseRCollection {
     return containingBlock;
   }
 
+  static RenderableContainer getStackingContextAncestor(RenderableContainer c) {
+    while (c != null) {
+      if (c instanceof RInlineBlock) {
+        c = c.getParentContainer();
+        continue;
+      }
+      if (!(c instanceof Renderable)) {
+        return c;
+      }
+      final ModelNode mn = ((Renderable) c).getModelNode();
+      if (!(mn instanceof HTMLElementImpl)) {
+        return c;
+      }
+      if (c.createsStackingContext()) {
+        return c;
+      }
+      final RenderableContainer next = c.getParentContainer();
+      if ((next == null) || !(next instanceof Renderable)) {
+        return c;
+      }
+      c = next;
+    }
+    return null;
+  }
+
   void importDelayedPair(final DelayedPair pair) {
     importDelayedPair(pair, this.sizeOnly);
   }
 
   void importDelayedPair(final DelayedPair pair, final boolean sizeOnly) {
     final BoundableRenderable r = pair.positionPairChild(sizeOnly);
-    this.addPositionedRenderable(r, false, false, pair.isFixed);
+    if (pair.isStackingDelegation || pair.isRelative) {
+      this.addPositionedRenderable(r, false, false, false, false);
+    } else {
+      r.setOriginalParent(this);
+      if (!pair.isFixed && !this.container.createsStackingContext()) {
+        this.addPositionedRenderable(r, false, false, false, true);
+        final RenderableContainer sc = getStackingContextAncestor(this.container.getParentContainer());
+        if ((sc != null) && (sc != this.container)) {
+          final DelayedPair sp = DelayedPair.forStackingDelegation(this.container, sc, r);
+          if (this.container instanceof BaseElementRenderable) {
+            ((BaseElementRenderable) this.container).addDelayedPairFirst(sp);
+          } else {
+            this.container.addDelayedPair(sp);
+          }
+        }
+      } else {
+        this.addPositionedRenderable(r, false, false, pair.isFixed, false);
+      }
+    }
     this.cachedVisualHeight = null;
     this.cachedVisualWidth = null;
   }
@@ -2043,14 +2105,19 @@ public class RBlockViewport extends BaseRCollection {
     final SortedSet<PositionedRenderable> others = this.positionedRenderables;
     final int size = others == null ? 0 : others.size();
     final PositionedRenderable[] otherArray = size == 0 ? null : others.toArray(PositionedRenderable.EMPTY_ARRAY);
+    final ArrayList<BoundableRenderable> sr = this.seqRenderables;
     int index = size - 1;
 
-    // 1. Positioned renderables with z-index >= 0 (top-first: reverse order).
+    // 1. Positioned renderables with z-index >= 0 (including explicit z-index >= 0,
+    // z-index: auto, and positioned floats; reverse paint order).
     if (otherArray != null) {
       for (; index >= 0; index--) {
         final PositionedRenderable pr = otherArray[index];
-        if (pr.renderable.getZIndex() < 0) {
+        if (!pr.isNonPositionedFloat() && (pr.renderable.getZIndex() < 0)) {
           break;
+        }
+        if (pr.isNonPositionedFloat()) {
+          continue;
         }
         final RenderableSpot spot = hitTestPositioned(pr, vpX, vpY, allowClippedContent, blockX, blockY);
         if (spot != null) {
@@ -2059,13 +2126,39 @@ public class RBlockViewport extends BaseRCollection {
       }
     }
 
-    // 2. Sequential renderables (top-first: reverse order).
     if (allowClippedContent) {
-      final ArrayList<BoundableRenderable> sr = this.seqRenderables;
+      // 2a. Inline lines / text (top-first: reverse order).
       if (sr != null) {
         for (int i = sr.size() - 1; i >= 0; i--) {
           final BoundableRenderable br = sr.get(i);
-          if ((!br.isDelegated()) && br.contains(vpX, vpY)) {
+          if ((br instanceof RLine) && !br.isDelegated() && br.contains(vpX, vpY)) {
+            final RenderableSpot spot = br.hitTest(vpX - br.getVisualX(), vpY - br.getVisualY());
+            if (spot != null) {
+              return spot;
+            }
+          }
+        }
+      }
+
+      // 2b. Non-positioned floats (top-first: reverse order).
+      if (otherArray != null) {
+        for (int f = size - 1; f > index; f--) {
+          final PositionedRenderable pr = otherArray[f];
+          if (!pr.isNonPositionedFloat()) {
+            continue;
+          }
+          final RenderableSpot spot = hitTestPositioned(pr, vpX, vpY, allowClippedContent, blockX, blockY);
+          if (spot != null) {
+            return spot;
+          }
+        }
+      }
+
+      // 2c. Non-inline (block) in-flow sequential renderables (top-first: reverse order).
+      if (sr != null) {
+        for (int i = sr.size() - 1; i >= 0; i--) {
+          final BoundableRenderable br = sr.get(i);
+          if (!(br instanceof RLine) && !br.isDelegated() && br.contains(vpX, vpY)) {
             final RenderableSpot spot = br.hitTest(vpX - br.getVisualX(), vpY - br.getVisualY());
             if (spot != null) {
               return spot;
@@ -2091,12 +2184,19 @@ public class RBlockViewport extends BaseRCollection {
 
   private static RenderableSpot hitTestPositioned(final PositionedRenderable pr, final int vpX, final int vpY,
       final boolean allowClippedContent, final int blockX, final int blockY) {
-    if (pr.isDelegated() || (!allowClippedContent && pr.isReplacedElement())) {
+    if (pr.isDelegated() || (!allowClippedContent && !pr.isFixed())) {
       return null;
     }
     final int px = pr.isFixed() ? blockX : vpX;
     final int py = pr.isFixed() ? blockY : vpY;
-    if (pr.renderable instanceof RPositionedInline) {
+    final Rectangle clip = pr.getClipBoundsInParent();
+    if ((clip != null) && !clip.contains(px, py)) {
+      return null;
+    }
+    final Renderable target = (pr.renderable instanceof TranslatedRenderable)
+        ? ((TranslatedRenderable) pr.renderable).getChild()
+        : pr.renderable;
+    if (target instanceof RPositionedInline) {
       final Point offset = pr.getOffset();
       return pr.renderable.hitTest(px - offset.x - pr.renderable.getVisualX(),
           py - offset.y - pr.renderable.getVisualY());
@@ -2109,37 +2209,24 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   public void paint(final Graphics gIn) {
-    paint(gIn, gIn);
-  }
-
-  public void paint(final Graphics gIn, Graphics gInUnClipped) {
     final boolean translationRequired = (x | y) != 0;
     final Graphics g = translationRequired ? gIn.create() : gIn;
     if (translationRequired) {
       g.translate(x, y);
     }
-    final Graphics gUnClipped = translationRequired ? gInUnClipped.create() : gInUnClipped;
-    if (translationRequired) {
-      gUnClipped.translate(x, y);
-    }
     try {
-      final Rectangle clipBounds = gUnClipped.getClipBounds();
+      final Rectangle clipBounds = g.getClipBounds();
       final Iterator<Renderable> i = this.getRenderables(clipBounds);
       if (i != null) {
         while (i.hasNext()) {
           final Renderable robj = i.next();
-          // The expected behavior in HTML is for boxes
-          // not to be clipped unless overflow=hidden.
           if (robj instanceof BoundableRenderable) {
             final BoundableRenderable renderable = (BoundableRenderable) robj;
-            // if (!((renderable instanceof RBlock) && renderable.getModelNode().getRenderState().getPosition() == RenderState.POSITION_RELATIVE)) {
             if (!renderable.isDelegated()) {
               renderable.paintTranslated(g);
             }
           } else {
-            // PositionedRenderable, etc because they don't inherit from BoundableRenderable
-            final boolean isReplacedElement = robj.isReplacedElement();
-            final Graphics selectedG = isReplacedElement ? (robj.isFixed() ? gIn: g) : (robj.isFixed() ? gInUnClipped : gUnClipped);
+            final Graphics selectedG = robj.isFixed() ? gIn : g;
 
             if (getModelNode() instanceof HTMLDocument) {
               Renderable htmlRenderable = RenderUtils.findHtmlRenderable(this);
@@ -2147,11 +2234,12 @@ public class RBlockViewport extends BaseRCollection {
                 final PositionedRenderable htmlPR = (PositionedRenderable) htmlRenderable;
                 htmlRenderable = htmlPR.renderable;
               }
-              // TODO: Handle other renderable types such as RTable
               if (htmlRenderable instanceof RBlock) {
-                final Rectangle htmlBounds = ((RBlock) htmlRenderable).getClipBoundsWithoutInsets();
-                if (htmlBounds != null) {
-                  final Graphics clippedG = selectedG.create(0, 0, htmlBounds.width, htmlBounds.height);
+                final RBlock htmlBlock = (RBlock) htmlRenderable;
+                if (htmlBlock.hasHScrollBar || htmlBlock.hasVScrollBar) {
+                  final int clipW = Math.max(0, htmlBlock.getWidth() - (htmlBlock.hasVScrollBar ? RBlock.SCROLL_BAR_THICKNESS : 0));
+                  final int clipH = Math.max(0, htmlBlock.getHeight() - (htmlBlock.hasHScrollBar ? RBlock.SCROLL_BAR_THICKNESS : 0));
+                  final Graphics clippedG = selectedG.create(0, 0, clipW, clipH);
                   try {
                     robj.paint(clippedG);
                   } finally {
@@ -2172,7 +2260,6 @@ public class RBlockViewport extends BaseRCollection {
     } finally {
       if (translationRequired) {
         g.dispose();
-        gUnClipped.dispose();
       }
     }
   }
@@ -3201,7 +3288,16 @@ public class RBlockViewport extends BaseRCollection {
       final RenderState rs = mn != null ? mn.getRenderState() : null;
       inlineBox.finalizeBounds(rs);
       inlineBox.computeOffset(rs);
-      this.addPositionedRenderable(inlineBox, false, false, false, false);
+      inlineBox.setOriginalParent(this);
+      if (!this.container.createsStackingContext()) {
+        this.addPositionedRenderable(inlineBox, false, false, false, true);
+        final RenderableContainer sc = getStackingContextAncestor(this.container.getParentContainer());
+        if ((sc != null) && (sc != this.container)) {
+          this.container.addDelayedPair(DelayedPair.forStackingDelegation(this.container, sc, inlineBox));
+        }
+      } else {
+        this.addPositionedRenderable(inlineBox, false, false, false, false);
+      }
     }
 
     for (int i = inlines.size() - 1; i >= 0; i--) {
@@ -3279,8 +3375,21 @@ public class RBlockViewport extends BaseRCollection {
             maxY = brMaxY;
           }
         } else if (r instanceof PositionedRenderable) {
-          final PositionedRenderable rc = (PositionedRenderable) r;
-          double rcMaxY = rc.renderable.getVisualBounds().getMaxY();
+          final PositionedRenderable pr = (PositionedRenderable) r;
+          if (pr.isFixed()) {
+            continue;
+          }
+          Rectangle vb = (pr.renderable instanceof TranslatedRenderable) ? pr.getVisualBounds() : pr.renderable.getVisualBounds();
+          if (pr.renderable instanceof TranslatedRenderable) {
+            final Rectangle clip = pr.getClipBoundsInParent();
+            if (clip != null) {
+              vb = vb.intersection(clip);
+            }
+          }
+          if (vb.isEmpty()) {
+            continue;
+          }
+          final double rcMaxY = vb.getMaxY();
           if (rcMaxY > maxY) {
             maxY = rcMaxY;
           }
@@ -3305,20 +3414,32 @@ public class RBlockViewport extends BaseRCollection {
         final Renderable r = renderables.next();
         if (r instanceof RenderableContainer) {
           final RenderableContainer rc = (RenderableContainer) r;
-          final Insets rcInsets = rc.getInsetsMarginBorder(false, false);
-          double rcMaxX = rc.getX() + rc.getVisualWidth() + rcInsets.left + rcInsets.right;
+          final double rcMaxX = rc.getVisualBounds().getMaxX();
           if (rcMaxX > maxX) {
             maxX = rcMaxX;
           }
         } else if (r instanceof BoundableRenderable) {
           final BoundableRenderable br = (BoundableRenderable) r;
-          double brMaxX = br.getVisualBounds().getMaxX();
+          final double brMaxX = br.getVisualBounds().getMaxX();
           if (brMaxX > maxX) {
             maxX = brMaxX;
           }
         } else if (r instanceof PositionedRenderable) {
-          final PositionedRenderable rc = (PositionedRenderable) r;
-          double rcMaxX = rc.renderable.getVisualBounds().getMaxX();
+          final PositionedRenderable pr = (PositionedRenderable) r;
+          if (pr.isFixed()) {
+            continue;
+          }
+          Rectangle vb = (pr.renderable instanceof TranslatedRenderable) ? pr.getVisualBounds() : pr.renderable.getVisualBounds();
+          if (pr.renderable instanceof TranslatedRenderable) {
+            final Rectangle clip = pr.getClipBoundsInParent();
+            if (clip != null) {
+              vb = vb.intersection(clip);
+            }
+          }
+          if (vb.isEmpty()) {
+            continue;
+          }
+          final double rcMaxX = vb.getMaxX();
           if (rcMaxX > maxX) {
             maxX = rcMaxX;
           }
@@ -3356,7 +3477,12 @@ public class RBlockViewport extends BaseRCollection {
 
   @Override
   public Rectangle getClipBounds() {
-    return ((RBlock)container).getClipBounds();
-    // return new Rectangle(0, 0, width, height);
+    final RBlock rb = (RBlock) this.container;
+    final Rectangle cb = rb.getClipBounds();
+    if (cb == null) {
+      return null;
+    }
+    final Insets insets = rb.getInsetsMarginBorder(rb.hasHScrollBar, rb.hasVScrollBar);
+    return new Rectangle(cb.x - insets.left, cb.y - insets.top, cb.width, cb.height);
   }
 }

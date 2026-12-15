@@ -26,6 +26,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.style.RenderState;
 import org.w3c.dom.html.HTMLDocument;
@@ -59,6 +60,15 @@ public class PositionedRenderable implements Renderable {
     return this.renderable.getOriginalParent();
   }
 
+  boolean isNonPositionedFloat() {
+    if (!this.isFloat) {
+      return false;
+    }
+    final ModelNode mn = this.renderable.getModelNode();
+    final RenderState rs = mn != null ? mn.getRenderState() : null;
+    return (rs == null) || (rs.getPosition() == RenderState.POSITION_STATIC);
+  }
+
   @Override
   public void paint(final Graphics gIn) {
     if (isDelegated) {
@@ -68,41 +78,32 @@ public class PositionedRenderable implements Renderable {
     final RCollection originalParent = this.renderable.getOriginalParent();
     final RCollection rparent = renderable.getParent();
 
-    /*
-    System.out.println("pr: " + this);
-    System.out.println("  parent     : " + rparent);
-    System.out.println("  orig parent: " + originalParent);
-    */
-
     final Point or = originalParent.getOriginRelativeTo(rparent);
-    final int pos = this.renderable.getModelNode().getRenderState().getPosition();
+    final ModelNode mn = this.renderable.getModelNode();
+    final RenderState rs = mn != null ? mn.getRenderState() : null;
+    final int pos = rs != null ? rs.getPosition() : RenderState.POSITION_STATIC;
+    final boolean isDelegatedWrapper = this.renderable instanceof TranslatedRenderable;
 
-    if (isFloat || pos == RenderState.POSITION_ABSOLUTE || pos == RenderState.POSITION_FIXED) {
+    if (!isDelegatedWrapper && (isFloat || pos == RenderState.POSITION_ABSOLUTE || pos == RenderState.POSITION_FIXED)) {
       final Graphics g2 = gIn.create();
-      final Point some = getSome();
+      try {
+        final Point some = getSome();
 
-      if (some != null) {
-        g2.translate(some.x, some.y);
+        if (some != null) {
+          g2.translate(some.x, some.y);
+        }
+
+        this.renderable.paintTranslated(g2);
+      } finally {
+        g2.dispose();
       }
-
-      /*
-      if (isFloat) {
-        g2.translate(or.x, or.y);
-      }*/
-
-      // g2.setColor(Color.GREEN);
-      // g2.fillRect(0, 0, renderable.getWidth(), 100);
-
-      this.renderable.paintTranslated(g2);
     } else {
       final Point orNoScroll = originalParent.getOriginRelativeToNoScroll(rparent);
 
-      // System.out.println("  orNoScroll: " + orNoScroll);
-      // System.out.println("  or        : " + or);
-
-      // final Rectangle bounds = originalParent.getClipBounds();
       final Rectangle bounds = getRelativeBounds();
-      // System.out.println("  clip bounds: " + bounds);
+      if ((bounds != null) && ((bounds.width <= 0) || (bounds.height <= 0))) {
+        return;
+      }
       Graphics g2;
       if (bounds != null) {
         final int tx = bounds.x + orNoScroll.x;
@@ -115,9 +116,6 @@ public class PositionedRenderable implements Renderable {
 
       g2.translate(or.x, or.y);
 
-      // g2.setColor(new java.awt.Color(0.5f, 0.5f, 0f, 0.8f));
-      // g2.fillRect(0, 0, bounds.width, bounds.height);
-
       try {
         this.renderable.paintTranslated(g2);
       } finally {
@@ -128,13 +126,19 @@ public class PositionedRenderable implements Renderable {
 
   private Rectangle getRelativeBounds() {
     final RCollection origParent = this.renderable.getOriginalParent();
-    RCollection current = origParent;
-    Rectangle currentBounds = current.getClipBoundsWithoutInsets();
     final RCollection parent = this.renderable.getParent();
-    while (current != parent) {
+    if ((origParent == null) || (parent == null) || (origParent == parent)) {
+      return null;
+    }
+    RCollection current = origParent;
+    Rectangle currentBounds = (current instanceof RBlockViewport) ? null : current.getClipBoundsWithoutInsets();
+    while ((current != null) && (current != parent)) {
       current = current.getParent();
-      if (current.getModelNode() instanceof HTMLHtmlElement) {
+      if ((current == null) || (current == parent) || (current.getModelNode() instanceof HTMLHtmlElement)) {
         break;
+      }
+      if (current instanceof RBlockViewport) {
+        continue;
       }
       final Rectangle newBounds = current.getClipBoundsWithoutInsets();
       if (newBounds != null) {
@@ -148,6 +152,28 @@ public class PositionedRenderable implements Renderable {
       }
     }
     return currentBounds;
+  }
+
+  @Nullable Rectangle getClipBoundsInParent() {
+    final ModelNode mn = this.renderable.getModelNode();
+    final RenderState rs = mn != null ? mn.getRenderState() : null;
+    final int pos = rs != null ? rs.getPosition() : RenderState.POSITION_STATIC;
+    final boolean isDelegatedWrapper = this.renderable instanceof TranslatedRenderable;
+    if (!isDelegatedWrapper && (isFloat || pos == RenderState.POSITION_ABSOLUTE || pos == RenderState.POSITION_FIXED)) {
+      return null;
+    }
+    final Rectangle bounds = getRelativeBounds();
+    if (bounds == null) {
+      return null;
+    }
+    final RCollection origParent = this.renderable.getOriginalParent();
+    final RCollection rparent = this.renderable.getParent();
+    if ((origParent == null) || (rparent == null)) {
+      return null;
+    }
+    final Point orNoScroll = origParent.getOriginRelativeToNoScroll(rparent);
+    return new Rectangle(bounds.x + orNoScroll.x, bounds.y + orNoScroll.y,
+        Math.max(0, bounds.width), Math.max(0, bounds.height));
   }
 
   @Override
@@ -174,12 +200,15 @@ public class PositionedRenderable implements Renderable {
 
   public Point getOffset() {
     final Point offset = new Point();
-    final int pos = this.renderable.getModelNode().getRenderState().getPosition();
+    final ModelNode mn = this.renderable.getModelNode();
+    final RenderState rs = mn != null ? mn.getRenderState() : null;
+    final int pos = rs != null ? rs.getPosition() : RenderState.POSITION_STATIC;
 
     final RCollection originalParent = this.renderable.getOriginalParent();
     final RCollection rparent = renderable.getParent();
     final Point or = originalParent.getOriginRelativeTo(rparent);
-    if (isFloat || pos == RenderState.POSITION_ABSOLUTE || pos == RenderState.POSITION_FIXED) {
+    if (!(this.renderable instanceof TranslatedRenderable)
+        && (isFloat || pos == RenderState.POSITION_ABSOLUTE || pos == RenderState.POSITION_FIXED)) {
       final Point some = getSome();
       if (some!= null) {
         offset.translate(some.x, some.y);

@@ -156,6 +156,10 @@ public interface BoundableRenderable extends Renderable {
 
   public int getZIndex();
 
+  default public boolean hasExplicitZIndex() {
+    return false;
+  }
+
   public void invalidateLayoutUpTree();
 
   public void setInnerWidth(Integer newWidth);
