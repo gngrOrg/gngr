@@ -253,7 +253,7 @@ public class RBlockViewport extends BaseRCollection {
       availw = 0;
     }
     int availh = desiredHeight - paddingInsets.top - paddingInsets.bottom;
-    if (availh == 0) {
+    if (availh < 0) {
       availh = 0;
     }
     this.availContentHeight = availh;
@@ -2026,7 +2026,7 @@ public class RBlockViewport extends BaseRCollection {
         return 0;
       }
       for (int i = 0; i < size; i++) {
-        final BoundableRenderable br = renderables.get(0);
+        final BoundableRenderable br = renderables.get(i);
         final int height = br.getHeight();
         if (height != 0) {
           return height;

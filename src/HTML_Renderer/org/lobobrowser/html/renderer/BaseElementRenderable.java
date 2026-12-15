@@ -298,10 +298,12 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       final HTMLElementImpl element = (HTMLElementImpl) rootNode;
       final CSS2Properties props = element.getCurrentStyle();
       final String valueText = propertyGetter.apply(props);
-      if ((valueText == null) || "".equals(valueText) || "none".equals(valueText) || (ignorePercentage && valueText.endsWith("%"))) {
+      if ((valueText == null) || "".equals(valueText) || "none".equalsIgnoreCase(valueText)
+          || "auto".equalsIgnoreCase(valueText) || (ignorePercentage && valueText.endsWith("%"))) {
         return null;
       }
-      return HtmlValues.getPixelSize(valueText, renderState, -1, baseValue);
+      final int px = HtmlValues.getPixelSize(valueText, renderState, -1, baseValue);
+      return px < 0 ? null : Integer.valueOf(px);
     } else {
       return null;
     }
@@ -403,10 +405,11 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       final HTMLElementImpl element = (HTMLElementImpl) rootNode;
       final CSS2Properties props = element.getCurrentStyle();
       final String widthText = props.getWidth();
-      if ((widthText == null) || "".equals(widthText)) {
+      if ((widthText == null) || "".equals(widthText) || "auto".equalsIgnoreCase(widthText)) {
         return -1;
       }
-      return HtmlValues.getPixelSize(widthText, renderState, -1, availWidth);
+      final int px = HtmlValues.getPixelSize(widthText, renderState, -1, availWidth);
+      return px < 0 ? -1 : px;
     } else {
       return -1;
     }
@@ -432,10 +435,11 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       final HTMLElementImpl element = (HTMLElementImpl) rootNode;
       final CSS2Properties props = element.getCurrentStyle();
       final String heightText = props.getHeight();
-      if ((heightText == null) || "".equals(heightText)) {
+      if ((heightText == null) || "".equals(heightText) || "auto".equalsIgnoreCase(heightText)) {
         return -1;
       }
-      return HtmlValues.getPixelSize(heightText, renderState, -1, availHeight);
+      final int px = HtmlValues.getPixelSize(heightText, renderState, -1, availHeight);
+      return px < 0 ? -1 : px;
     } else {
       return -1;
     }

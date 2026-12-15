@@ -245,103 +245,58 @@ class RUIControl extends BaseElementRenderable {
       widget.reset(availWidth, availHeight);
 
       final RenderState renderState = this.modelNode.getRenderState();
-      Insets paddingInsets = this.paddingInsets;
-      if (paddingInsets == null) {
-        paddingInsets = RBlockViewport.ZERO_INSETS;
-      }
-      Insets borderInsets = this.borderInsets;
-      if (borderInsets == null) {
-        borderInsets = RBlockViewport.ZERO_INSETS;
-      }
-      Insets marginInsets = this.marginInsets;
-      if (marginInsets == null) {
-        marginInsets = RBlockViewport.ZERO_INSETS;
-      }
-
-      final int actualAvailWidth = availWidth - paddingInsets.left - paddingInsets.right - borderInsets.left - borderInsets.right
-          - marginInsets.left - marginInsets.right;
-      final int actualAvailHeight = availHeight - paddingInsets.top - paddingInsets.bottom - borderInsets.top - borderInsets.bottom
-          - marginInsets.top - marginInsets.bottom;
+      final int percentBaseWidth = Math.max(0, availWidth);
+      final int percentBaseHeight = Math.max(0, availHeight);
 
       final int declaredWidth;
+      final Integer minWidth;
+      final Integer maxWidth;
       if (forcedW != null) {
-        declaredWidth = forcedW.intValue();
+        declaredWidth = Math.max(0, forcedW.intValue());
+        minWidth = null;
+        maxWidth = null;
       } else if (ignoreW) {
         declaredWidth = -1;
+        minWidth = null;
+        maxWidth = null;
       } else {
-        final Integer dw = this.getDeclaredWidth(renderState, actualAvailWidth);
+        final Integer dw = this.getDeclaredWidth(renderState, percentBaseWidth);
         declaredWidth = dw == null ? -1 : adjustWidthForBoxSizing(renderState, dw.intValue());
+        final Integer rawMaxW = getDeclaredMaxWidth(renderState, percentBaseWidth);
+        maxWidth = rawMaxW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(renderState, rawMaxW.intValue()));
+        final Integer rawMinW = getDeclaredMinWidth(renderState, percentBaseWidth);
+        minWidth = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(renderState, rawMinW.intValue()));
       }
 
       final int declaredHeight;
+      final Integer minHeight;
+      final Integer maxHeight;
       if (forcedH != null) {
-        declaredHeight = forcedH.intValue();
+        declaredHeight = Math.max(0, forcedH.intValue());
+        minHeight = null;
+        maxHeight = null;
       } else if (ignoreH) {
         declaredHeight = -1;
+        minHeight = null;
+        maxHeight = null;
       } else {
-        final Integer dh = this.getDeclaredHeight(renderState, actualAvailHeight);
+        final Integer dh = this.getDeclaredHeight(renderState, percentBaseHeight);
         declaredHeight = dh == null ? -1 : adjustHeightForBoxSizing(renderState, dh.intValue());
+        final Integer rawMaxH = getDeclaredMaxHeight(renderState, percentBaseHeight);
+        maxHeight = rawMaxH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(renderState, rawMaxH.intValue()));
+        final Integer rawMinH = getDeclaredMinHeight(renderState, percentBaseHeight);
+        minHeight = rawMinH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(renderState, rawMinH.intValue()));
       }
 
       this.declaredWidth = declaredWidth;
       this.declaredHeight = declaredHeight;
 
-      this.widthConstrained = declaredWidth != -1;
-      this.heightConstrained = declaredHeight != -1;
-
+      final Dimension contentSize = this.resolveContentSize(declaredWidth, declaredHeight, minWidth, maxWidth, minHeight, maxHeight);
       final Insets insets = this.getInsets(false, false);
-      int finalWidth = declaredWidth == -1 ? -1 : declaredWidth + insets.left + insets.right;
-      int finalHeight = declaredHeight == -1 ? -1 : declaredHeight + insets.top + insets.bottom;
-      if ((finalWidth == -1) || (finalHeight == -1)) {
-        final Dimension size = widget.getPreferredSize();
-        if (finalWidth == -1) {
-          finalWidth = size.width + insets.left + insets.right;
-        }
-        if (finalHeight == -1) {
-          finalHeight = size.height + insets.top + insets.bottom;
-        }
-      }
+      final int finalWidth = Math.max(0, contentSize.width) + insets.left + insets.right;
+      final int finalHeight = Math.max(0, contentSize.height) + insets.top + insets.bottom;
 
-      if (forcedW == null && !ignoreW) {
-        final Integer maxWidth = getDeclaredMaxWidth(renderState, actualAvailWidth);
-        if (maxWidth != null) {
-          if (finalWidth > maxWidth) {
-            finalWidth = maxWidth;
-            widthConstrained = true;
-          }
-        }
-      }
-      if (forcedW == null && !ignoreW) {
-        final Integer minWidth = getDeclaredMinWidth(renderState, actualAvailWidth);
-        if (minWidth != null) {
-          if (finalWidth < minWidth) {
-            finalWidth = minWidth;
-            widthConstrained = true;
-          }
-        }
-      }
-
-      if (forcedH == null && !ignoreH) {
-        final Integer maxHeight = getDeclaredMaxHeight(renderState, actualAvailHeight);
-        if (maxHeight != null) {
-          if (finalHeight > maxHeight) {
-            finalHeight = maxHeight;
-            heightConstrained = true;
-          }
-        }
-      }
-
-      if (forcedH == null && !ignoreH) {
-        final Integer minHeight = getDeclaredMinHeight(renderState, actualAvailHeight);
-        if (minHeight != null) {
-          if (finalHeight < minHeight) {
-            finalHeight = minHeight;
-            heightConstrained = true;
-          }
-        }
-      }
-
-      layoutValue = new LayoutValue(finalWidth, finalHeight);
+      layoutValue = new LayoutValue(finalWidth, finalHeight, this.widthConstrained, this.heightConstrained);
       if (!hasOverrides) {
         if (sizeOnly) {
           if (cachedLayout.size() > MAX_CACHE_SIZE) {
@@ -359,6 +314,45 @@ class RUIControl extends BaseElementRenderable {
     }
     this.width = layoutValue.width;
     this.height = layoutValue.height;
+    this.widthConstrained = layoutValue.widthConstrained;
+    this.heightConstrained = layoutValue.heightConstrained;
+  }
+
+  protected static int clampContentDimension(int value, final Integer min, final Integer max) {
+    if (max != null) {
+      value = Math.min(value, max.intValue());
+    }
+    if (min != null) {
+      value = Math.max(value, min.intValue());
+    }
+    return Math.max(0, value);
+  }
+
+  protected Dimension resolveContentSize(final int declaredWidth, final int declaredHeight,
+      final Integer minWidth, final Integer maxWidth,
+      final Integer minHeight, final Integer maxHeight) {
+    Dimension prefSize = null;
+    final int rawW;
+    if (declaredWidth != -1) {
+      rawW = declaredWidth;
+    } else {
+      prefSize = this.widget.getPreferredSize();
+      rawW = prefSize.width;
+    }
+    final int rawH;
+    if (declaredHeight != -1) {
+      rawH = declaredHeight;
+    } else {
+      if (prefSize == null) {
+        prefSize = this.widget.getPreferredSize();
+      }
+      rawH = prefSize.height;
+    }
+    final int contentW = clampContentDimension(rawW, minWidth, maxWidth);
+    final int contentH = clampContentDimension(rawH, minHeight, maxHeight);
+    this.widthConstrained = (declaredWidth != -1) || (contentW != rawW);
+    this.heightConstrained = (declaredHeight != -1) || (contentH != rawH);
+    return new Dimension(contentW, contentH);
   }
 
   /**
@@ -429,10 +423,15 @@ class RUIControl extends BaseElementRenderable {
   private static class LayoutValue {
     public final int width;
     public final int height;
+    public final boolean widthConstrained;
+    public final boolean heightConstrained;
 
-    public LayoutValue(final int width, final int height) {
+    public LayoutValue(final int width, final int height,
+        final boolean widthConstrained, final boolean heightConstrained) {
       this.width = width;
       this.height = height;
+      this.widthConstrained = widthConstrained;
+      this.heightConstrained = heightConstrained;
     }
   }
 
@@ -445,6 +444,14 @@ class RUIControl extends BaseElementRenderable {
 
   protected boolean isHeightConstrained() {
     return heightConstrained;
+  }
+
+  protected void setWidthConstrained(final boolean constrained) {
+    this.widthConstrained = constrained;
+  }
+
+  protected void setHeightConstrained(final boolean constrained) {
+    this.heightConstrained = constrained;
   }
 
   @Override

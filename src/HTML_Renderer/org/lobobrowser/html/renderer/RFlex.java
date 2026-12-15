@@ -372,8 +372,8 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       final boolean ignoreH = this.isIgnoreDeclaredHeight();
       final boolean suppressAutoMargins = this.isSuppressAutoMargins();
 
-      final int baseAvailW = Math.max(0, availWidth - (insetsNoScroll.left + insetsNoScroll.right));
-      final int baseAvailH = Math.max(0, availHeight - (insetsNoScroll.top + insetsNoScroll.bottom));
+      final int baseAvailW = Math.max(0, availWidth);
+      final int baseAvailH = Math.max(0, availHeight);
       final int tentativeAvailW = Math.max(0, availWidth - insetsW);
       final int tentativeAvailH = Math.max(0, availHeight - insetsH);
 

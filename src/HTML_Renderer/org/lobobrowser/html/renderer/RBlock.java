@@ -529,8 +529,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     Insets insets = this.getInsetsMarginBorder(hscroll, vscroll);
     int insetsTotalWidth = insets.left + insets.right;
     int insetsTotalHeight = insets.top + insets.bottom;
-    int tentativeAvailWidth = availWidth - paddingTotalWidth - insetsTotalWidth;
-    int tentativeAvailHeight = availHeight - paddingTotalHeight - insetsTotalHeight;
+    final int percentBaseWidth = Math.max(0, availWidth);
+    final int percentBaseHeight = Math.max(0, availHeight);
 
     final Integer forcedW = this.getForcedContentWidth();
     final Integer forcedH = this.getForcedContentHeight();
@@ -538,25 +538,12 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     final boolean ignoreH = this.isIgnoreDeclaredHeight();
     final boolean suppressAutoMargins = this.isSuppressAutoMargins();
 
-    final int origTentativeAvailWidth = tentativeAvailWidth;
-    final Integer rawMaxWidth = (forcedW != null || ignoreW) ? null : getDeclaredMaxWidth(renderState, tentativeAvailWidth);
+    final Integer rawMaxWidth = (forcedW != null || ignoreW) ? null : getDeclaredMaxWidth(renderState, percentBaseWidth);
     final Integer declaredMaxWidth = rawMaxWidth == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMaxWidth));
-    final Integer rawMaxHeight = (forcedH != null || ignoreH) ? null : getDeclaredMaxHeight(renderState, tentativeAvailHeight);
+    final Integer rawMaxHeight = (forcedH != null || ignoreH) ? null : getDeclaredMaxHeight(renderState, percentBaseHeight);
     final Integer declaredMaxHeight = rawMaxHeight == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMaxHeight));
-    if (declaredMaxWidth != null) {
-      tentativeAvailWidth = Math.min(tentativeAvailWidth, declaredMaxWidth);
-    }
-
-    /* Has no effect apparently, but worth checking out again, later.
-    if (declaredMaxHeight != null) {
-      tentativeAvailHeight = Math.min(tentativeAvailHeight, declaredMaxHeight);
-    }
-    */
 
     final boolean isHtmlElem = getModelNode() instanceof HTMLHtmlElement;
-    int actualAvailWidth = tentativeAvailWidth;
-
-    final int actualAvailHeight = tentativeAvailHeight;
     final Integer dw;
     final Integer dh;
     int declaredWidth;
@@ -573,10 +560,10 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       declaredWidth = -1;
       declaredMinWidth = null;
     } else {
-      final Integer rawDw = this.getDeclaredWidth(renderState, origTentativeAvailWidth);
+      final Integer rawDw = this.getDeclaredWidth(renderState, percentBaseWidth);
       dw = rawDw == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawDw.intValue()));
       declaredWidth = dw == null ? -1 : dw.intValue();
-      final Integer rawMinW = getDeclaredMinWidth(renderState, origTentativeAvailWidth);
+      final Integer rawMinW = getDeclaredMinWidth(renderState, percentBaseWidth);
       declaredMinWidth = rawMinW == null ? null : Integer.valueOf(adjustWidthForBoxSizing(rs, rawMinW.intValue()));
       if (dw != null) {
         if (declaredMaxWidth != null) {
@@ -597,10 +584,10 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       declaredHeight = -1;
       declaredMinHeight = null;
     } else {
-      final Integer rawDh = this.getDeclaredHeight(renderState, actualAvailHeight);
+      final Integer rawDh = this.getDeclaredHeight(renderState, percentBaseHeight);
       dh = rawDh == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawDh.intValue()));
       declaredHeight = dh == null ? -1 : dh.intValue();
-      final Integer rawMinH = getDeclaredMinHeight(renderState, tentativeAvailHeight);
+      final Integer rawMinH = getDeclaredMinHeight(renderState, percentBaseHeight);
       declaredMinHeight = rawMinH == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMinH.intValue()));
       if (dh != null) {
         if (declaredMaxHeight != null) {
@@ -672,15 +659,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       vscroll = true;
       insets = this.getInsetsMarginBorder(hscroll, vscroll);
       insetsTotalWidth = insets.left + insets.right;
-      actualAvailWidth = availWidth - paddingTotalWidth - insetsTotalWidth;
-      if (forcedW != null) {
-        declaredWidth = forcedW.intValue();
-      } else if (ignoreW) {
-        declaredWidth = -1;
-      } else {
-        final Integer dwNew = this.getDeclaredWidth(renderState, actualAvailWidth);
-        declaredWidth = dwNew == null ? -1 : adjustWidthForBoxSizing(rs, dwNew.intValue());
-      }
       desiredViewportWidth = tentativeWidth - insetsTotalWidth;
       if (blockFloatBounds != null) {
         viewportFloatBounds = new ShiftedFloatingBounds(blockFloatBounds, -insets.left, -insets.right, -insets.top);
