@@ -102,7 +102,7 @@ if [ ! -s "$PROFILE_DIR/port.dat" ]; then
 fi
 
 CPU_CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
-WINDOWS=$((CPU_CORES + 1))
+WINDOWS=$((CPU_CORES + 2))
 
 "$GRINDER_JAVA" -jar "$GRINDER_JAR" prepare
 "$GRINDER_JAVA" -jar "$GRINDER_JAR" compare gngr --windows="$WINDOWS" "$GRINDER_KEY" --baseLine="$BASELINES_DIR/gngr" --profileDir="$PROFILE_DIR" --uploadImg=y --keepAlive ${EXTRA_GRINDER_PARAMS:-}
