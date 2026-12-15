@@ -60,11 +60,7 @@ class RAnonTableCell extends RAbstractCell {
   protected Dimension doCellLayout(final int width, final int height, final boolean expandWidth, final boolean expandHeight,
       final boolean sizeOnly, final boolean useCache) {
     try {
-      /* TODO: This was being called along with the layout call. Investigate if the repeat calls serve some purpose.
-      this.doLayout(width, height, expandWidth, expandHeight, null, RenderState.OVERFLOW_NONE, RenderState.OVERFLOW_NONE, sizeOnly, useCache);
-      */
-      this.layout(width, height, expandWidth, expandHeight, null, sizeOnly);
-
+      this.doLayout(width, height, expandWidth, expandHeight, null, this.defaultOverflowX, this.defaultOverflowY, sizeOnly, useCache);
       return new Dimension(this.width, this.height);
     } finally {
       this.layoutUpTreeCanBeInvalidated = true;
@@ -72,9 +68,10 @@ class RAnonTableCell extends RAbstractCell {
     }
   }
 
+  @Override
   void clearLayoutCache() {
     // test method
-    // this.cachedLayout.clear();
+    super.clearLayoutCache();
   }
 
   // public void setCellPadding(int value) {

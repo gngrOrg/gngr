@@ -370,6 +370,9 @@ class RUIControl extends BaseElementRenderable {
     final int dw = RUIControl.this.declaredWidth;
     final int dh = RUIControl.this.declaredHeight;
     if ((dw == -1) || (dh == -1)) {
+      if (this.modelNode instanceof NodeImpl) {
+        ((NodeImpl) this.modelNode).bumpLayoutVersionUpTree();
+      }
       this.frameContext.delayedRelayout((NodeImpl) this.modelNode);
     } else {
       RUIControl.this.repaint();

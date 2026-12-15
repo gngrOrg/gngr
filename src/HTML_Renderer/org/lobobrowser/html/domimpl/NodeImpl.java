@@ -34,6 +34,7 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicIntegerFieldUpdater;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -74,12 +75,16 @@ import cz.vutbr.web.css.StyleSheet;
 public abstract class NodeImpl extends AbstractScriptableDelegate implements Node, ModelNode {
   private static final NodeImpl[] EMPTY_ARRAY = new NodeImpl[0];
   private static final @NonNull RenderState BLANK_RENDER_STATE = new StyleSheetRenderState(null);
+  private static final AtomicIntegerFieldUpdater<NodeImpl> LAYOUT_VERSION_UPDATER =
+      AtomicIntegerFieldUpdater.newUpdater(NodeImpl.class, "layoutVersion");
   protected static final Logger logger = Logger.getLogger(NodeImpl.class.getName());
   protected UINode uiNode;
   protected ArrayList<Node> nodeList;
   protected volatile Document document;
   // Last known index in parent's nodeList; only accessed while holding treeLock.
   private int childIndexHint = -1;
+  private volatile int layoutVersion = 0;
+  private volatile Object intrinsicSizeCache = null;
 
   /**
    * A tree lock is less deadlock-prone than a node-level lock. This is assigned
@@ -1159,7 +1164,37 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
     logger.log(Level.WARNING, message);
   }
 
+  public int getLayoutVersion() {
+    return this.layoutVersion;
+  }
+
+  /**
+   * Increments the layout version and clears cached intrinsic widths along the ancestor chain.
+   */
+  public void bumpLayoutVersionUpTree() {
+    NodeImpl cur = this;
+    while (cur != null) {
+      LAYOUT_VERSION_UPDATER.incrementAndGet(cur);
+      cur.intrinsicSizeCache = null;
+      final Node parent = cur.parentNode;
+      cur = (parent instanceof NodeImpl) ? (NodeImpl) parent : null;
+    }
+  }
+
+  public Object getIntrinsicSizeCache() {
+    return this.intrinsicSizeCache;
+  }
+
+  public void setIntrinsicSizeCache(final Object cache) {
+    this.intrinsicSizeCache = cache;
+  }
+
+  public void clearIntrinsicSizeCache() {
+    this.intrinsicSizeCache = null;
+  }
+
   public void informSizeInvalid() {
+    this.bumpLayoutVersionUpTree();
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
     if (doc != null) {
       doc.sizeInvalidated(this);
@@ -1175,6 +1210,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
   }
 
   public void informPositionInvalid() {
+    this.bumpLayoutVersionUpTree();
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
     if (doc != null) {
       doc.positionInParentInvalidated(this);
@@ -1183,6 +1219,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
 
   public void informInvalid() {
     // This is called when an attribute or child changes.
+    this.bumpLayoutVersionUpTree();
     this.forgetRenderState();
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
     if (doc != null) {
@@ -1192,6 +1229,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
 
   public void informStructureInvalid() {
     // This is called when an attribute or child changes.
+    this.bumpLayoutVersionUpTree();
     this.forgetRenderState();
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
     if (doc != null) {
@@ -1201,6 +1239,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
 
   protected void informNodeLoaded() {
     // This is called when an attribute or child changes.
+    this.bumpLayoutVersionUpTree();
     this.forgetRenderState();
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
     if (doc != null) {
@@ -1219,6 +1258,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
 
   public void informLayoutInvalid() {
     // This is called by the style properties object.
+    this.bumpLayoutVersionUpTree();
     this.forgetRenderState();
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
     if (doc != null) {
@@ -1277,6 +1317,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
 
   protected void forgetRenderState() {
     synchronized (this.treeLock) {
+      this.intrinsicSizeCache = null;
       if (this.renderState != null) {
         this.renderState = null;
         // Note that getRenderState() "validates"

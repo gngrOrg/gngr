@@ -26,13 +26,17 @@ package org.lobobrowser.html.renderer;
 import java.awt.Adjustable;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.AdjustmentEvent;
 import java.awt.event.AdjustmentListener;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Map;
+import java.util.Objects;
 
 import javax.swing.JScrollBar;
 
@@ -40,6 +44,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.ScrollLogicalPosition;
+import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.style.BlockRenderState;
@@ -58,7 +63,7 @@ import org.w3c.dom.html.HTMLHtmlElement;
  * {@link RBlockViewport}.
  */
 public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable {
-  // private static final int MAX_CACHE_SIZE = 10;
+  private static final int MAX_CACHE_SIZE = 10;
 
   protected final FrameContext frameContext;
   protected final int listNesting;
@@ -69,7 +74,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   // private int relativeOffsetX = 0;
   // private int relativeOffsetY = 0;
 
-  // protected final Map<LayoutKey, LayoutValue> cachedLayout = new Hashtable<>(5);
+  protected final Map<LayoutKey, LayoutValue> cachedLayout = new HashMap<>(5);
 
   protected RenderableSpot startSelection;
   protected RenderableSpot endSelection;
@@ -84,8 +89,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   protected int defaultOverflowX = RenderState.OVERFLOW_NONE;
   protected int defaultOverflowY = RenderState.OVERFLOW_NONE;
 
-  // private LayoutValue lastLayoutValue = null;
-  // private LayoutKey lastLayoutKey = null;
+  private LayoutKey lastLayoutKey = null;
+  private LayoutValue lastLayoutValue = null;
+  int forceLayoutCount = 0;
 
   public RBlock(final NodeImpl modelNode, final int listNesting, final UserAgentContext pcontext, final HtmlRendererContext rcontext,
       final FrameContext frameContext,
@@ -353,56 +359,55 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       final FloatingBoundsSource floatBoundsSource,
       final int defaultOverflowX, final int defaultOverflowY, final boolean sizeOnly, final boolean useCache) {
     // Expected to be invoked in the GUI thread.
-    final RenderState renderState = this.modelNode.getRenderState();
-    /*
+    final RenderState renderState = this.modelNode == null ? null : this.modelNode.getRenderState();
     final Font font = renderState == null ? null : renderState.getFont();
     final int whiteSpace = renderState == null ? RenderState.WS_NORMAL : renderState.getWhiteSpace();
     // Having whiteSpace == NOWRAP and having a NOWRAP override
     // are not exactly the same thing.
     final boolean overrideNoWrap = RenderThreadState.getState().overrideNoWrap;
+    final boolean hasOverrides = this.hasLayoutOverrides();
+    final int nodeLayoutVersion = (this.modelNode instanceof NodeImpl) ? ((NodeImpl) this.modelNode).getLayoutVersion() : 0;
+    final int docGlobalLayoutVersion = getDocGlobalLayoutVersion(this.modelNode);
     final LayoutKey key = new LayoutKey(availWidth, availHeight, expandWidth, expandHeight, floatBoundsSource, defaultOverflowX,
-        defaultOverflowY, whiteSpace, font, overrideNoWrap);
+        defaultOverflowY, whiteSpace, font, renderState, overrideNoWrap,
+        this.collapseTopMargin, this.collapseBottomMargin,
+        this.isParentWidthDeclared(), this.isParentHeightDeclared(),
+        nodeLayoutVersion, docGlobalLayoutVersion);
     final Map<LayoutKey, LayoutValue> cachedLayout = this.cachedLayout;
-    */
-    LayoutValue value;
-    /*
-    if (sizeOnly) {
-      value = useCache ? cachedLayout.get(key) : null;
-    } else {
-      if (Objects.equals(key, this.lastLayoutKey)) {
+    LayoutValue value = null;
+    if (useCache && !hasOverrides) {
+      if (sizeOnly) {
+        value = cachedLayout.get(key);
+      } else if (Objects.equals(key, this.lastLayoutKey)) {
         value = this.lastLayoutValue;
-      } else {
-        value = null;
       }
-    }*/
-    value = null;
+    }
     if (value == null) {
       value = this.forceLayout(renderState, availWidth, availHeight, expandWidth, expandHeight, floatBoundsSource, defaultOverflowX,
           defaultOverflowY, sizeOnly);
-      if (sizeOnly) {
-        // this.lastLayoutKey = null;
-        // this.lastLayoutValue = null;
-
-        /*
-        if (cachedLayout.size() > MAX_CACHE_SIZE) {
-          // Unlikely, but we should keep it bounded.
-          cachedLayout.clear();
+      if (hasOverrides) {
+        this.lastLayoutKey = null;
+        this.lastLayoutValue = null;
+      } else if (sizeOnly) {
+        this.lastLayoutKey = null;
+        this.lastLayoutValue = null;
+        if (!this.bodyLayout.hasExportableFloats()) {
+          if (cachedLayout.size() >= MAX_CACHE_SIZE) {
+            // Unlikely, but we should keep it bounded.
+            cachedLayout.clear();
+          }
+          cachedLayout.put(key, value);
         }
-        cachedLayout.put(key, value);
-        */
       } else {
-        // this.lastLayoutKey = key;
-        // this.lastLayoutValue = value;
+        this.lastLayoutKey = key;
+        this.lastLayoutValue = value;
       }
     } else {
-      /*
-      System.out.println("Cached layout for " + this);
-      final FloatingInfo finfo = getExportableFloatingInfo();
-      if (finfo != null) {
-        for ( ExportableFloat fi : finfo.floats) {
-          fi.pendingPlacement = true;
-        }
-      }*/
+      this.marginInsets = copyInsets(value.marginInsets);
+      this.borderInsets = value.borderInsets;
+      this.paddingInsets = value.paddingInsets;
+      this.marginTopOriginal = value.marginTopOriginal;
+      this.marginBottomOriginal = value.marginBottomOriginal;
     }
     this.width = value.width;
     this.height = value.height;
@@ -467,6 +472,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     // Expected to be invoked in the GUI thread.
     // TODO: Not necessary to do full layout if only expandWidth or
     // expandHeight change (specifically in tables).
+    this.forceLayoutCount++;
     RenderState rs = renderState;
     if (rs == null) {
       rs = new BlockRenderState(null);
@@ -483,7 +489,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     final NodeImpl node = (NodeImpl) this.modelNode;
     if (node == null) {
       final Insets insets = this.getInsetsMarginBorder(false, false);
-      return new LayoutValue(insets.left + insets.right, insets.bottom + insets.top, false, false);
+      return new LayoutValue(insets.left + insets.right, insets.bottom + insets.top, false, false,
+          copyInsets(this.marginInsets), this.borderInsets, this.paddingInsets,
+          this.marginTopOriginal, this.marginBottomOriginal);
     }
 
     Insets paddingInsets = this.paddingInsets;
@@ -614,31 +622,21 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     int tentativeHeight;
 
     // Step # 1: If there's no declared width and no width
-    // expansion has been requested, do a preliminary layout
-    // assuming that the scrollable region has width=0 and
-    // there's no wrapping.
+    // expansion has been requested, compute shrink-to-fit width
+    // from memoized min-content / max-content widths.
     tentativeWidth = declaredWidth == -1 ? availWidth : declaredWidth + insetsTotalWidth + paddingTotalWidth;
     tentativeHeight = declaredHeight == -1 ? availHeight : declaredHeight + insetsTotalHeight + paddingTotalHeight;
 
-    if ((declaredWidth == -1) && !expandWidth && (availWidth > (insetsTotalWidth + paddingTotalWidth))) {
-      final RenderThreadState state = RenderThreadState.getState();
-      final boolean prevOverrideNoWrap = state.overrideNoWrap;
-      if (!prevOverrideNoWrap) {
-        state.overrideNoWrap = true;
-        try {
-          final int desiredViewportWidth = paddingTotalWidth;
-          final int desiredViewportHeight = paddingTotalHeight;
-          bodyLayout.layout(desiredViewportWidth, desiredViewportHeight, paddingInsets, -1, null, true);
-          // If we find that the viewport is not as wide as we
-          // presumed, then we'll use that as a new tentative width.
-          if ((bodyLayout.width + insetsTotalWidth) < tentativeWidth) {
-            tentativeWidth = bodyLayout.width + insetsTotalWidth;
-            tentativeHeight = bodyLayout.height + insetsTotalHeight;
-          }
-        } finally {
-          state.overrideNoWrap = false;
-        }
+    if ((declaredWidth == -1) && !expandWidth) {
+      final IntrinsicWidths contentIW = this.getContentIntrinsicWidths();
+      final int shrinkContentW;
+      if (RenderThreadState.getState().overrideNoWrap) {
+        shrinkContentW = contentIW.maxContentWidth;
+      } else {
+        final int availContentW = Math.max(0, availWidth - insetsTotalWidth - paddingTotalWidth);
+        shrinkContentW = Math.min(Math.max(contentIW.minContentWidth, availContentW), contentIW.maxContentWidth);
       }
+      tentativeWidth = shrinkContentW + insetsTotalWidth + paddingTotalWidth;
     }
 
     // Step # 2: Do a layout with the tentativeWidth (adjusted if Step # 1 was done),
@@ -919,7 +917,9 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     }
 
     // setupRelativePosition(rs, availWidth);
-    return new LayoutValue(resultingWidth, resultingHeight, hscroll, vscroll);
+    return new LayoutValue(resultingWidth, resultingHeight, hscroll, vscroll,
+        copyInsets(this.marginInsets), this.borderInsets, this.paddingInsets,
+        this.marginTopOriginal, this.marginBottomOriginal);
   }
 
   /*
@@ -1423,9 +1423,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     // Threads.dumpStack(4);
     this.delayedPairs = null;
     super.invalidateLayoutLocal();
-    // this.cachedLayout.clear();
-    // this.lastLayoutKey = null;
-    // this.lastLayoutValue = null;
+    this.clearLayoutCache();
     final JScrollBar hScrollBar = this.hScrollBar;
     if (hScrollBar != null) {
       // Necessary
@@ -1866,7 +1864,38 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     this.defaultOverflowY = defaultOverflowY;
   }
 
-  /*
+  IntrinsicWidths getContentIntrinsicWidths() {
+    if (!(this.modelNode instanceof NodeImpl)) {
+      return IntrinsicWidths.ZERO;
+    }
+    return IntrinsicWidthCalculator.computeContentIntrinsicWidths(
+        (NodeImpl) this.modelNode, this, this.userAgentContext,
+        this.bodyLayout.getRendererContext(), this.frameContext);
+  }
+
+  void clearLayoutCache() {
+    this.cachedLayout.clear();
+    this.lastLayoutKey = null;
+    this.lastLayoutValue = null;
+  }
+
+  private static @Nullable Insets copyInsets(final @Nullable Insets insets) {
+    return insets == null ? null : new Insets(insets.top, insets.left, insets.bottom, insets.right);
+  }
+
+  private static int getDocGlobalLayoutVersion(final ModelNode modelNode) {
+    if (modelNode instanceof HTMLDocumentImpl) {
+      return ((HTMLDocumentImpl) modelNode).getGlobalLayoutVersion();
+    }
+    if (modelNode instanceof NodeImpl) {
+      final Object owner = ((NodeImpl) modelNode).getOwnerDocument();
+      if (owner instanceof HTMLDocumentImpl) {
+        return ((HTMLDocumentImpl) owner).getGlobalLayoutVersion();
+      }
+    }
+    return 0;
+  }
+
   private static class LayoutKey {
     public final int availWidth;
     public final int availHeight;
@@ -1875,14 +1904,24 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     public final int defaultOverflowY;
     public final int whitespace;
     public final Font font;
+    public final RenderState renderState;
     public final boolean expandWidth;
     public final boolean expandHeight;
-    public final boolean useDeclaredSize;
     public final boolean overrideNoWrap;
+    public final boolean collapseTopMargin;
+    public final boolean collapseBottomMargin;
+    public final boolean parentWidthDeclared;
+    public final boolean parentHeightDeclared;
+    public final int nodeLayoutVersion;
+    public final int docGlobalLayoutVersion;
 
     public LayoutKey(final int availWidth, final int availHeight, final boolean expandWidth, final boolean expandHeight,
         final FloatingBoundsSource floatBoundsSource,
-        final int defaultOverflowX, final int defaultOverflowY, final int whitespace, final Font font, final boolean overrideNoWrap) {
+        final int defaultOverflowX, final int defaultOverflowY, final int whitespace, final Font font,
+        final RenderState renderState, final boolean overrideNoWrap,
+        final boolean collapseTopMargin, final boolean collapseBottomMargin,
+        final boolean parentWidthDeclared, final boolean parentHeightDeclared,
+        final int nodeLayoutVersion, final int docGlobalLayoutVersion) {
       super();
       this.availWidth = availWidth;
       this.availHeight = availHeight;
@@ -1891,10 +1930,16 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       this.defaultOverflowY = defaultOverflowY;
       this.whitespace = whitespace;
       this.font = font;
+      this.renderState = renderState;
       this.expandWidth = expandWidth;
       this.expandHeight = expandHeight;
-      this.useDeclaredSize = true;
       this.overrideNoWrap = overrideNoWrap;
+      this.collapseTopMargin = collapseTopMargin;
+      this.collapseBottomMargin = collapseBottomMargin;
+      this.parentWidthDeclared = parentWidthDeclared;
+      this.parentHeightDeclared = parentHeightDeclared;
+      this.nodeLayoutVersion = nodeLayoutVersion;
+      this.docGlobalLayoutVersion = docGlobalLayoutVersion;
     }
 
     @Override
@@ -1909,29 +1954,51 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       return (other.availWidth == this.availWidth) && (other.availHeight == this.availHeight)
           && (other.defaultOverflowX == this.defaultOverflowX) && (other.defaultOverflowY == this.defaultOverflowY)
           && (other.whitespace == this.whitespace) && (other.expandWidth == this.expandWidth) && (other.expandHeight == this.expandHeight)
-          && (other.useDeclaredSize == this.useDeclaredSize) && (other.overrideNoWrap == this.overrideNoWrap)
-          && java.util.Objects.equals(other.font, this.font) && java.util.Objects.equals(other.floatBoundsSource, this.floatBoundsSource);
+          && (other.overrideNoWrap == this.overrideNoWrap)
+          && (other.collapseTopMargin == this.collapseTopMargin) && (other.collapseBottomMargin == this.collapseBottomMargin)
+          && (other.parentWidthDeclared == this.parentWidthDeclared) && (other.parentHeightDeclared == this.parentHeightDeclared)
+          && (other.nodeLayoutVersion == this.nodeLayoutVersion) && (other.docGlobalLayoutVersion == this.docGlobalLayoutVersion)
+          && (other.renderState == this.renderState)
+          && Objects.equals(other.font, this.font) && Objects.equals(other.floatBoundsSource, this.floatBoundsSource);
     }
 
     @Override
     public int hashCode() {
       final Font font = this.font;
-      return ((this.availWidth * 1000) + this.availHeight) ^ (font == null ? 0 : font.hashCode()) ^ (this.expandWidth ? 2 : 0)
-          ^ (this.expandHeight ? 1 : 0) ^ (this.whitespace << 2);
+      int h = (this.availWidth * 1000) + this.availHeight;
+      h ^= (font == null ? 0 : font.hashCode());
+      h ^= System.identityHashCode(this.renderState);
+      h ^= (this.expandWidth ? 2 : 0) ^ (this.expandHeight ? 1 : 0) ^ (this.overrideNoWrap ? 4 : 0);
+      h ^= (this.collapseTopMargin ? 8 : 0) ^ (this.collapseBottomMargin ? 16 : 0);
+      h ^= (this.parentWidthDeclared ? 32 : 0) ^ (this.parentHeightDeclared ? 64 : 0);
+      h ^= (this.whitespace << 7) ^ (this.nodeLayoutVersion * 31) ^ (this.docGlobalLayoutVersion * 17);
+      return h;
     }
-  } */
+  }
 
   private static class LayoutValue {
     public final int width;
     public final int height;
     public final boolean hasHScrollBar;
     public final boolean hasVScrollBar;
+    public final Insets marginInsets;
+    public final Insets borderInsets;
+    public final Insets paddingInsets;
+    public final @Nullable Integer marginTopOriginal;
+    public final @Nullable Integer marginBottomOriginal;
 
-    public LayoutValue(final int width, final int height, final boolean hasHScrollBar, final boolean hasVScrollBar) {
+    public LayoutValue(final int width, final int height, final boolean hasHScrollBar, final boolean hasVScrollBar,
+        final Insets marginInsets, final Insets borderInsets, final Insets paddingInsets,
+        final @Nullable Integer marginTopOriginal, final @Nullable Integer marginBottomOriginal) {
       this.width = width;
       this.height = height;
       this.hasHScrollBar = hasHScrollBar;
       this.hasVScrollBar = hasVScrollBar;
+      this.marginInsets = marginInsets;
+      this.borderInsets = borderInsets;
+      this.paddingInsets = paddingInsets;
+      this.marginTopOriginal = marginTopOriginal;
+      this.marginBottomOriginal = marginBottomOriginal;
     }
   }
 
@@ -2042,16 +2109,24 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   @Override
   protected void applyStyle(int availWidth, int availHeight, boolean updateLayout) {
     super.applyStyle(availWidth, availHeight, updateLayout);
-
+    if (!updateLayout) {
+      return;
+    }
+    this.marginTopOriginal = null;
+    this.marginBottomOriginal = null;
     if (collapseTopMargin) {
       final Insets mi = this.marginInsets;
-      this.marginTopOriginal = mi.top;
-      this.marginInsets = new Insets(0, mi.left, mi.bottom, mi.right);
+      if (mi != null) {
+        this.marginTopOriginal = mi.top;
+        this.marginInsets = new Insets(0, mi.left, mi.bottom, mi.right);
+      }
     }
     if (collapseBottomMargin) {
       final Insets mi = this.marginInsets;
-      this.marginBottomOriginal = mi.bottom;
-      this.marginInsets = new Insets(mi.top, mi.left, 0, mi.right);
+      if (mi != null) {
+        this.marginBottomOriginal = mi.bottom;
+        this.marginInsets = new Insets(mi.top, mi.left, 0, mi.right);
+      }
     }
   }
 

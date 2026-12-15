@@ -1383,6 +1383,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
 
   private static int measureMaxContentMainWidth(final BaseElementRenderable item, final Integer declH,
       final boolean ignoreDeclaredW, final int availItemH) {
+    if ((item instanceof RBlock) && (declH == null)) {
+      return ((RBlock) item).getContentIntrinsicWidths().maxContentWidth;
+    }
     final RenderThreadState state = RenderThreadState.getState();
     final boolean prevOverrideNoWrap = state.overrideNoWrap;
     final Boolean prevMinW = MIN_CONTENT_WIDTH_PASS.get();
@@ -1403,6 +1406,9 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
 
   private static int measureMinContentMainWidth(final BaseElementRenderable item, final Integer declH,
       final int availItemH) {
+    if ((item instanceof RBlock) && (declH == null)) {
+      return ((RBlock) item).getContentIntrinsicWidths().minContentWidth;
+    }
     final RenderThreadState state = RenderThreadState.getState();
     final boolean prevOverrideNoWrap = state.overrideNoWrap;
     final Boolean prevMinW = MIN_CONTENT_WIDTH_PASS.get();

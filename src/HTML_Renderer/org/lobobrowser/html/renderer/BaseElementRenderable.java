@@ -47,6 +47,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
+import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.domimpl.UINode;
 import org.lobobrowser.html.style.BackgroundInfo;
 import org.lobobrowser.html.style.BorderInfo;
@@ -63,6 +64,7 @@ import org.lobobrowser.ua.UserAgentContext.RequestKind;
 import org.lobobrowser.util.SecurityUtil;
 import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.gui.GUITasks;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.css.CSS2Properties;
 import org.w3c.dom.html.HTMLBodyElement;
@@ -181,6 +183,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   boolean hasLayoutOverrides() {
     return (this.forcedContentWidth != null) || (this.forcedContentHeight != null)
         || this.ignoreDeclaredWidth || this.ignoreDeclaredHeight
+        || this.suppressAutoMargins
         || (this.containingBlockPercentWidth != null) || (this.containingBlockPercentHeight != null);
   }
 
@@ -253,6 +256,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
 
   @Override
   protected void invalidateLayoutLocal() {
+    if (this.modelNode instanceof NodeImpl) {
+      ((NodeImpl) this.modelNode).clearIntrinsicSizeCache();
+    }
     final RenderState rs = this.modelNode.getRenderState();
     if (rs != null) {
       rs.invalidate();
@@ -301,7 +307,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     }
   }
 
-  private boolean isParentHeightDeclared() {
+  boolean isParentHeightDeclared() {
     if (this.containingBlockPercentHeight != null) {
       return true;
     }
@@ -325,7 +331,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     return false;
   }
 
-  private boolean isParentWidthDeclared() {
+  boolean isParentWidthDeclared() {
     if (this.containingBlockPercentWidth != null) {
       return true;
     }
@@ -594,8 +600,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       isRootBlock = true;
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) rootNode;
       // Need to get HTML tag, for bgcolor, etc.
-      // TODO: Use a faster / direct way to get the html element
-      rootElement = (HTMLElementImpl) doc.getElementsByTagName("html").item(0);
+      final Element docElement = doc.getDocumentElement();
+      rootElement = (docElement instanceof HTMLElementImpl) ? (HTMLElementImpl) docElement : null;
     } else {
       isRootBlock = false;
       if (rootNode instanceof HTMLElementImpl) {
@@ -1147,10 +1153,25 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   private static BackgroundInfo resolveBackgroundInfo(final ModelNode node, final RenderState rs) {
     if (node instanceof HTMLDocumentImpl) {
       final HTMLDocumentImpl doc = (HTMLDocumentImpl) node;
-      final HTMLElementImpl htmlElement = (HTMLElementImpl) doc.getElementsByTagName("html").item(0);
+      final Element docElement = doc.getDocumentElement();
+      final HTMLElementImpl htmlElement = (docElement instanceof HTMLElementImpl) ? (HTMLElementImpl) docElement : null;
       BackgroundInfo binfo = htmlElement == null ? null : htmlElement.getRenderState().getBackgroundInfo();
       if (binfo == null || (binfo.backgroundColor == null && binfo.backgroundImage == null)) {
-        final Node bodyNode = htmlElement != null ? htmlElement.getElementsByTagName("body").item(0) : doc.getBody();
+        Node bodyNode = null;
+        if (htmlElement != null) {
+          final NodeImpl[] children = htmlElement.getChildrenArray();
+          if (children != null) {
+            for (final NodeImpl child : children) {
+              if (child instanceof HTMLBodyElement) {
+                bodyNode = child;
+                break;
+              }
+            }
+          }
+        }
+        if (bodyNode == null) {
+          bodyNode = doc.getBody();
+        }
         if (bodyNode instanceof HTMLElementImpl) {
           binfo = ((HTMLElementImpl) bodyNode).getRenderState().getBackgroundInfo();
         }

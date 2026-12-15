@@ -64,7 +64,7 @@ class RWord extends BaseBoundableRenderable {
     this.width = fontMetrics.stringWidth(renderedWord);
   }
 
-  private static String transformText(final String word, final int textTransform) {
+  static String transformText(final String word, final int textTransform) {
     String string;
     switch (textTransform) {
     case RenderState.TEXTTRANSFORM_CAPITALIZE:

@@ -199,6 +199,14 @@ public class RBlockViewport extends BaseRCollection {
     return this.availContentWidth;
   }
 
+  boolean hasExportableFloats() {
+    return (this.exportableFloats != null) && !this.exportableFloats.isEmpty();
+  }
+
+  HtmlRendererContext getRendererContext() {
+    return this.rendererContext;
+  }
+
   private int initCollapsibleMargin() {
     final Object parent = this.parent;
     if (!(parent instanceof RBlock)) {
@@ -3214,21 +3222,22 @@ public class RBlockViewport extends BaseRCollection {
     }
     this.floatBounds = new FloatingViewportBounds(prevBounds, leftFloat, newY, offsetFromBorder, renderable.getHeight());
 
-    if (ef.pendingPlacement && getPosition(modelNode) != RenderState.POSITION_STATIC) {
+    boolean pending = ef.pendingPlacement;
+    if (pending && getPosition(modelNode) != RenderState.POSITION_STATIC) {
       // System.out.println("Adding float as renderable to " + this);
       addFloat(renderable, newX, newY);
-      ef.pendingPlacement = false;
+      pending = false;
     }
 
     if (this.isFloatLimit()) {
       // this.addPositionedRenderable(renderable, true, true, false);
-      if (ef.pendingPlacement) {
+      if (pending) {
         // System.out.println("  r: " + renderable);
         addFloat(renderable, newX, newY);
-        ef.pendingPlacement = false;
+        pending = false;
       }
     } else {
-      this.addExportableFloat(renderable, leftFloat, newX, newY, ef.pendingPlacement);
+      this.addExportableFloat(renderable, leftFloat, newX, newY, pending);
     }
   }
 

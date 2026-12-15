@@ -150,6 +150,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   private java.net.URL documentURL;
   protected final StyleSheetManager styleSheetManager = new StyleSheetManager();
   private final String contentType;
+  private final AtomicInteger globalLayoutVersion = new AtomicInteger(0);
 
   private WritableLineReader reader;
 
@@ -1170,10 +1171,16 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     }
   }
 
+  public int getGlobalLayoutVersion() {
+    return this.globalLayoutVersion.get();
+  }
+
   /**
    * Informs listeners that the whole document has been invalidated.
    */
   public void allInvalidated() {
+    this.globalLayoutVersion.incrementAndGet();
+    this.clearIntrinsicSizeCache();
     final ArrayList<DocumentNotificationListener> listenersList = this.documentNotificationListeners;
     int size;
     synchronized (listenersList) {
