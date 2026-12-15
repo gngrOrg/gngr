@@ -333,7 +333,21 @@ public class HarnessNetworkRequest implements NetworkRequest {
     }
   }
 
+  static void drainQuietly(final InputStream in) {
+    if (in == null) {
+      return;
+    }
+    try (in) {
+      final byte[] buf = new byte[4096];
+      while (in.read(buf) != -1) {
+        // Drain body so HttpURLConnection can reuse persistent keep-alive sockets.
+      }
+    } catch (final IOException ignored) {
+    }
+  }
+
   private void executeRequest() {
+    HttpURLConnection httpConn = null;
     try {
       final URL url = this.requestURL;
       if (url == null) {
@@ -346,7 +360,7 @@ public class HarnessNetworkRequest implements NetworkRequest {
         conn.setRequestProperty(header.getKey(), header.getValue());
       }
       if (conn instanceof HttpURLConnection) {
-        final HttpURLConnection httpConn = (HttpURLConnection) conn;
+        httpConn = (HttpURLConnection) conn;
         httpConn.setRequestMethod(method);
         httpConn.setInstanceFollowRedirects(true);
         httpConn.connect();
@@ -363,10 +377,19 @@ public class HarnessNetworkRequest implements NetworkRequest {
 
       changeReadyState(STATE_LOADED);
 
-      try (InputStream in = (status >= 400 && conn instanceof HttpURLConnection)
-          ? ((HttpURLConnection) conn).getErrorStream()
-          : conn.getInputStream()) {
-        this.responseBytes = (in != null) ? in.readAllBytes() : new byte[0];
+      if (httpConn != null && status >= 400) {
+        try (InputStream err = httpConn.getErrorStream()) {
+          this.responseBytes = (err != null) ? err.readAllBytes() : new byte[0];
+        }
+      } else {
+        try (InputStream in = conn.getInputStream()) {
+          this.responseBytes = (in != null) ? in.readAllBytes() : new byte[0];
+        } catch (final IOException ioe) {
+          if (httpConn != null) {
+            drainQuietly(httpConn.getErrorStream());
+          }
+          throw ioe;
+        }
       }
 
       // Pre-decode image if possible
@@ -381,6 +404,9 @@ public class HarnessNetworkRequest implements NetworkRequest {
 
       changeReadyState(STATE_COMPLETE);
     } catch (Exception e) {
+      if (httpConn != null) {
+        drainQuietly(httpConn.getErrorStream());
+      }
       logger.log(Level.FINE, "Failed to load resource: " + requestURL, e);
       this.status = 500;
       this.statusText = e.getMessage() != null ? e.getMessage() : "Error";

@@ -57,6 +57,7 @@ public final class RenderHarnessMain {
   private static volatile File activePortFile = null;
   private static volatile ServerSocket activeReuseServer = null;
   private static volatile boolean protocolHandlersRegistered = false;
+  private static volatile boolean lookAndFeelInitialized = false;
 
   /**
    * Registers the {@code data:} URL stream handler for standalone Render Harness execution.
@@ -153,13 +154,7 @@ public final class RenderHarnessMain {
     // Initialize Look & Feel once on EDT
     final int initW = width;
     final int initH = height;
-    try {
-      SwingUtilities.invokeAndWait(RenderHarnessMain::initLookAndFeel);
-    } catch (InvocationTargetException | InterruptedException e) {
-      logger.log(Level.SEVERE, "Failed to initialize Look & Feel", e);
-      System.exit(1);
-      return;
-    }
+    ensureLookAndFeelInitialized();
 
     // Reuse server loop
     final String finalGrinderKey = grinderKey;
@@ -307,6 +302,26 @@ public final class RenderHarnessMain {
         };
       }
     };
+  }
+
+  static synchronized void ensureLookAndFeelInitialized() {
+    if (lookAndFeelInitialized) {
+      return;
+    }
+    if (SwingUtilities.isEventDispatchThread()) {
+      initLookAndFeel();
+      lookAndFeelInitialized = true;
+      return;
+    }
+    try {
+      SwingUtilities.invokeAndWait(RenderHarnessMain::initLookAndFeel);
+      lookAndFeelInitialized = true;
+    } catch (final InterruptedException e) {
+      Thread.currentThread().interrupt();
+      logger.log(Level.WARNING, "Interrupted initializing Look & Feel", e);
+    } catch (final InvocationTargetException e) {
+      logger.log(Level.WARNING, "Failed to initialize Look & Feel", e);
+    }
   }
 
   private static void initLookAndFeel() {

@@ -1,8 +1,8 @@
 # Render_Harness Design Overview
 
-Scope: src/Render_Harness/ (5 Java files, ~1.9k LOC; standalone offscreen Grinder rendering harness that drives HTML_Renderer directly without browser chrome, Platform_Core's RequestEngine/cache/cookies, RequestManager firewall, SecurityManager, or JavaScript).
+Scope: src/Render_Harness/ (10 Java files, ~5.4k LOC; standalone offscreen Grinder rendering harness and batch reftest runner that drive HTML_Renderer directly without browser chrome, Platform_Core's RequestEngine/cache/cookies, RequestManager firewall, SecurityManager, or JavaScript).
 Prefix shorthand: o.l. = org.lobobrowser., o.l.h. = org.lobobrowser.harness..
-Entrypoint & launch: o.l.h.RenderHarnessMain, invoked via ant -f src/build.xml run-harness (or ant -f src/Render_Harness/build.xml run); default target of misc/runTest.sh and misc/runHarnessTest.sh.
+Entrypoint & launch: o.l.h.RenderHarnessMain, invoked via ant -f src/build.xml run-harness (or ant -f src/Render_Harness/build.xml run) for Grinder TCP mode; o.l.h.ReftestRunner, invoked via misc/runReftest.sh (or ant -f src/build.xml run-reftest) for pull-based batch reftesting and comparison.
 Dependencies:
 - Direct imports: HTML_Renderer (HtmlPanel, HtmlBlockPanel, HtmlRendererContext, BrowserFrame, FormInput, HtmlObject, HTMLDocumentImpl, DocumentBuilderImpl, InputSourceImpl), Platform_Public_API (UserAgentContext, NetworkRequest, NetworkRequestEvent, NetworkRequestListener, ImageResponse), Common (org.lobobrowser.protocol.data.Handler), JDK 11 (java.awt.*, javax.swing.*, javax.imageio.ImageIO, java.net.*, org.w3c.dom.*), org.eclipse.jdt.annotation (@NonNull).
 - Transitive build/runtime classpath (build.xml): Common, Platform_Core + Platform_Core/lib/*, and all 8 JARs in XAMJ_Build/ (needed by HTML_Renderer at runtime; Render_Harness itself imports nothing from Platform_Core or Primary_Extension).
@@ -11,12 +11,17 @@ Dependencies:
 
 | File (src/Render_Harness/) | LOC | Role |
 |---|---:|---|
-| org/lobobrowser/harness/RenderHarnessMain.java | 308 | CLI/sysprop entrypoint, `data:` URL handler registration (`registerProtocolHandlers`), port.dat creation & shutdown cleanup, 127.0.0.1 Grinder auth/discovery server, offscreen HtmlPanel/window factory (`createOffscreenHtmlPanel`, `createOffscreenWindow`) |
-| org/lobobrowser/harness/HarnessServer.java | 970 | Concurrent single-port multi-window Grinder command server (`NEW_WINDOW`, `WIN <id> ...`, `TO`, `SET_SIZE`, `SCREENSHOT`, `CLOSE`, `QUIT`), URL/file path resolver (`resolveURL`), load/layout/paint synchronization, PNG capture |
-| org/lobobrowser/harness/HarnessHtmlRendererContext.java | 514 | Minimal HtmlRendererContext: tracks currentURL, supports resizeTo/resizeBy, jobsFinished callback, getFrames() delegation, and offscreen BrowserFrame (<iframe>/<frame>) loading with per-frame child contexts |
-| org/lobobrowser/harness/HarnessNetworkRequest.java | 423 | Synchronous NetworkRequest over java.net.URLConnection; tracks per-context active request counter (with static fallback), pre-decodes images via ImageIO.read(); no caching, cookies, SRI, or security checks |
-| org/lobobrowser/harness/HarnessUserAgentContext.java | 145 | Permissive UserAgentContext with per-window active request counter: isRequestPermitted() always true, external/internal CSS enabled, cookies & scripting disabled (false), isMedia() matches screen/all |
-| build.xml, .classpath, .project | — | Ant build/run config (run forwards gngr.grinder.key and gngr.profile to RenderHarnessMain) and Eclipse metadata |
+| org/lobobrowser/harness/RenderHarnessMain.java | 370 | CLI/sysprop entrypoint, `data:` URL handler registration (`registerProtocolHandlers`), idempotent L&F init (`ensureLookAndFeelInitialized`), port.dat creation & shutdown cleanup, 127.0.0.1 Grinder auth/discovery server, offscreen HtmlPanel/window factory |
+| org/lobobrowser/harness/OffscreenRenderSession.java | 602 | Shared per-window offscreen rendering session (`load`, `setSize`, `renderImage`, `clear`), URL/MIME/charset resolution, layout/network/subframe paint-readiness waits, EDT `layoutComponentTree` |
+| org/lobobrowser/harness/HarnessServer.java | 642 | Concurrent single-port multi-window Grinder command server (`NEW_WINDOW`, `WIN <id> ...`, `TO`, `SET_SIZE`, `SCREENSHOT`, `CLOSE`, `QUIT`), delegating per-window rendering to `OffscreenRenderSession` |
+| org/lobobrowser/harness/HarnessHtmlRendererContext.java | 514 | Minimal HtmlRendererContext: tracks currentURL, supports resizeTo/resizeBy, jobsFinished callback, getFrames() delegation, and offscreen BrowserFrame (`<iframe>`/`<frame>`) loading with per-frame child contexts |
+| org/lobobrowser/harness/HarnessNetworkRequest.java | 449 | Synchronous NetworkRequest over java.net.URLConnection (draining HTTP error streams for keep-alive reuse); tracks per-context active request counter (with static fallback), pre-decodes images via ImageIO.read() |
+| org/lobobrowser/harness/HarnessUserAgentContext.java | 143 | Permissive UserAgentContext with per-window active request counter: isRequestPermitted() always true, external/internal CSS enabled, cookies & scripting disabled (false), isMedia() matches screen/all |
+| org/lobobrowser/harness/SimpleJson.java | 489 | Zero-dependency RFC 8259 JSON parser and compact/pretty serializer |
+| org/lobobrowser/harness/ImageComparator.java | 303 | In-process `BufferedImage` pixel comparison (`grinder-fuzzy` parity default and `--exact`), `diffBBox` calculation, red-highlight `diff.png` generator, multi-ref `match` (OR) / `mismatch` (AND) evaluation |
+| org/lobobrowser/harness/LayoutDumper.java | 204 | Same-JVM render-tree inspector dumping `RBlock`/`RBlockViewport`/`PositionedRenderable` bounds, visual bounds, z-index, scrollbars, and clip bounds on the EDT |
+| org/lobobrowser/harness/ReftestRunner.java | 1636 | Pull-based batch reftest CLI (`--server`, `--manifest`, `--test`/`--ref`, `--urls`), official/archive/dev baseline diffing, reference-grouped `RefImageCache`, worker pool, failure artifact & layout dump writer |
+| build.xml, .classpath, .project | — | Ant build/run config (`run` for Grinder TCP mode, `run-reftest` for `ReftestRunner`) and Eclipse metadata |
 
 ## 2. Discovery, Command & Rendering Pipeline
 
@@ -84,6 +89,17 @@ HarnessServer (daemon thread "HarnessGrinderServer", dispatches connections to c
 - Speaks the same wire protocol (port.dat, GRINDER <passkey>, NEW_WINDOW/WIN <id> .../TO/SET_SIZE/SCREENSHOT/CLOSE/QUIT) so misc/GrinderTestClient.java, Grinder, and multi-worker clients work against both targets.
 - Faster and isolated for CSS/layout regression testing: skips PlatformInit, ExtensionManager, OkHttp, H2/jOOQ DB, RequestManager firewall, LocalSecurityPolicy, and browser chrome.
 
+### 3.5 Inverted Batch Reftest Runner (`ReftestRunner` & `misc/runReftest.sh`)
+- `ReftestRunner` runs in-process without `port.dat` or TCP sockets, pulling manifests/baselines from Grinder (`grinder serve`, e.g. `http://127.0.0.1:3010`) or running ad-hoc pairs (`--test`/`--ref`) and raw URLs (`--urls`), rendering via pooled `OffscreenRenderSession` instances, and comparing `BufferedImage`s in memory:
+  - **CI parity defaults:** `800×800` viewport, `96 DPI` (under `xvfb-run -a -s "-dpi 96 -screen 0 900x900x24"` in `misc/runReftest.sh`), and `grinder-fuzzy` comparison (`channelThreshold=10`, `failureThreshold=25`, `failureScale=1.0`, overridable via `--exact` / `--failure-scale` with parity warnings).
+  - **Baseline handling:** `--server=<url>` compares against `/api/baselines/official/gngr/results.json` by default (falling back to `/api/baselines/latest/results.json?browser=gngr` if unavailable). `--baseline` accepts URLs, local files (projected API, raw Grinder `{ meta, css21-reftests }`, or `ReftestRunner` `<out>/results.json`), or shorthands (`official`, `official/<browser>`, `latest`, `<runId>`). Refuses `--out` paths inside `grinder-report/`.
+  - **Reference grouping & cache:** Sorts filtered tests by primary reference URL with a bounded LRU + single-flight `RefImageCache` (default 24 entries) and worker pool (default 2 workers; `--workers=2..4`).
+  - **Diagnostics:** `--dump-layout-on-fail` / `--dump-layout` emits `LayoutDumper` trees (`layout.txt` when `--out` is set, or stdout otherwise) alongside failure-only `actual.png`, `ref.png`, `diff.png`, and `<out>/results.json`.
+- Quick examples:
+  - `misc/runReftest.sh --server=http://127.0.0.1:3010 --tests=z-index-abspos-001.xht --fail-on-regression`
+  - `misc/runReftest.sh --no-build --server=http://127.0.0.1:3010 --filter="^float-" --workers=4 --dump-layout-on-fail --out=tmp-reftest-out`
+  - `misc/runReftest.sh --test=/path/to/test.xht --ref=/path/to/ref.xht --out=tmp-reftest-out`
+
 ## 4. Threading, Invariants & Known Quirks
 
 - **Threads:** main runs the reuse accept loop; each accepted GRINDER session spawns daemon thread HarnessGrinderServer, which dispatches incoming command sockets to daemon worker threads (`HarnessGrinderServer-worker-*`) serialized per window via a `ReentrantLock`; HTMLDocumentImpl.finishModifications() spawns its job thread; all Swing sizing/layout/painting/isReadyToPaint()/clearDocument() calls are marshaled synchronously to EDT via SwingUtilities.invokeAndWait().
@@ -100,9 +116,12 @@ HarnessServer (daemon thread "HarnessGrinderServer", dispatches connections to c
 |---|---|
 | Startup flags, port.dat, Grinder auth handshake | org/lobobrowser/harness/RenderHarnessMain.java |
 | Offscreen HtmlPanel/HtmlBlockPanel layout workaround | org/lobobrowser/harness/RenderHarnessMain.java (createOffscreenHtmlPanel) |
+| Offscreen loading, rendering, URL/MIME/charset resolution | org/lobobrowser/harness/OffscreenRenderSession.java |
 | Grinder commands (TO, SET_SIZE, SCREENSHOT, CLOSE, QUIT) | org/lobobrowser/harness/HarnessServer.java |
-| Path/URL & MIME/charset resolution | org/lobobrowser/harness/HarnessServer.java (resolveURL, handleTo) |
+| Inverted batch reftest CLI, manifest/baseline loading | org/lobobrowser/harness/ReftestRunner.java |
+| Pixel comparison (`grinder-fuzzy` / `--exact`) & diff PNGs | org/lobobrowser/harness/ImageComparator.java |
+| Same-JVM layout tree dump (`--dump-layout-on-fail`) | org/lobobrowser/harness/LayoutDumper.java |
 | Subresource HTTP/file loading & active request tracking | org/lobobrowser/harness/HarnessNetworkRequest.java |
 | UA capabilities, CSS/media/JS toggles | org/lobobrowser/harness/HarnessUserAgentContext.java |
 | Renderer callbacks & <iframe> handling | org/lobobrowser/harness/HarnessHtmlRendererContext.java |
-| Ant target & smoke/regression scripts | build.xml, ../build.xml (run-harness), ../../misc/runHarnessTest.sh, ../../misc/runTest.sh |
+| Ant targets & Xvfb wrappers | build.xml, ../build.xml (`run-harness`, `run-reftest`), ../../misc/runReftest.sh, ../../misc/runHarnessTest.sh, ../../misc/runTest.sh |

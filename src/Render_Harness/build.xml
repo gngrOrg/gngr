@@ -89,4 +89,12 @@
             <classpath refid="Render_Harness.classpath"/>
         </java>
     </target>
+
+    <target name="run-reftest" depends="build">
+        <java classname="org.lobobrowser.harness.ReftestRunner" failonerror="true" fork="yes">
+            <jvmarg line="-Dfile.encoding=utf-8"/>
+            <arg line="${reftest.args}" if:set="reftest.args"/>
+            <classpath refid="Render_Harness.classpath"/>
+        </java>
+    </target>
 </project>

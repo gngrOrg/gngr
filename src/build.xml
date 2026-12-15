@@ -28,6 +28,13 @@
     </subant>
   </target>
 
+  <target name="run-reftest" depends="build">
+    <subant target="run-reftest">
+      <fileset dir="." includes="Render_Harness/build.xml"/>
+      <property name="reftest.args" value="${reftest.args}" if:set="reftest.args"/>
+    </subant>
+  </target>
+
   <target name="test" depends="build">
     <ant antfile="../test/build.xml" dir="../test" inheritAll="false" target="test">
       <property name="module" value="${module}" if:set="module"/>

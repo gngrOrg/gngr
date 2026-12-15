@@ -12,11 +12,17 @@ description: >-
 
 Follow this workflow when diagnosing a failing layout test or reftest mismatch in `HTML_Renderer`.
 
-## 1. Compare Test and Reference Source
+## 1. Compare Test, Reference Source, and Fast Visual Diff (`misc/runReftest.sh`)
 
 0. **When triaging a batch reftest report (`results.json`):** Diff current vs. baseline `{id: pass}` results (only reading paths outside the repo when explicitly provided or approved per `AGENTS.md`), cluster regressions by test family/CSS feature, inspect one representative test/reference pair per cluster, and spot-check representative progressions touching the same layout path before finalizing a fix.
-1. Inspect the failing test markup/CSS and locate its `<link rel="match" ...>` reference document to confirm the expected visual result.
-2. Check whether `RBlock`, `DelayedPair`, `RFlex`, `RTable`, `RUIControl`, or `RLine` owns the behavior under test (see `docs/HTML_Renderer.md`).
+1. **Quick 96 DPI visual reproduction via `misc/runReftest.sh`:** When Grinder's read-only HTTP server (`grinder serve`) is available (default `http://127.0.0.1:3010`), or on a local `--test`/`--ref` pair, run `ReftestRunner` under 96 DPI Xvfb before writing custom scripts:
+   ```sh
+   misc/runReftest.sh --server=http://127.0.0.1:3010 --tests=<test.xht> --dump-layout-on-fail --out=<scratch-dir>
+   ```
+   - Compares against the checked-in `official/gngr` baseline by default (`--baseline=latest` or `--baseline=<runId>` selects run archives); writes `actual.png`, `ref.png`, `diff.png`, and `layout.txt` (both actual & reference `RBlock`/`RBlockViewport`/`PositionedRenderable` trees) on failures.
+   - Pass `--no-build` on repeated queries and `--filter` / `--only-baseline-fail` / `--fail-on-regression` (`--workers=2..4`) for fast batch regression checks after edits.
+2. Inspect the failing test markup/CSS and locate its `<link rel="match" ...>` reference document to confirm the expected visual result.
+3. Check whether `RBlock`, `DelayedPair`, `RFlex`, `RTable`, `RUIControl`, or `RLine` owns the behavior under test (see `docs/HTML_Renderer.md`).
 
 ## 2. Run a One-Off Java Layout/Style Inspector
 

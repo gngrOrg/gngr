@@ -1,5 +1,7 @@
 # One-off GUI tests
 
+> **Fast CSS reftest tip:** For offscreen CSS/layout reftests without browser chrome or JS, see [docs/Render_Harness.md](Render_Harness.md) (`misc/runReftest.sh`) to compare tests directly at 96 DPI and dump failure diffs and layout trees.
+
 ## Running gngr without a physical display
 
 Run GUI tests under Xvfb. Do not set java.awt.headless=true: gngr uses Swing
