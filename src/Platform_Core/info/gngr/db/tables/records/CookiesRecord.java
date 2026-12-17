@@ -9,7 +9,7 @@ package info.gngr.db.tables.records;
 @java.lang.SuppressWarnings({ "all", "unchecked", "rawtypes" })
 public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.db.tables.records.CookiesRecord>
     implements
-    org.jooq.Record8<java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Long, java.lang.Long> {
+    org.jooq.Record9<java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Boolean, java.lang.Long, java.lang.Long> {
 
   private static final long serialVersionUID = -1249579634;
 
@@ -98,31 +98,45 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
   }
 
   /**
+   * Setter for <code>PUBLIC.COOKIES.HOSTONLY</code>.
+   */
+  public void setHostonly(final java.lang.Boolean value) {
+    setValue(6, value);
+  }
+
+  /**
+   * Getter for <code>PUBLIC.COOKIES.HOSTONLY</code>.
+   */
+  public java.lang.Boolean getHostonly() {
+    return (java.lang.Boolean) getValue(6);
+  }
+
+  /**
    * Setter for <code>PUBLIC.COOKIES.CREATIONTIME</code>.
    */
   public void setCreationtime(final java.lang.Long value) {
-    setValue(6, value);
+    setValue(7, value);
   }
 
   /**
    * Getter for <code>PUBLIC.COOKIES.CREATIONTIME</code>.
    */
   public java.lang.Long getCreationtime() {
-    return (java.lang.Long) getValue(6);
+    return (java.lang.Long) getValue(7);
   }
 
   /**
    * Setter for <code>PUBLIC.COOKIES.EXPIRATIONTIME</code>.
    */
   public void setExpirationtime(final java.lang.Long value) {
-    setValue(7, value);
+    setValue(8, value);
   }
 
   /**
    * Getter for <code>PUBLIC.COOKIES.EXPIRATIONTIME</code>.
    */
   public java.lang.Long getExpirationtime() {
-    return (java.lang.Long) getValue(7);
+    return (java.lang.Long) getValue(8);
   }
 
   // -------------------------------------------------------------------------
@@ -133,28 +147,28 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    * {@inheritDoc}
    */
   @Override
-  public org.jooq.Record2<java.lang.String, java.lang.String> key() {
-    return (org.jooq.Record2) super.key();
+  public org.jooq.Record3<java.lang.String, java.lang.String, java.lang.String> key() {
+    return (org.jooq.Record3) super.key();
   }
 
   // -------------------------------------------------------------------------
-  // Record8 type implementation
+  // Record9 type implementation
   // -------------------------------------------------------------------------
 
   /**
    * {@inheritDoc}
    */
   @Override
-  public org.jooq.Row8<java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Long, java.lang.Long> fieldsRow() {
-    return (org.jooq.Row8) super.fieldsRow();
+  public org.jooq.Row9<java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Boolean, java.lang.Long, java.lang.Long> fieldsRow() {
+    return (org.jooq.Row9) super.fieldsRow();
   }
 
   /**
    * {@inheritDoc}
    */
   @Override
-  public org.jooq.Row8<java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Long, java.lang.Long> valuesRow() {
-    return (org.jooq.Row8) super.valuesRow();
+  public org.jooq.Row9<java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Boolean, java.lang.Boolean, java.lang.Boolean, java.lang.Long, java.lang.Long> valuesRow() {
+    return (org.jooq.Row9) super.valuesRow();
   }
 
   /**
@@ -209,8 +223,8 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    * {@inheritDoc}
    */
   @Override
-  public org.jooq.Field<java.lang.Long> field7() {
-    return info.gngr.db.tables.Cookies.COOKIES.CREATIONTIME;
+  public org.jooq.Field<java.lang.Boolean> field7() {
+    return info.gngr.db.tables.Cookies.COOKIES.HOSTONLY;
   }
 
   /**
@@ -218,6 +232,14 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    */
   @Override
   public org.jooq.Field<java.lang.Long> field8() {
+    return info.gngr.db.tables.Cookies.COOKIES.CREATIONTIME;
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public org.jooq.Field<java.lang.Long> field9() {
     return info.gngr.db.tables.Cookies.COOKIES.EXPIRATIONTIME;
   }
 
@@ -273,8 +295,8 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    * {@inheritDoc}
    */
   @Override
-  public java.lang.Long value7() {
-    return getCreationtime();
+  public java.lang.Boolean value7() {
+    return getHostonly();
   }
 
   /**
@@ -282,6 +304,14 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    */
   @Override
   public java.lang.Long value8() {
+    return getCreationtime();
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public java.lang.Long value9() {
     return getExpirationtime();
   }
 
@@ -343,8 +373,8 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    * {@inheritDoc}
    */
   @Override
-  public CookiesRecord value7(final java.lang.Long value) {
-    setCreationtime(value);
+  public CookiesRecord value7(final java.lang.Boolean value) {
+    setHostonly(value);
     return this;
   }
 
@@ -353,6 +383,15 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    */
   @Override
   public CookiesRecord value8(final java.lang.Long value) {
+    setCreationtime(value);
+    return this;
+  }
+
+  /**
+   * {@inheritDoc}
+   */
+  @Override
+  public CookiesRecord value9(final java.lang.Long value) {
     setExpirationtime(value);
     return this;
   }
@@ -362,8 +401,17 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    */
   @Override
   public CookiesRecord values(final java.lang.String value1, final java.lang.String value2, final java.lang.String value3,
-      final java.lang.String value4, final java.lang.Boolean value5, final java.lang.Boolean value6, final java.lang.Long value7,
-      final java.lang.Long value8) {
+      final java.lang.String value4, final java.lang.Boolean value5, final java.lang.Boolean value6,
+      final java.lang.Boolean value7, final java.lang.Long value8, final java.lang.Long value9) {
+    setHostname(value1);
+    setName(value2);
+    setValue(value3);
+    setPath(value4);
+    setSecure(value5);
+    setHttponly(value6);
+    setHostonly(value7);
+    setCreationtime(value8);
+    setExpirationtime(value9);
     return this;
   }
 
@@ -382,8 +430,8 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
    * Create a detached, initialised CookiesRecord
    */
   public CookiesRecord(final java.lang.String hostname, final java.lang.String name, final java.lang.String value,
-      final java.lang.String path, final java.lang.Boolean secure, final java.lang.Boolean httponly, final java.lang.Long creationtime,
-      final java.lang.Long expirationtime) {
+      final java.lang.String path, final java.lang.Boolean secure, final java.lang.Boolean httponly, final java.lang.Boolean hostonly,
+      final java.lang.Long creationtime, final java.lang.Long expirationtime) {
     super(info.gngr.db.tables.Cookies.COOKIES);
 
     setValue(0, hostname);
@@ -392,7 +440,8 @@ public class CookiesRecord extends org.jooq.impl.UpdatableRecordImpl<info.gngr.d
     setValue(3, path);
     setValue(4, secure);
     setValue(5, httponly);
-    setValue(6, creationtime);
-    setValue(7, expirationtime);
+    setValue(6, hostonly);
+    setValue(7, creationtime);
+    setValue(8, expirationtime);
   }
 }

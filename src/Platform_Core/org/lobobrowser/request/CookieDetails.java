@@ -23,6 +23,7 @@ final class CookieDetails {
     this.maxAge = maxAge;
     this.secure = secure;
     this.httpOnly = httpOnly;
+    this.hostOnly = domain == null;
     this.requestHostName = requestURL.getHost();
   }
 
@@ -35,6 +36,7 @@ final class CookieDetails {
   final Optional<Date> expires;
   final Long maxAge;
   final boolean secure, httpOnly;
+  final boolean hostOnly;
 
   final String getEffectivePath() {
     if ((path == null) || (path.length() == 0) || (path.charAt(0) != '/')) {

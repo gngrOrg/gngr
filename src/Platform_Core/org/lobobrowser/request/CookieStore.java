@@ -38,13 +38,15 @@ import java.util.logging.Logger;
 
 import org.javatuples.Pair;
 import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.jooq.Record9;
 import org.jooq.Result;
+import org.jooq.impl.DSL;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.store.RestrictedStore;
 import org.lobobrowser.store.StorageManager;
 
 import info.gngr.db.tables.Cookies;
-import info.gngr.db.tables.records.CookiesRecord;
 
 /**
  * @author J. H. S.
@@ -99,7 +101,7 @@ public class CookieStore {
     }
     final Optional<Long> expiresLongOpt = expiresOpt.map(e -> e.getTime());
     final CookieValue cookieValue = new CookieValue(cookieDetails.name, cookieDetails.value, cookieDetails.getEffectivePath(),
-        expiresLongOpt, cookieDetails.secure, cookieDetails.httpOnly, getMonotonicTime());
+        expiresLongOpt, cookieDetails.secure, cookieDetails.httpOnly, cookieDetails.hostOnly, getMonotonicTime());
     synchronized (this) {
       // Always save a transient cookie. It acts as a cache.
       var hostMap = this.transientMapByHost.get(domainTL);
@@ -110,12 +112,19 @@ public class CookieStore {
       hostMap.put(new Pair<>(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
     }
     expiresLongOpt.ifPresent(expiresLong -> {
+      try {
+        StorageManager.getInstance().getRestrictedStore(domainTL, true);
+      } catch (final IOException ioe) {
+        logger.log(Level.SEVERE, "saveCookie(): Could not prepare persistent cookie store", ioe);
+        return;
+      }
       final DSLContext userDB = StorageManager.getInstance().getDB();
-      userDB
-          .mergeInto(Cookies.COOKIES)
-          .values(domainTL, name, cookieValue.getValue(), cookieValue.getPath(), true, true, cookieValue.getCreationTime(),
-              expiresLong)
-          .execute();
+      userDB.execute(
+          "MERGE INTO COOKIES "
+              + "(HOSTNAME, NAME, VALUE, PATH, SECURE, HTTPONLY, HOSTONLY, CREATIONTIME, EXPIRATIONTIME) "
+              + "KEY(HOSTNAME, NAME, PATH) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          domainTL, name, cookieValue.getValue(), cookieValue.getPath(), cookieDetails.secure, cookieDetails.httpOnly,
+          cookieDetails.hostOnly, cookieValue.getCreationTime(), expiresLong);
     });
   }
 
@@ -164,11 +173,12 @@ public class CookieStore {
    * Gets cookies belonging exactly to the host name given, not to a broader
    * domain.
    */
-  private List<CookieValue> getCookiesStrict(final String protocol, final String hostName, String path) {
+  private List<CookieValue> getCookiesStrict(final String protocol, final String hostName, final String path,
+      final String requestHostName) {
     final String hostNameTL = hostName.toLowerCase();
-    if ((path == null) || (path.length() == 0)) {
-      path = "/"; // TODO: Confirm that this is correct. Issue #14 in browserTesting
-    }
+    final String effectivePath =
+        (path == null) || (path.length() == 0) ? "/" : path; // TODO: Confirm that this is correct. Issue #14 in browserTesting
+    final String requestHostNameTL = requestHostName.toLowerCase();
     final boolean secureProtocol = "https".equalsIgnoreCase(protocol);
     final boolean liflag = logger.isLoggable(Level.INFO);
     // final Set<String> transientCookieNames = new HashSet<>();
@@ -184,7 +194,11 @@ public class CookieStore {
               logger.info("getCookiesStrict(): Cookie " + entry.getKey() + " from " + hostNameTL + " expired: " + cookieValue.getExpires());
             }
           } else {
-            if (pathMatch(cookieValue.getPath(), path)) {
+            if (cookieValue.isHostOnly() && !hostNameTL.equals(requestHostNameTL)) {
+              if (liflag) {
+                logger.info("getCookiesStrict(): Skipping host-only cookie " + cookieValue + " for " + requestHostName);
+              }
+            } else if (pathMatch(cookieValue.getPath(), effectivePath)) {
               if (cookieValue.checkSecure(secureProtocol)) {
                 final var cookieNameAndPath = entry.getKey();
                 // transientCookieNames.add(new Pair<>(cookieName, cookieValue.getPath()));
@@ -204,29 +218,53 @@ public class CookieStore {
       final RestrictedStore store = StorageManager.getInstance().getRestrictedStore(hostNameTL, false);
       if (store != null) {
         final DSLContext userDB = StorageManager.getInstance().getDB();
-        final Result<CookiesRecord> cookieResult = userDB.selectFrom(Cookies.COOKIES)
+        final Result<Record9<String, String, String, String, Boolean, Boolean, Long, Long, Boolean>> cookieResult = userDB
+            .select(
+                Cookies.COOKIES.HOSTNAME,
+                Cookies.COOKIES.NAME,
+                Cookies.COOKIES.VALUE,
+                Cookies.COOKIES.PATH,
+                Cookies.COOKIES.SECURE,
+                Cookies.COOKIES.HTTPONLY,
+                Cookies.COOKIES.CREATIONTIME,
+                Cookies.COOKIES.EXPIRATIONTIME,
+                DSL.field("HOSTONLY", Boolean.class))
+            .from(Cookies.COOKIES)
             .where(Cookies.COOKIES.HOSTNAME.eq(hostNameTL))
             .fetch();
 
-        if (cookieResult.isNotEmpty()) {
-          final CookiesRecord cookiesRecord = cookieResult.get(0);
-          final String cookieName = cookiesRecord.getName();
+        for (final Record9<String, String, String, String, Boolean, Boolean, Long, Long, Boolean> record : cookieResult) {
+          final String cookieName = (String) record.getValue(1);
+          final String cookieValueText = (String) record.getValue(2);
+          final String cookiePath = (String) record.getValue(3);
+          final Boolean secure = (Boolean) record.getValue(4);
+          final Boolean httpOnly = (Boolean) record.getValue(5);
+          final Long creationTime = (Long) record.getValue(6);
+          final Long expirationTime = (Long) record.getValue(7);
+          final Boolean hostOnly = (Boolean) record.getValue(8);
           final CookieValue cookieValue = new CookieValue(
-              cookiesRecord.getName(),
-              cookiesRecord.getValue(),
-              cookiesRecord.getPath(),
-              Optional.ofNullable(cookiesRecord.getExpirationtime()),
-              cookiesRecord.getSecure(), cookiesRecord.getHttponly(),
-              cookiesRecord.getCreationtime()
-              );
+              cookieName,
+              cookieValueText,
+              cookiePath,
+              Optional.ofNullable(expirationTime),
+              Boolean.TRUE.equals(secure), Boolean.TRUE.equals(httpOnly), Boolean.TRUE.equals(hostOnly),
+              creationTime == null ? 0L : creationTime);
           if (!transientCookieNames.contains(new Pair<>(cookieName, cookieValue.getPath()))) {
             if (cookieValue.isExpired()) {
               if (logger.isLoggable(Level.INFO)) {
                 logger.info("getCookiesStrict(): Cookie " + cookieName + " from " + hostName + " expired: " + cookieValue.getExpires());
               }
-              cookiesRecord.delete();
+              userDB.delete(Cookies.COOKIES)
+                  .where(Cookies.COOKIES.HOSTNAME.eq(hostNameTL)
+                      .and(Cookies.COOKIES.NAME.eq(cookieName))
+                      .and(Cookies.COOKIES.PATH.eq(cookieValue.getPath())))
+                  .execute();
+            } else if (cookieValue.isHostOnly() && !hostNameTL.equals(requestHostNameTL)) {
+              if (logger.isLoggable(Level.INFO)) {
+                logger.info("getCookiesStrict(): Skipping host-only cookie " + cookieValue + " for " + requestHostName);
+              }
             } else {
-              if (pathMatch(cookieValue.getPath(), path)) {
+              if (pathMatch(cookieValue.getPath(), effectivePath)) {
                 // Found one that is not in main memory. Cache it.
                 synchronized (this) {
                   var hostMap = this.transientMapByHost.get(hostName);
@@ -242,7 +280,7 @@ public class CookieStore {
                 }
               } else {
                 if (logger.isLoggable(Level.INFO)) {
-                  logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " since it does not match path " + path);
+                  logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " since it does not match path " + effectivePath);
                 }
               }
             }
@@ -261,7 +299,7 @@ public class CookieStore {
     final Collection<String> possibleDomains = DomainValidation.getPossibleDomains(hostName);
     final List<CookieValue> allCookies = new LinkedList<>();
     for (final String domain : possibleDomains) {
-      allCookies.addAll(this.getCookiesStrict(protocol, domain, path));
+      allCookies.addAll(this.getCookiesStrict(protocol, domain, path, hostName));
     }
     allCookies.sort(null);
     final List<Cookie> cookies = new LinkedList<>();

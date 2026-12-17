@@ -61,6 +61,12 @@ public class Cookies extends org.jooq.impl.TableImpl<info.gngr.db.tables.records
       org.jooq.impl.SQLDataType.BOOLEAN, this, "");
 
   /**
+   * The column <code>PUBLIC.COOKIES.HOSTONLY</code>.
+   */
+  public final org.jooq.TableField<info.gngr.db.tables.records.CookiesRecord, java.lang.Boolean> HOSTONLY = createField("HOSTONLY",
+      org.jooq.impl.SQLDataType.BOOLEAN.nullable(false), this, "");
+
+  /**
    * The column <code>PUBLIC.COOKIES.CREATIONTIME</code>.
    */
   public final org.jooq.TableField<info.gngr.db.tables.records.CookiesRecord, java.lang.Long> CREATIONTIME = createField("CREATIONTIME",

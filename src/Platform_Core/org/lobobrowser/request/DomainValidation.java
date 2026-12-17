@@ -14,6 +14,9 @@ import de.malkusch.whoisServerList.publicSuffixList.PublicSuffixListFactory;
 public final class DomainValidation {
 
   public static boolean isValidCookieDomain(String domain, final String requestHostName) {
+    if (isIpLiteral(domain) || isIpLiteral(requestHostName)) {
+      return false;
+    }
     String plainDomain;
     if (!domain.startsWith(".")) {
       // Valid domains must start with a dot according to RFC 2109, but
@@ -61,6 +64,41 @@ public final class DomainValidation {
    */
   public static boolean isPublicSuffix(final String domain) {
     return suffixList.isPublicSuffix(domain);
+  }
+
+  private static boolean isIpLiteral(final String host) {
+    if (host == null) {
+      return false;
+    }
+    final String trimmed = host.trim();
+    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+      return true;
+    }
+    if (trimmed.indexOf(':') >= 0) {
+      return true;
+    }
+    final String[] octets = trimmed.split("\\.", -1);
+    if (octets.length != 4) {
+      return false;
+    }
+    for (final String octet : octets) {
+      if (!octet.matches("[0-9]{1,3}")) {
+        return false;
+      }
+      final int value = Integer.parseInt(octalSafe(octet));
+      if (value > 255) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String octalSafe(final String value) {
+    int start = 0;
+    while ((start + 1 < value.length()) && value.charAt(start) == '0') {
+      start++;
+    }
+    return value.substring(start);
   }
 
   /**
