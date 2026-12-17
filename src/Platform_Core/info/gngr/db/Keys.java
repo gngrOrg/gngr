@@ -35,7 +35,8 @@ public class Keys {
         info.gngr.db.tables.Permissions.PERMISSIONS, info.gngr.db.tables.Permissions.PERMISSIONS.FRAMEHOST,
         info.gngr.db.tables.Permissions.PERMISSIONS.REQUESTHOST);
     public static final org.jooq.UniqueKey<info.gngr.db.tables.records.CookiesRecord> CONSTRAINT_6 = createUniqueKey(
-        info.gngr.db.tables.Cookies.COOKIES, info.gngr.db.tables.Cookies.COOKIES.HOSTNAME, info.gngr.db.tables.Cookies.COOKIES.NAME);
+        info.gngr.db.tables.Cookies.COOKIES, info.gngr.db.tables.Cookies.COOKIES.HOSTNAME, info.gngr.db.tables.Cookies.COOKIES.NAME,
+        info.gngr.db.tables.Cookies.COOKIES.PATH);
     public static final org.jooq.UniqueKey<info.gngr.db.tables.records.GlobalsRecord> CONSTRAINT_3 = createUniqueKey(
         info.gngr.db.tables.Globals.GLOBALS, info.gngr.db.tables.Globals.GLOBALS.NOTACOLUMN);
   }
