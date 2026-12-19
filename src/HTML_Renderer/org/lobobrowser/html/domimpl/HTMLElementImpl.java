@@ -27,9 +27,11 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -59,6 +61,7 @@ import org.xml.sax.SAXException;
 
 import cz.vutbr.web.css.CSSProperty;
 import cz.vutbr.web.css.CombinedSelector;
+import cz.vutbr.web.css.CustomProperties;
 import cz.vutbr.web.css.Declaration;
 import cz.vutbr.web.css.MatchCondition;
 import cz.vutbr.web.css.NodeData;
@@ -217,18 +220,21 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
         }
 
+        final Node parent = this.parentNode;
+        final HTMLElementImpl parentElement = (parent instanceof HTMLElementImpl) ? (HTMLElementImpl) parent : null;
+        final NodeData parentNodeData = (parentElement != null) ? parentElement.getNodeData(psuedoElement) : null;
+        final CustomProperties parentVars = (parentNodeData != null) ? parentNodeData.getCustomProperties() : CustomProperties.EMPTY;
+
         final OrderedRule[] mainRules = filterRulesForPseudo(doc, cachedRules, psuedoElement);
-        final NodeData nodeData = AnalyzerUtil.getElementStyle(this, psuedoElement, doc.getMatcher(), elementMatchCondition, mainRules);
+        final NodeData nodeData = AnalyzerUtil.getElementStyle(this, psuedoElement, doc.getMatcher(), elementMatchCondition, mainRules, parentVars);
         final CSSProperty.LineHeight rawLineHeightProp = nodeData.getProperty("line-height", false);
         this.lineHeightExplicitlyInherited = (rawLineHeightProp == CSSProperty.LineHeight.INHERIT)
             || (rawLineHeightProp == CSSProperty.LineHeight.UNSET);
-        final Node parent = this.parentNode;
-        final HTMLElementImpl parentElement = (parent instanceof HTMLElementImpl) ? (HTMLElementImpl) parent : null;
-        if (parentElement != null) {
-          nodeData.inheritFrom(parentElement.getNodeData(psuedoElement));
+        if (parentNodeData != null) {
+          nodeData.inheritFrom(parentNodeData);
           nodeData.concretize();
         }
-        this.positionSticky = resolvePositionSticky(doc, this, psuedoElement, mainRules, parentElement);
+        this.positionSticky = resolvePositionSticky(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
 
         this.beforeNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.BEFORE, cachedRules, this);
         this.afterNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.AFTER, cachedRules, this);
@@ -246,7 +252,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     if (pseudoRules.length == 0) {
       return null;
     }
-    final NodeData genNodeData = AnalyzerUtil.getElementStyle(elem, decl, doc.getMatcher(), elementMatchCondition, pseudoRules);
+    final NodeData genNodeData = AnalyzerUtil.getElementStyle(elem, decl, doc.getMatcher(), elementMatchCondition, pseudoRules, nodeData.getCustomProperties());
     /*
      * TODO: getValue returns null when `content:inherit` is set. This gives correct behavior per spec,
      * but one of the test disagrees https://github.com/w3c/csswg-test/issues/1133
@@ -260,7 +266,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       final GeneratedElement gen = new GeneratedElement(elem, genNodeData, content);
       gen.setLineHeightExplicitlyInherited((rawGenLh == CSSProperty.LineHeight.INHERIT)
           || (rawGenLh == CSSProperty.LineHeight.UNSET));
-      gen.setPositionSticky(resolvePositionSticky(doc, elem, decl, pseudoRules, elem));
+      gen.setPositionSticky(resolvePositionSticky(doc, elem, decl, pseudoRules, elem, genNodeData.getCustomProperties()));
       return gen;
     } else {
       return null;
@@ -306,14 +312,23 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     }
   }
 
+  private static Declaration resolvePositionDeclaration(final Declaration decl, final CustomProperties customProperties) {
+    if (customProperties == null || customProperties.isEmpty()) {
+      return decl;
+    }
+    final List<Declaration> resolved = AnalyzerUtil.substituteVars(Collections.singletonList(decl), customProperties);
+    return (resolved != null && !resolved.isEmpty()) ? resolved.get(0) : decl;
+  }
+
   private static boolean resolvePositionSticky(final HTMLDocumentImpl doc, final HTMLElementImpl target,
-      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement) {
+      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement,
+      final CustomProperties customProperties) {
     final boolean parentSticky = (parentElement != null) && parentElement.isPositionSticky();
     boolean hasCandidate = false;
     for (final OrderedRule or : mainRules) {
       for (final Declaration decl : or.getRule()) {
         if ("position".equalsIgnoreCase(decl.getProperty())) {
-          final String kw = parsePositionKeyword(decl);
+          final String kw = parsePositionKeyword(resolvePositionDeclaration(decl, customProperties));
           if ("sticky".equals(kw) || (parentSticky && "inherit".equals(kw))) {
             hasCandidate = true;
             break;
@@ -338,7 +353,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
         if (!"position".equalsIgnoreCase(decl.getProperty())) {
           continue;
         }
-        final String kw = parsePositionKeyword(decl);
+        final String kw = parsePositionKeyword(resolvePositionDeclaration(decl, customProperties));
         if (kw == null) {
           continue;
         }

@@ -22,6 +22,7 @@ package org.lobobrowser.html.style;
 
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.List;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.js.AbstractScriptableDelegate;
@@ -770,6 +771,24 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
   public String getPropertyValue(final String string) {
     if ("background-size".equalsIgnoreCase(string)) {
       return getBackgroundSize();
+    }
+    if (string != null && string.startsWith("--")) {
+      final NodeData nodeData = getNodeData();
+      if (nodeData == null) {
+        return null;
+      }
+      final List<Term<?>> terms = nodeData.getCustomProperties().get(string);
+      if (terms == null) {
+        return null;
+      }
+      final StringBuilder sb = new StringBuilder();
+      for (int i = 0; i < terms.size(); i++) {
+        if (i > 0) {
+          sb.append(' ');
+        }
+        sb.append(terms.get(i));
+      }
+      return sb.toString().trim();
     }
     return helperTryBoth(string);
   }
