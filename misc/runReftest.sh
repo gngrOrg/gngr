@@ -15,7 +15,7 @@ for arg in "$@"; do
 done
 
 if [ "$NO_BUILD" -eq 0 ]; then
-  ant -f "$REPO_DIR/src/Render_Harness/build.xml" build
+  ant -q -f "$REPO_DIR/src/Render_Harness/build.xml" build
 fi
 
 CP="$REPO_DIR/src/Render_Harness/bin"

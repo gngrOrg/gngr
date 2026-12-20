@@ -274,6 +274,7 @@ public final class ReftestRunner {
     public boolean dumpLayoutOnFail;
     public boolean failOnRegression;
     public boolean failOnFailure;
+    public boolean quiet;
     public boolean help;
 
     public static Options parseArgs(final String[] args) {
@@ -332,6 +333,7 @@ public final class ReftestRunner {
         case "--dump-layout-on-fail":
         case "--fail-on-regression":
         case "--fail-on-failure":
+        case "--quiet":
           return true;
         default:
           return false;
@@ -372,6 +374,9 @@ public final class ReftestRunner {
           break;
         case "--fail-on-failure":
           opts.failOnFailure = true;
+          break;
+        case "--quiet":
+          opts.quiet = true;
           break;
         default:
           throw new IllegalArgumentException("Unknown flag: " + flag);
@@ -535,7 +540,8 @@ public final class ReftestRunner {
           "  --dump-layout                Dump render tree layout for all tests",
           "  --dump-layout-on-fail        Dump render tree layout for failing tests",
           "  --fail-on-regression         Exit 1 only if regressions or errors occur",
-          "  --fail-on-failure            Exit 1 in manifest mode if any test fails");
+          "  --fail-on-failure            Exit 1 in manifest mode if any test fails",
+          "  --quiet                      Suppress [PASS] lines");
     }
   }
 
@@ -658,7 +664,9 @@ public final class ReftestRunner {
           throw new IOException("Worker execution failed", ee.getCause());
         }
         results.add(r);
-        printResultLine(out, r);
+        if (!opts.quiet || r.status != TestStatus.PASS) {
+          printResultLine(out, r);
+        }
         if (r.layoutDump != null && outDir == null) {
           out.println(r.layoutDump);
         }

@@ -110,7 +110,6 @@ import org.w3c.dom.NodeList;
 public class HtmlBlockPanel extends JComponent implements NodeRenderer, RenderableContainer, ClipboardOwner {
   private static final long serialVersionUID = 7851587340938903001L;
   private static final Logger logger = Logger.getLogger(HtmlBlockPanel.class.getName());
-  private static final boolean loggableInfo = logger.isLoggable(Level.INFO);
   protected final FrameContext frameContext;
   protected final UserAgentContext ucontext;
   protected final HtmlRendererContext rcontext;
@@ -1107,9 +1106,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
           final NodeImpl node = dn.node;
           if (node == null) {
             // This is all-invalidate (new style sheet)
-            if (loggableInfo) {
-              logger.info("processDocumentNotifications(): Calling invalidateLayoutDeep().");
-            }
+            logger.fine("processDocumentNotifications(): Calling invalidateLayoutDeep().");
             this.rblock.invalidateLayoutDeep();
             // this.rblock.invalidateRenderStyle();
           } else {
@@ -1122,9 +1119,7 @@ public class HtmlBlockPanel extends JComponent implements NodeRenderer, Renderab
               // relement.invalidateRenderStyle();
               // }
             } else {
-              if (loggableInfo) {
-                logger.info("processDocumentNotifications(): Unable to find UINode for " + node);
-              }
+              logger.fine(() -> "processDocumentNotifications(): Unable to find UINode for " + node);
             }
           }
           topLayout = true;
