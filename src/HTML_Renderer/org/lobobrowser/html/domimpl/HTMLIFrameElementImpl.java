@@ -2,7 +2,7 @@ package org.lobobrowser.html.domimpl;
 
 import java.net.URL;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.js.Event;
 import org.lobobrowser.html.js.Executor;

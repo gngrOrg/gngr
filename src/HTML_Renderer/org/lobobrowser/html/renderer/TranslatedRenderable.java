@@ -6,7 +6,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.util.Iterator;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.util.CollectionUtilities;
 import org.lobobrowser.util.Threads;

@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 public class WeakValueHashMap<K, @Nullable V> implements Map<K, V> {
   private final Map<K, LocalWeakReference> map = new HashMap<>();

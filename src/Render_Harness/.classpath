@@ -13,6 +13,6 @@
 	<classpathentry kind="lib" path="/XAMJ_Build/ext/unbescape-1.1.5.RELEASE.jar"/>
 	<classpathentry kind="lib" path="/XAMJ_Build/ext/antlr4-runtime-4.13.2.jar"/>
 	<classpathentry kind="lib" path="/XAMJ_Build/ext/slf4j-api-1.7.25.jar"/>
-	<classpathentry kind="lib" path="/XAMJ_Build/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+	<classpathentry kind="lib" path="/XAMJ_Build/jspecify-1.0.0.jar"/>
 	<classpathentry kind="output" path="bin"/>
 </classpath>

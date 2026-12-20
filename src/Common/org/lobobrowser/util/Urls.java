@@ -38,7 +38,7 @@ import java.util.StringTokenizer;
 import java.util.TimeZone;
 import java.util.logging.Logger;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 public class Urls {
   private static final Logger logger = Logger.getLogger(Urls.class.getName());

@@ -13,7 +13,7 @@
     <property name="release" value="11"/>
     <path id="Platform_Public_API.classpath">
         <pathelement location="bin"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <target name="init">
         <mkdir dir="bin"/>

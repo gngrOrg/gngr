@@ -50,7 +50,7 @@ import javax.swing.KeyStroke;
 import javax.swing.event.MenuEvent;
 import javax.swing.text.DefaultEditorKit;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.gui.ConsoleModel;
 import org.lobobrowser.main.OS;
 import org.lobobrowser.main.PlatformInit;

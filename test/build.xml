@@ -2,7 +2,7 @@
 <project basedir="." default="test" name="gngr-tests" xmlns:if="ant:if" xmlns:unless="ant:unless">
   <property name="src.dir" value="../src"/>
   <property name="xamj.dir" value="${src.dir}/XAMJ_Build"/>
-  <property name="jdt.jar" value="${xamj.dir}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+  <property name="jspecify.jar" value="${xamj.dir}/jspecify-1.0.0.jar"/>
   <property name="test.lib.dir" value="lib"/>
   <property name="test.bin.dir" value="bin"/>
   <property name="test.reports.dir" value="reports"/>
@@ -17,12 +17,12 @@
   <!-- Production module classpaths mirroring src/<Module>/build.xml -->
   <path id="Common.prod.classpath">
     <pathelement location="${src.dir}/Common/bin"/>
-    <pathelement location="${jdt.jar}"/>
+    <pathelement location="${jspecify.jar}"/>
   </path>
 
   <path id="Platform_Public_API.prod.classpath">
     <pathelement location="${src.dir}/Platform_Public_API/bin"/>
-    <pathelement location="${jdt.jar}"/>
+    <pathelement location="${jspecify.jar}"/>
   </path>
 
   <path id="Platform_Core.prod.classpath">

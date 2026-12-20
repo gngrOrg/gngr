@@ -38,7 +38,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.js.Event;
 import org.lobobrowser.html.style.RenderState;

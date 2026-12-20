@@ -24,7 +24,7 @@ package org.lobobrowser.ua;
 
 import java.net.URL;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.clientlet.ClientletResponse;
 
 /**

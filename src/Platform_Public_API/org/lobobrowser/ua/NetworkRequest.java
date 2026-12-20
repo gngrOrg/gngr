@@ -27,7 +27,7 @@ import java.net.URL;
 import java.util.List;
 import java.util.Optional;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.ua.UserAgentContext.Request;
 import org.w3c.dom.Document;
 

@@ -26,7 +26,7 @@ package org.lobobrowser.html;
 import java.awt.Component;
 import java.net.URL;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.w3c.dom.Document;
 
 /**

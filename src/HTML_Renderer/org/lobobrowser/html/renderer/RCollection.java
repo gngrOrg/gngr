@@ -24,7 +24,7 @@ package org.lobobrowser.html.renderer;
 import java.awt.Rectangle;
 import java.util.Iterator;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 /**
  * A {@link Renderable} with children.

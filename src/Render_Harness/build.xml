@@ -11,11 +11,11 @@
 
     <path id="Common.classpath">
         <pathelement location="${Common.location}/bin"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <path id="Platform_Public_API.classpath">
         <pathelement location="${Platform_Public_API.location}/bin"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <path id="Platform_Core.classpath">
         <pathelement location="${Platform_Core.location}/bin"/>
@@ -28,7 +28,7 @@
         <pathelement location="${Platform_Core.location}/lib/okhttp-urlconnection-3.13.1.jar"/>
         <pathelement location="${Platform_Core.location}/lib/okio-1.17.3.jar"/>
         <pathelement location="${Platform_Core.location}/lib/h2-1.4.196.jar"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <path id="HTML_Renderer.classpath">
         <pathelement location="${HTML_Renderer.location}/bin"/>
@@ -42,7 +42,7 @@
         <pathelement location="${XAMJ_Build.location}/ext/unbescape-1.1.5.RELEASE.jar"/>
         <pathelement location="${XAMJ_Build.location}/ext/antlr4-runtime-4.13.2.jar"/>
         <pathelement location="${XAMJ_Build.location}/ext/slf4j-api-1.7.25.jar"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <path id="Render_Harness.classpath">
         <pathelement location="bin"/>

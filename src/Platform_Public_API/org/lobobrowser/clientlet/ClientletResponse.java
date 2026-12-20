@@ -28,7 +28,7 @@ import java.io.Serializable;
 import java.net.URL;
 import java.util.Iterator;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.ua.RequestType;
 
 /**

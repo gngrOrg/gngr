@@ -7,7 +7,7 @@
 	<classpathentry combineaccessrules="false" kind="src" path="/Common"/>
 	<classpathentry kind="lib" path="lib/jooq-3.4.2.jar"/>
 	<classpathentry kind="lib" path="lib/public-suffix-list_0.1_28Jun.jar"/>
-	<classpathentry kind="lib" path="/XAMJ_Build/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+	<classpathentry kind="lib" path="/XAMJ_Build/jspecify-1.0.0.jar"/>
 	<classpathentry kind="lib" path="lib/h2-1.4.196.jar"/>
 	<classpathentry kind="lib" path="lib/okhttp-3.13.1.jar"/>
 	<classpathentry kind="lib" path="lib/okhttp-urlconnection-3.13.1.jar"/>

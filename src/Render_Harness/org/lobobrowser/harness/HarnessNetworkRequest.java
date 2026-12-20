@@ -36,7 +36,7 @@ import java.util.logging.Logger;
 
 import javax.imageio.ImageIO;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.ua.ImageResponse;
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.NetworkRequestEvent;

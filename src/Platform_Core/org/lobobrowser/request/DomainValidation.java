@@ -5,7 +5,7 @@ import java.net.URL;
 import java.util.Collection;
 import java.util.LinkedList;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.util.Urls;
 
 import de.malkusch.whoisServerList.publicSuffixList.PublicSuffixList;

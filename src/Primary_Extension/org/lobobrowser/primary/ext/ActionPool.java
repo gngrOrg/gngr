@@ -40,7 +40,7 @@ import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JFileChooser;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.gui.NavigatorWindowImpl;
 import org.lobobrowser.gui.UiFontScaler;
 import org.lobobrowser.main.PlatformInit;

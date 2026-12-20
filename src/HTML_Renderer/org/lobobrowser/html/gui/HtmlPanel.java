@@ -36,7 +36,7 @@ import java.util.concurrent.Future;
 import javax.swing.JComponent;
 import javax.swing.SwingUtilities;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.DocumentNotificationListener;
