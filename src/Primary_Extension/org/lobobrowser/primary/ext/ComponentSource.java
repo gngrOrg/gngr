@@ -33,7 +33,9 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -506,26 +508,45 @@ public class ComponentSource implements NavigatorWindowListener {
   }
 
   public static Collection<String> getPotentialMatches(final String urlPrefix, final int max) {
-    final int colonIdx = urlPrefix.indexOf(':');
-    String prefix;
-    if (colonIdx == -1) {
-      // Add http
-      prefix = "http://" + urlPrefix;
-    } else if (colonIdx == 1) {
-      // Must be a Windows file
-      prefix = "file://" + urlPrefix;
-    } else {
-      prefix = urlPrefix;
+    return getPotentialMatches(NavigationHistory.getInstance(), urlPrefix, max);
+  }
+
+  static Collection<String> getPotentialMatches(final BaseHistory<?> history, final String urlPrefix, final int max) {
+    if (max <= 0) {
+      return Collections.emptyList();
     }
-    Collection<String> headMatches = NavigationHistory.getInstance().getHeadMatchItems(prefix, max);
-    if (headMatches.isEmpty()) {
-      // Try www
-      if ((colonIdx == -1) && !urlPrefix.startsWith("www")) {
-        prefix = "http://www." + urlPrefix;
-        headMatches = NavigationHistory.getInstance().getHeadMatchItems(prefix, max);
+    final int colonIdx = urlPrefix.indexOf(':');
+    if (colonIdx == 1) {
+      // Must be a Windows file
+      return history.getHeadMatchItems("file://" + urlPrefix, max);
+    }
+    if (colonIdx != -1) {
+      return history.getHeadMatchItems(urlPrefix, max);
+    }
+    final boolean tryWww = !urlPrefix.startsWith("www");
+    final var matches = new LinkedHashSet<String>();
+    appendHeadMatches(history, "https://" + urlPrefix, max, matches);
+    if (tryWww) {
+      appendHeadMatches(history, "https://www." + urlPrefix, max, matches);
+    }
+    appendHeadMatches(history, "http://" + urlPrefix, max, matches);
+    if (tryWww) {
+      appendHeadMatches(history, "http://www." + urlPrefix, max, matches);
+    }
+    return matches;
+  }
+
+  private static void appendHeadMatches(final BaseHistory<?> history, final String prefix, final int max,
+      final Collection<String> matches) {
+    if (matches.size() >= max) {
+      return;
+    }
+    for (final String match : history.getHeadMatchItems(prefix, max)) {
+      matches.add(match);
+      if (matches.size() >= max) {
+        return;
       }
     }
-    return headMatches;
   }
 
   public static Collection<String> getRecentLocations(final int max) {
@@ -695,12 +716,16 @@ public class ComponentSource implements NavigatorWindowListener {
     return NavigationHistory.getInstance().hasRecentEntries();
   }
 
+  static String recentHostUrl(final String host) {
+    return "https://" + host;
+  }
+
   public void populateRecentHosts() {
     final JMenu recentHostsMenu = this.recentHostsMenu;
     recentHostsMenu.removeAll();
     final Collection<HostEntry> hostEntries = NavigationHistory.getInstance().getRecentHostEntries(PREFERRED_MAX_MENU_SIZE);
     for (final HostEntry entry : hostEntries) {
-      final String urlText = "http://" + entry.host;
+      final String urlText = recentHostUrl(entry.host);
       try {
         final java.net.URL url = new java.net.URI(urlText).toURL();
         final long elapsed = System.currentTimeMillis() - entry.timestamp;

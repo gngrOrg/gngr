@@ -136,7 +136,7 @@ public final class DomainValidation {
         } else {
           if (slashIdx == -1) {
             // No slash, no colon, must be host.
-            finalURL = new URL(baseURL, "http://" + spec);
+            finalURL = new URL(baseURL, "https://" + spec);
           } else {
             final String possibleHost = spec.substring(0, slashIdx).toLowerCase();
             finalURL = guessProtocol(baseURL, spec, possibleHost);
@@ -160,8 +160,7 @@ public final class DomainValidation {
 
   private static URL guessProtocol(final URL baseURL, final String spec, final String possibleHost) throws MalformedURLException {
     if (DomainValidation.isLikelyHostName(possibleHost)) {
-      // TODO: Use https when possible
-      return new URL(baseURL, "http://" + spec);
+      return new URL(baseURL, "https://" + spec);
     } else {
       // TODO: Should file URLs be guessed? Probably not.
       return new URL(baseURL, "file:" + spec);

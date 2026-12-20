@@ -85,7 +85,7 @@ public class DirectorySource {
   }
 
   private JMenuItem getCnnMenu() {
-    return ComponentSource.menuItem("CNN", this.actionPool.createNavigateAction("http://cnn.com"));
+    return ComponentSource.menuItem("CNN", this.actionPool.createNavigateAction("https://cnn.com"));
   }
 
   private JMenu getTechNewsMenu() {
@@ -93,12 +93,12 @@ public class DirectorySource {
     menu.add(ComponentSource.menuItem("Hacker News", this.actionPool.createNavigateAction("https://news.ycombinator.com/news")));
     menu.add(ComponentSource.menuItem("Slashdot", this.actionPool.createNavigateAction("https://slashdot.org")));
     menu.add(ComponentSource.menuItem("LWN", this.actionPool.createNavigateAction("https://lwn.net/")));
-    menu.add(ComponentSource.menuItem("DZone", this.actionPool.createNavigateAction("http://dzone.com")));
+    menu.add(ComponentSource.menuItem("DZone", this.actionPool.createNavigateAction("https://dzone.com")));
     return menu;
   }
 
   private JMenuItem getDiggMenu() {
-    return ComponentSource.menuItem("Digg.com", this.actionPool.createNavigateAction("http://digg.com"));
+    return ComponentSource.menuItem("Digg.com", this.actionPool.createNavigateAction("https://digg.com"));
   }
 
   private JMenuItem getWikipediaMenu() {
@@ -110,7 +110,7 @@ public class DirectorySource {
   }
 
   private JMenuItem getSourceforgeMenu() {
-    return ComponentSource.menuItem("SourceForge", this.actionPool.createNavigateAction("http://sourceforge.net"));
+    return ComponentSource.menuItem("SourceForge", this.actionPool.createNavigateAction("https://sourceforge.net"));
   }
 
   private JMenuItem getGitHubMenu() {
