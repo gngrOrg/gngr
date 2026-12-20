@@ -460,6 +460,12 @@ public class Extension implements Comparable<Object>, NavigatorExtensionContext 
     });
   }
 
+  boolean hasConnectionProcessors() {
+    synchronized (this) {
+      return !connectionProcessors.isEmpty();
+    }
+  }
+
   URLConnection dispatchPreConnection(final URLConnection connection) {
     // Should not be public
     return doWithClassLoader(() -> {

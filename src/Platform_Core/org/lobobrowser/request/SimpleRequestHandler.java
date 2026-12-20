@@ -118,7 +118,7 @@ public abstract class SimpleRequestHandler implements RequestHandler {
      * javax.net.ssl.SSLSession)
      */
     public boolean verify(final String host, final SSLSession session) {
-      if (OkHostnameVerifier.INSTANCE.verify(host, session)) {
+      if (OkHttpClientManager.getDefaultHostnameVerifier().verify(host, session)) {
         return true;
       } else {
         final VerifiedHostsStore vhs = VerifiedHostsStore.getInstance();

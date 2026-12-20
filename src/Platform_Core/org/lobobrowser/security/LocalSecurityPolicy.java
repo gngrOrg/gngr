@@ -342,6 +342,12 @@ public class LocalSecurityPolicy extends Policy {
    *
    * @see java.security.Policy#getPermissions(java.security.CodeSource)
    */
+  private static boolean matchesJarPrefix(final String path, final String jarPrefix) {
+    final int lastSlash = path.lastIndexOf('/');
+    final String fileName = lastSlash == -1 ? path : path.substring(lastSlash + 1);
+    return fileName.startsWith(jarPrefix) && fileName.endsWith(".jar");
+  }
+
   @Override
   public PermissionCollection getPermissions(final CodeSource codesource) {
     if (codesource == null) {
@@ -455,14 +461,20 @@ public class LocalSecurityPolicy extends Policy {
         copyPermissions(EXTENSION_PERMISSIONS, permissions);
         copyPermissions(CP_READ_PERMISSIONS, permissions);
 
-      } else if (path.endsWith("okhttp-urlconnection-3.13.1.jar")) {
-        permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
-        permissions.add(new RuntimePermission("modifyThread"));
-      } else if (path.endsWith("okhttp-3.13.1.jar")) {
+      } else if (matchesJarPrefix(path, "okhttp-jvm-")) {
         permissions.add(new NetPermission("getProxySelector"));
         permissions.add(new PropertyPermission("okhttp.*", "read"));
+        permissions.add(new PropertyPermission("java.specification.version", "read"));
         permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
         permissions.add(new RuntimePermission("modifyThread"));
+      } else if (matchesJarPrefix(path, "okio-jvm-")) {
+        permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
+        permissions.add(new RuntimePermission("modifyThread"));
+      } else if (matchesJarPrefix(path, "kotlin-stdlib-")) {
+        permissions.add(new PropertyPermission("java.specification.version", "read"));
+        permissions.add(new PropertyPermission("kotlin.*", "read"));
+      } else if (matchesJarPrefix(path, "annotations-")) {
+        // Compile-time annotations only; no runtime permissions needed.
       } else if (path.startsWith(JAVA_HOME_URL) || path.startsWith("jrt:/java") || path.startsWith("jrt:/jdk")) {
         // This is to allow libraries to be loaded by JDK classes. Required for SSL libraries for example.
         permissions.add(new FilePermission(JAVA_HOME + recursiveSuffix, "read,execute"));

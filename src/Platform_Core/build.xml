@@ -27,9 +27,10 @@
         <path refid="Common.classpath"/>
         <pathelement location="lib/jooq-3.4.2.jar"/>
         <pathelement location="lib/public-suffix-list_0.1_28Jun.jar"/>
-        <pathelement location="lib/okhttp-3.13.1.jar"/>
-        <pathelement location="lib/okhttp-urlconnection-3.13.1.jar"/>
-        <pathelement location="lib/okio-1.17.3.jar"/>
+        <pathelement location="lib/okhttp-jvm-5.5.1.jar"/>
+        <pathelement location="lib/okio-jvm-3.18.1.jar"/>
+        <pathelement location="lib/kotlin-stdlib-2.1.21.jar"/>
+        <pathelement location="lib/annotations-13.0.jar"/>
         <pathelement location="lib/h2-1.4.196.jar"/>
         <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
     </path>

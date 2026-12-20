@@ -49,9 +49,11 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.StringTokenizer;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -88,6 +90,13 @@ import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.Urls;
 import org.lobobrowser.util.io.Files;
 import org.lobobrowser.util.io.IORoutines;
+
+import okhttp3.Call;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import okio.BufferedSink;
 
 public final class RequestEngine {
   private static final int MAX_REDIRECT_COUNT = 30;
@@ -186,6 +195,10 @@ public final class RequestEngine {
     if (hconnection == null) {
       return;
     }
+    if (hconnection instanceof OkHttpResponseConnection) {
+      ((OkHttpResponseConnection) hconnection).closeResponseQuietly();
+      return;
+    }
     try {
       InputStream stream = hconnection.getErrorStream();
       if (stream == null) {
@@ -208,6 +221,128 @@ public final class RequestEngine {
   }
 
   private static final String NORMAL_FORM_ENCODING = "application/x-www-form-urlencoded";
+
+  private static boolean isHttpProtocol(final String protocol) {
+    return "http".equalsIgnoreCase(protocol) || "https".equalsIgnoreCase(protocol);
+  }
+
+  private byte[] buildFormEncodedBytes(final ParameterInfo pinfo, final String altPostData) throws IOException {
+    final ByteArrayOutputStream bufOut = new ByteArrayOutputStream();
+    if (pinfo != null) {
+      final Parameter[] parameters = pinfo.getParameters();
+      boolean firstParam = true;
+      for (final Parameter parameter : parameters) {
+        final String name = parameter.getName();
+        final String encName = URLEncoder.encode(name, StandardCharsets.UTF_8);
+        if (parameter.isText()) {
+          if (firstParam) {
+            firstParam = false;
+          } else {
+            bufOut.write((byte) '&');
+          }
+          final String valueStr = parameter.getTextValue();
+          final String encValue = URLEncoder.encode(valueStr, StandardCharsets.UTF_8);
+          bufOut.write(encName.getBytes(StandardCharsets.UTF_8));
+          bufOut.write((byte) '=');
+          bufOut.write(encValue.getBytes(StandardCharsets.UTF_8));
+        } else {
+          logger.warning("postData(): Ignoring non-textual parameter " + name + " for POST with encoding " + NORMAL_FORM_ENCODING + ".");
+        }
+      }
+    } else if (altPostData != null) {
+      // No pinfo provided - check alternative POST data
+      bufOut.write(altPostData.getBytes(StandardCharsets.UTF_8));
+    }
+    // Do not add a line break to post content. Some servers can be picky about that.
+    return bufOut.toByteArray();
+  }
+
+  private static void writeMultipartData(final OutputStream mfstream, final String boundary, final ParameterInfo pinfo, final String encoding)
+      throws IOException {
+    final MultipartFormDataWriter writer = new MultipartFormDataWriter(mfstream, boundary);
+    try {
+      if (pinfo != null) {
+        final Parameter[] parameters = pinfo.getParameters();
+        for (final Parameter parameter : parameters) {
+          final String name = parameter.getName();
+          if (parameter.isText()) {
+            writer.writeText(name, parameter.getTextValue(), "UTF-8");
+          } else if (parameter.isFile()) {
+            final File file = parameter.getFileValue();
+            try (final FileInputStream in = new FileInputStream(file)) {
+              final BufferedInputStream bin = new BufferedInputStream(in, 8192);
+              writer.writeFileData(name, file.getName(), Files.getContentType(file), bin);
+            }
+          } else {
+            logger.warning("postData(): Skipping parameter " + name + " of unknown type for POST with encoding " + encoding + ".");
+          }
+        }
+      }
+    } finally {
+      writer.send();
+    }
+  }
+
+  private RequestBody createPostRequestBody(final ParameterInfo pinfo, final String altPostData) throws IOException {
+    if ((pinfo == null) && (altPostData == null)) {
+      logger.info("POST has no parameter information");
+      return RequestBody.create(new byte[0], null);
+    }
+    final boolean chunked = this.booleanSettings.isHttpUseChunkedEncodingPOST();
+    final String encoding = pinfo != null ? pinfo.getEncoding() : NORMAL_FORM_ENCODING;
+    if ((encoding == null) || NORMAL_FORM_ENCODING.equalsIgnoreCase(encoding)) {
+      final byte[] postContent = buildFormEncodedBytes(pinfo, altPostData);
+      logInfo("postData(): Will post: " + new String(postContent, StandardCharsets.UTF_8));
+      final MediaType mediaType = MediaType.parse(NORMAL_FORM_ENCODING);
+      if (chunked) {
+        return new RequestBody() {
+          @Override
+          public MediaType contentType() {
+            return mediaType;
+          }
+
+          @Override
+          public long contentLength() {
+            return -1L;
+          }
+
+          @Override
+          public void writeTo(final BufferedSink sink) throws IOException {
+            sink.write(postContent);
+          }
+        };
+      }
+      return RequestBody.create(postContent, mediaType);
+    } else if ("multipart/form-data".equalsIgnoreCase(encoding)) {
+      final long id = ID.generateLong();
+      final String boundary = "----------------" + id;
+      final MediaType mediaType = MediaType.parse(encoding + "; boundary=" + boundary);
+      if (chunked) {
+        return new RequestBody() {
+          @Override
+          public MediaType contentType() {
+            return mediaType;
+          }
+
+          @Override
+          public long contentLength() {
+            return -1L;
+          }
+
+          @Override
+          public void writeTo(final BufferedSink sink) throws IOException {
+            writeMultipartData(sink.outputStream(), boundary, pinfo, encoding);
+            sink.flush();
+          }
+        };
+      }
+      final ByteArrayOutputStream bufOut = new ByteArrayOutputStream();
+      writeMultipartData(bufOut, boundary, pinfo, encoding);
+      return RequestBody.create(bufOut.toByteArray(), mediaType);
+    } else {
+      throw new IllegalArgumentException("Unknown encoding: " + encoding);
+    }
+  }
 
   private void postData(final URLConnection connection, final ParameterInfo pinfo, final String altPostData) throws IOException {
     final BooleanSettings boolSettings = this.booleanSettings;
@@ -649,55 +784,160 @@ public final class RequestEngine {
     });
   }
 
-  private URLConnection getURLConnection(final URL connectionUrl, final ClientletRequest request, final String protocol,
-      final String method,
-      final RequestHandler rhandler, final CacheInfo cacheInfo) throws IOException {
-    URLConnection connection;
-    if (cacheInfo != null) {
-      final RequestType requestType = rhandler.getRequestType();
-      if (doesNotExpire(requestType)) {
+  private URLConnection getCachedURLConnection(final URL connectionUrl, final RequestHandler rhandler, final CacheInfo cacheInfo) {
+    if (cacheInfo == null) {
+      return null;
+    }
+    final RequestType requestType = rhandler.getRequestType();
+    if (doesNotExpire(requestType)) {
+      if (loggerInfo) {
+        if (cacheInfo.hasTransientEntry()) {
+          logger.info("getURLConnection(): FROM-RAM: " + connectionUrl + ".");
+        } else {
+          logger.info("getURLConnection(): FROM-FILE: " + connectionUrl + ".");
+        }
+      }
+      return cacheInfo.getURLConnection();
+    } else if (!shouldRevalidateAlways(connectionUrl, requestType)) {
+      Long expires = cacheInfo.getExpires();
+      if (expires == null) {
+        final int defaultOffset = this.cacheSettings.getDefaultCacheExpirationOffset();
+        expires = cacheInfo.getExpiresGivenOffset(defaultOffset);
         if (loggerInfo) {
-          if (cacheInfo.hasTransientEntry()) {
-            logger.info("getURLConnection(): FROM-RAM: " + connectionUrl + ".");
-          } else {
-            logger.info("getURLConnection(): FROM-FILE: " + connectionUrl + ".");
-          }
+          final java.util.Date expiresDate = expires == null ? null : new Date(expires);
+          logger.info("getURLConnection(): Used default offset for " + connectionUrl + ": expires=" + expiresDate);
         }
-        return cacheInfo.getURLConnection();
-      } else if (!shouldRevalidateAlways(connectionUrl, requestType)) {
-        Long expires = cacheInfo.getExpires();
-        if (expires == null) {
-          final int defaultOffset = this.cacheSettings.getDefaultCacheExpirationOffset();
-          expires = cacheInfo.getExpiresGivenOffset(defaultOffset);
+      }
+      if (expires != null) {
+        if (expires.longValue() > System.currentTimeMillis()) {
           if (loggerInfo) {
-            final java.util.Date expiresDate = expires == null ? null : new Date(expires);
-            logger.info("getURLConnection(): Used default offset for " + connectionUrl + ": expires=" + expiresDate);
-          }
-        }
-        if (expires != null) {
-          if (expires.longValue() > System.currentTimeMillis()) {
-            if (loggerInfo) {
-              final long secondsToExpiration = (expires.longValue() - System.currentTimeMillis()) / 1000;
-              if (cacheInfo.hasTransientEntry()) {
-                logger.info("getURLConnection(): FROM-RAM: " + connectionUrl + ". Expires in " + secondsToExpiration + " seconds.");
-              } else {
-                logger.info("getURLConnection(): FROM-FILE: " + connectionUrl + ". Expires in " + secondsToExpiration + " seconds.");
-              }
-            }
-            return cacheInfo.getURLConnection();
-          } else {
-            if (loggerInfo) {
-              logger.info("getURLConnection(): EXPIRED: " + connectionUrl + ". Expired on " + new Date(expires) + ".");
+            final long secondsToExpiration = (expires.longValue() - System.currentTimeMillis()) / 1000;
+            if (cacheInfo.hasTransientEntry()) {
+              logger.info("getURLConnection(): FROM-RAM: " + connectionUrl + ". Expires in " + secondsToExpiration + " seconds.");
+            } else {
+              logger.info("getURLConnection(): FROM-FILE: " + connectionUrl + ". Expires in " + secondsToExpiration + " seconds.");
             }
           }
+          return cacheInfo.getURLConnection();
+        } else {
+          if (loggerInfo) {
+            logger.info("getURLConnection(): EXPIRED: " + connectionUrl + ". Expired on " + new Date(expires) + ".");
+          }
         }
-        // If the document has expired, the cache may still
-        // be used, but only after validation.
+      }
+      // If the document has expired, the cache may still
+      // be used, but only after validation.
+    }
+    return null;
+  }
+
+  private okhttp3.Request buildOkHttpRequest(final URL connectionUrl, final ClientletRequest request, final CacheInfo cacheInfo,
+      final String requestMethod, final RequestHandler rhandler) throws IOException {
+    final boolean isPost = "POST".equalsIgnoreCase(requestMethod);
+    final List<NameValuePair> reqHeaders = new ArrayList<>();
+    final UserAgent userAgent = request.getUserAgent();
+    reqHeaders.add(new NameValuePair("User-Agent", userAgent.toString()));
+    // Explicitly set Accept-Encoding so OkHttp does not transparently decompress,
+    // keeping ClientletResponseImpl / IORoutines.getDecodedStream (gzip, deflate, br) intact.
+    reqHeaders.add(new NameValuePair("Accept-Encoding", getAcceptEncoding(connectionUrl)));
+    // The following two headers are for GH #174
+    reqHeaders.add(new NameValuePair("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"));
+    reqHeaders.add(new NameValuePair("Accept-Language", "en-US,en;q=0.5"));
+
+    final String referrer = request.getReferrer();
+    if (referrer != null) {
+      if (rhandler.getContext().isRequestPermitted(new Request(request.getRequestURL(), RequestKind.Referrer))) {
+        reqHeaders.add(new NameValuePair("Referer", referrer));
       }
     }
+    if (cacheInfo != null) {
+      final String date = cacheInfo.getDateAsText();
+      if (date != null) {
+        reqHeaders.add(new NameValuePair("If-Modified-Since", date));
+      }
+    }
+    final Header[] headers = request.getExtraHeaders();
+    if (headers != null) {
+      for (final Header header : headers) {
+        final String headerName = header.getName();
+        if (headerName.startsWith("X-")) {
+          reqHeaders.add(new NameValuePair(headerName, header.getValue()));
+        } else {
+          logger.warning("run(): Ignoring request header: " + headerName);
+        }
+      }
+    }
+    rhandler.getRequestedHeaders()
+        .ifPresent(requestedHeaders -> requestedHeaders.forEach((k, v) -> reqHeaders.add(new NameValuePair(k, v))));
+    addCookiesToHeaders(connectionUrl, reqHeaders, rhandler);
+
+    String method = requestMethod;
+    final ExtensionManager extManager = getSafeExtensionManager();
+    if (extManager.hasConnectionProcessors()) {
+      final PreConnectionShim shim = new PreConnectionShim(connectionUrl, method, reqHeaders);
+      final URLConnection processed = extManager.dispatchPreConnection(shim);
+      if (processed == shim) {
+        method = shim.getRequestMethod();
+        reqHeaders.clear();
+        reqHeaders.addAll(shim.toNameValuePairs());
+      } else if (processed != null) {
+        reqHeaders.clear();
+        for (final var entry : processed.getRequestProperties().entrySet()) {
+          if (entry.getKey() != null) {
+            for (final String value : entry.getValue()) {
+              reqHeaders.add(new NameValuePair(entry.getKey(), value));
+            }
+          }
+        }
+      }
+    }
+
+    final okhttp3.Request.Builder reqBuilder = new okhttp3.Request.Builder().url(connectionUrl);
+    for (final NameValuePair pair : reqHeaders) {
+      reqBuilder.addHeader(pair.name, pair.value);
+    }
+    if (logger.isLoggable(Level.FINE)) {
+      final StringBuilder buffer = new StringBuilder();
+      for (final NameValuePair pair : reqHeaders) {
+        buffer.append(pair.name).append(": ").append(pair.value).append(System.lineSeparator());
+      }
+      logger.info("printRequestHeaders(): Request headers for URI=[" + connectionUrl + "]\r\n" + buffer);
+    }
+
+    final RequestBody body;
+    if (isPost) {
+      final ParameterInfo pinfo = rhandler instanceof RedirectRequestHandler ? null : request.getParameterInfo();
+      final String altPostData = rhandler instanceof RedirectRequestHandler ? null : request.getAltPostData();
+      body = createPostRequestBody(pinfo, altPostData);
+    } else if ("PUT".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method)) {
+      body = RequestBody.create(new byte[0], null);
+    } else {
+      body = null;
+    }
+    reqBuilder.method(method, body);
+    return reqBuilder.build();
+  }
+
+  private OkHttpClient buildPerRequestClient(final URL connectionUrl, final String protocol, final RequestHandler rhandler) {
+    final OkHttpClient.Builder builder = OkHttpClientManager.getClient().newBuilder()
+        .connectTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS);
+    final String host = connectionUrl.getHost();
+    if ((host != null) && !host.isEmpty()) {
+      builder.proxy(this.connectionSettings.getProxy(host));
+    }
+    if ("https".equalsIgnoreCase(protocol)) {
+      builder.hostnameVerifier(rhandler.getHostnameVerifier());
+    }
+    return builder.build();
+  }
+
+  private URLConnection getNonHttpURLConnection(final URL connectionUrl, final ClientletRequest request, final String protocol,
+      final String method, final RequestHandler rhandler, final CacheInfo cacheInfo) throws IOException {
     final boolean isPost = "POST".equalsIgnoreCase(method);
     final String host = connectionUrl.getHost();
     final boolean isResURL = "res".equalsIgnoreCase(protocol);
+    URLConnection connection;
     if (isResURL || (host == null) || (host.length() == 0)) {
       connection = connectionUrl.openConnection();
     } else {
@@ -723,23 +963,12 @@ public final class RequestEngine {
         hconnection.setReadTimeout(90000);
       }
       addRequestProperties(connection, request, cacheInfo, method, connectionUrl, rhandler);
-
       addRequestedHeadersToRequest(connection, rhandler);
-
-      // Moved add cookies here since connection is initiated in this method for POST requests.
-      // And we can't add headers after the connection is made.
       addCookiesToRequest(connection, rhandler);
-      // dumpRequestInfo(connection);
-
-      // Allow extensions to modify the connection object.
-      // Doing it after addRequestProperties() to allow such
-      // functionality as altering the Accept header.
       connection = getSafeExtensionManager().dispatchPreConnection(connection);
-      // Print request headers
       if (logger.isLoggable(Level.FINE)) {
         printRequestHeaders(connection);
       }
-      // POST data if we need to.
       if (isPost) {
         final ParameterInfo pinfo = rhandler instanceof RedirectRequestHandler ? null : request.getParameterInfo();
         final String altPostData = rhandler instanceof RedirectRequestHandler ? null : request.getAltPostData();
@@ -812,13 +1041,23 @@ public final class RequestEngine {
       final URL connectionUrl = makeConnectionURL(url, protocol);
       final CacheInfo cacheInfo = getCacheInfo(rhandler, connectionUrl, isGet);
       try {
-        URLConnection connection = this.getURLConnection(connectionUrl, request, protocol, method, rhandler, cacheInfo);
+        URLConnection connection = getCachedURLConnection(connectionUrl, rhandler, cacheInfo);
+        boolean isContentCached = (cacheInfo != null) && (connection != null) && cacheInfo.isCacheConnection(connection);
+        final boolean useOkHttp = !isContentCached && isHttpProtocol(protocol);
 
-        // This causes exceptions sometimes (when the connection is already open)
-        // dumpRequestInfo(connection);
+        Call okCall = null;
+        if (useOkHttp) {
+          final OkHttpClient perRequestClient = buildPerRequestClient(connectionUrl, protocol, rhandler);
+          final okhttp3.Request okRequest = buildOkHttpRequest(connectionUrl, request, cacheInfo, method, rhandler);
+          okCall = perRequestClient.newCall(okRequest);
+          rinfo = new RequestInfo(okCall, rhandler);
+        } else {
+          if (!isContentCached) {
+            connection = this.getNonHttpURLConnection(connectionUrl, request, protocol, method, rhandler, cacheInfo);
+          }
+          rinfo = new RequestInfo(connection, rhandler);
+        }
 
-        rinfo = new RequestInfo(connection, rhandler);
-        // InputStream responseIn = null;
         if (trackRequestInfo) {
           synchronized (this.processingRequests) {
             this.processingRequests.add(rinfo);
@@ -830,13 +1069,22 @@ public final class RequestEngine {
             throw new CancelClientletException("cancelled");
           }
           rhandler.handleProgress(ProgressType.CONNECTING, url, method, 0, -1);
-          // Handle response
-          boolean isContentCached = (cacheInfo != null) && cacheInfo.isCacheConnection(connection);
 
+          if (useOkHttp) {
+            final Response okResponse = okCall.execute();
+            final OkHttpResponseConnection okConn = new OkHttpResponseConnection(connectionUrl, okCall, okResponse);
+            connection = okConn;
+            httpConnectionToClose = okConn;
+            rinfo.setConnection(okConn);
+          }
+
+          // Handle response
           boolean isCacheable = false;
           if ((connection instanceof HttpURLConnection) && !isContentCached) {
             final HttpURLConnection hconnection = (HttpURLConnection) connection;
-            hconnection.setInstanceFollowRedirects(false);
+            if (!(hconnection instanceof OkHttpResponseConnection)) {
+              hconnection.setInstanceFollowRedirects(false);
+            }
             final int responseCode = hconnection.getResponseCode();
             httpConnectionToClose = hconnection;
             logInfo("run(): ResponseCode=" + responseCode + " for url=" + connectionUrl);
@@ -976,6 +1224,27 @@ public final class RequestEngine {
         .ifPresent(requestedHeaders -> requestedHeaders.forEach(connection::addRequestProperty));
   }
 
+  private void addCookiesToHeaders(final URL url, final List<NameValuePair> reqHeaders, final RequestHandler rhandler) {
+    try {
+      final String protocol = url.getProtocol();
+      if ("http".equalsIgnoreCase(protocol) || "https".equalsIgnoreCase(protocol)) {
+        final URI uri = url.toURI();
+        final var cookieHeaders = cookieHandler.get(uri, null);
+        if (!cookieHeaders.isEmpty()) {
+          if (rhandler.getContext().isRequestPermitted(new Request(url, RequestKind.Cookie))) {
+            final List<String> cookieValue = cookieHeaders.get("Cookie");
+            if (cookieValue != null) {
+              reqHeaders.add(new NameValuePair("Cookie", cookieValue.stream().collect(Collectors.joining(";"))));
+            }
+          }
+        }
+      }
+    } catch (IOException | URISyntaxException e) {
+      logger.warning("Couldn't add cookies for : " + url);
+      logger.warning("  .. reason: " + e.getMessage());
+    }
+  }
+
   private void addCookiesToRequest(final URLConnection connection, final RequestHandler rhandler) {
     try {
       final String protocol = connection.getURL().getProtocol();
@@ -1076,15 +1345,87 @@ public final class RequestEngine {
     }
   }
 
+  private static class PreConnectionShim extends HttpURLConnection {
+    private final Map<String, List<String>> properties = new LinkedHashMap<>();
+
+    PreConnectionShim(final URL url, final String method, final List<NameValuePair> initialHeaders) {
+      super(url);
+      this.method = method;
+      for (final NameValuePair pair : initialHeaders) {
+        addRequestProperty(pair.name, pair.value);
+      }
+    }
+
+    @Override
+    public void connect() {
+    }
+
+    @Override
+    public void disconnect() {
+    }
+
+    @Override
+    public boolean usingProxy() {
+      return false;
+    }
+
+    @Override
+    public void setRequestProperty(final String key, final String value) {
+      if (key == null) {
+        return;
+      }
+      final List<String> list = new ArrayList<>(1);
+      list.add(value);
+      this.properties.put(key, list);
+    }
+
+    @Override
+    public void addRequestProperty(final String key, final String value) {
+      if (key == null) {
+        return;
+      }
+      this.properties.computeIfAbsent(key, k -> new ArrayList<>(1)).add(value);
+    }
+
+    @Override
+    public String getRequestProperty(final String key) {
+      final List<String> values = this.properties.get(key);
+      return (values == null) || values.isEmpty() ? null : values.get(values.size() - 1);
+    }
+
+    @Override
+    public Map<String, List<String>> getRequestProperties() {
+      return this.properties;
+    }
+
+    List<NameValuePair> toNameValuePairs() {
+      final List<NameValuePair> out = new ArrayList<>();
+      for (final var entry : this.properties.entrySet()) {
+        final String key = entry.getKey();
+        if (key != null) {
+          for (final String value : entry.getValue()) {
+            out.add(new NameValuePair(key, value));
+          }
+        }
+      }
+      return out;
+    }
+  }
+
   private static class RequestInfo {
     private final RequestHandler requestHandler;
 
     private volatile boolean isAborted = false;
-    // private volatile InputStream inputStream;
+    private volatile Call call;
     private volatile URLConnection connection;
 
     RequestInfo(final URLConnection connection, final RequestHandler rhandler) {
       this.connection = connection;
+      this.requestHandler = rhandler;
+    }
+
+    RequestInfo(final Call call, final RequestHandler rhandler) {
+      this.call = call;
       this.requestHandler = rhandler;
     }
 
@@ -1095,14 +1436,16 @@ public final class RequestEngine {
     void abort() {
       try {
         this.isAborted = true;
+        final Call c = this.call;
+        if (c != null) {
+          c.cancel();
+        }
         final URLConnection conn = this.connection;
-        if (conn instanceof HttpURLConnection) {
+        if (conn instanceof OkHttpResponseConnection) {
+          ((OkHttpResponseConnection) conn).disconnect();
+        } else if (conn instanceof HttpURLConnection) {
           ((HttpURLConnection) conn).disconnect();
         }
-        // final InputStream in = this.inputStream;
-        // if (in != null) {
-        // in.close();
-        // }
       } catch (final Exception err) {
         logger.log(Level.SEVERE, "abort()", err);
       }
@@ -1112,10 +1455,8 @@ public final class RequestEngine {
       return this.requestHandler;
     }
 
-    // void setConnection(final URLConnection connection, final InputStream in) {
     void setConnection(final URLConnection connection) {
       this.connection = connection;
-      // this.inputStream = in;
     }
   }
 

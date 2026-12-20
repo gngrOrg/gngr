@@ -17,7 +17,7 @@ Legacy role: Retains disabled Ant/IzPack installer scripts (build.xml.disabled, 
 | ext/jstyleDomBridge.jar | 18 KB | co.uproot.css.domimpl.* (JStyleSheetWrapper, StyleSheetBridge) | HTML_Renderer, Render_Harness, Platform_Core (-Dext.dirs) |
 | ext/sac.jar | 15 KB | W3C SAC (Simple API for CSS) interfaces | HTML_Renderer, Render_Harness, Platform_Core (-Dext.dirs) |
 
-*(Note: Core runtime dependencies — okhttp-3.13.1, okhttp-urlconnection-3.13.1, okio-1.17.3, h2-1.4.196, jooq-3.4.2, javatuples-1.2, public-suffix-list — live in src/Platform_Core/lib/, not XAMJ_Build/.)*
+*(Note: Core runtime dependencies — okhttp-jvm-5.5.1, okio-jvm-3.18.1, kotlin-stdlib-2.1.21, annotations-13.0, h2-1.4.196, jooq-3.4.2, javatuples-1.2, public-suffix-list — live in src/Platform_Core/lib/, not XAMJ_Build/.)*
 
 ## 2. How XAMJ_Build Integrates with Build & Runtime
 

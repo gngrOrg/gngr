@@ -40,14 +40,12 @@ import java.security.Policy;
 import java.security.PrivilegedAction;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.EventObject;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -61,6 +59,7 @@ import org.lobobrowser.main.TrustManager.SSLInfo;
 import org.lobobrowser.request.AuthenticatorImpl;
 import org.lobobrowser.request.DomainValidation;
 import org.lobobrowser.request.NOPCookieHandlerImpl;
+import org.lobobrowser.request.OkHttpClientManager;
 import org.lobobrowser.security.LocalSecurityManager;
 import org.lobobrowser.security.LocalSecurityPolicy;
 import org.lobobrowser.settings.AppearanceSettings;
@@ -70,11 +69,6 @@ import org.lobobrowser.util.GenericEventListener;
 import org.lobobrowser.util.SimpleThreadPool;
 import org.lobobrowser.util.SimpleThreadPoolTask;
 import org.lobobrowser.util.Urls;
-
-import okhttp3.OkHttpClient;
-import okhttp3.OkHttpClient.Builder;
-import okhttp3.OkUrlFactory;
-import okhttp3.Protocol;
 
 /**
  * A singleton class that is used to initialize a browser session in the current
@@ -135,19 +129,7 @@ public class PlatformInit {
     final PlatformStreamHandlerFactory factory = PlatformStreamHandlerFactory.getInstance();
     URL.setURLStreamHandlerFactory(factory);
 
-    final ArrayList<Protocol> protocolList = new ArrayList<>(2);
-    protocolList.add(Protocol.HTTP_1_1);
-    protocolList.add(Protocol.HTTP_2);
-
-    final Builder builder = new OkHttpClient.Builder()
-      .connectTimeout(100, TimeUnit.SECONDS)
-      .sslSocketFactory(sslInfo.socketFactory, sslInfo.trustManager)
-      .protocols(protocolList)
-      .followRedirects(false)
-      .followSslRedirects(false);
-    final OkHttpClient okHttpClient = builder.build();
-
-    factory.addFactory(new OkUrlFactory(okHttpClient));
+    OkHttpClientManager.init(sslInfo);
     factory.addFactory(new LocalStreamHandlerFactory());
   }
 

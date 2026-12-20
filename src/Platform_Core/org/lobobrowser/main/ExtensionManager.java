@@ -458,6 +458,15 @@ public class ExtensionManager {
     }
   }
 
+  public boolean hasConnectionProcessors() {
+    for (final Extension ei : extensions) {
+      if (ei.hasConnectionProcessors()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public URLConnection dispatchPreConnection(URLConnection connection) {
     for (final Extension ei : extensions) {
       try {

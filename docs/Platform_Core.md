@@ -9,7 +9,7 @@ Prefix shorthand: o.l. = org.lobobrowser..
 |---|---:|---|
 | o.l.main | 13 | Boot & lifecycle: EntryPoint, PlatformInit, ReuseManager, ReuseServer, GrinderServer, ExtensionManager, Extension, ExtensionClassLoader, TrustManager, PlatformStreamHandlerFactory, ZipEntryHandler, DefferedLayoutSupport, OS |
 | o.l.gui | 29 | Browser chrome & frames: FramePanel (NavigatorFrame), NavigationEngine, NavigatorWindowImpl, BrowserPanel, DefaultBrowserWindow, DefaultWindowFactory, ConsoleModel, AuthenticationDialog, ProgressWindow, listeners/events |
-| o.l.request | 30 | HTTP/caching/cookies/UA: RequestEngine, ClientletRequestHandler, ClientletRequestImpl, ClientletResponseImpl, RedirectRequestHandler, CookieStore, CookieHandlerImpl, CookieParsing, DomainValidation, OkHostnameVerifier, VerifiedHostsStore, SilentUserAgentContextImpl, UserAgentContextImpl, UserAgentImpl, CacheInfo, MemoryCacheEntry |
+| o.l.request | 30 | HTTP/caching/cookies/UA: RequestEngine, OkHttpClientManager, OkHttpResponseConnection, ClientletRequestHandler, ClientletRequestImpl, ClientletResponseImpl, RedirectRequestHandler, CookieStore, CookieHandlerImpl, CookieParsing, DomainValidation, VerifiedHostsStore, SilentUserAgentContextImpl, UserAgentContextImpl, UserAgentImpl, CacheInfo, MemoryCacheEntry |
 | o.l.context | 7 | Clientlet & XHR/subresource runtime: NetworkRequestImpl, AlgorithmDigest (SRI), ClientletContextImpl, ClientletFactory, CoreClientletSelector, VolatileContentImpl, ClientletThreadGroupImpl |
 | o.l.security | 12 | Privacy firewall & JVM sandbox: RequestManager, PermissionSystem, PermissionTable/PermissionCellButton, RequestRuleStore (DBRequestRuleStore, InMemoryRequestRuleStore), LocalSecurityPolicy, LocalSecurityManager, custom Permissions (GenericLocalPermission, StoreHostPermission, HistoryPermission) |
 | o.l.store | 10 | Persistence & caches: StorageManager (H2 DB, settings, host stores), CacheManager (RAM LRU + disk cache sweeper), RestrictedStore (per-host quota), TempFileManager, ClassLoaderObjectInputStream |
@@ -17,7 +17,7 @@ Prefix shorthand: o.l. = org.lobobrowser..
 | o.l.protocol.{res,vc} | 4 | Custom URL schemes: res: (classpath resources) and vc: (VolatileContentImpl in-memory buffers) |
 | o.l.async | 5 | Generic async callback primitives (AsyncResult, AsyncResultImpl, AsyncResultWrapper, AsyncResultListener, AsyncResultEvent) |
 | info.gngr.db[.*] | 9 | jOOQ-generated schema classes (Tables, Keys, Public, Cookies, Globals, Permissions, *Record) from info/gngr/schema.sql |
-| Resources / lib/ | — | info/gngr/schema.sql, trustStore.certs, properties/{logging,logging-debug,release}.properties, images/gngrLogo*.png; jars: okhttp-3.13.1, okhttp-urlconnection-3.13.1, okio-1.17.3, h2-1.4.196, jooq-3.4.2, javatuples-1.2, public-suffix-list |
+| Resources / lib/ | — | info/gngr/schema.sql, trustStore.certs, properties/{logging,logging-debug,release}.properties, images/gngrLogo*.png; jars: okhttp-jvm-5.5.1, okio-jvm-3.18.1, kotlin-stdlib-2.1.21, annotations-13.0, h2-1.4.196, jooq-3.4.2, javatuples-1.2, public-suffix-list |
 
 **Internal module dependencies:** Platform_Public_API (o.l.ua.*, o.l.clientlet.*, o.l.io.*), Common (o.l.util.*). Platform_Core does **not** directly depend on HTML_Renderer or Primary_Extension; it discovers and invokes them via ExtensionManager and Clientlet.
 
@@ -112,8 +112,8 @@ Two distinct layers:
    - PlatformInit.initSecurity() catches UnsupportedOperationException on Java 17+ where SecurityManager is disabled/removed.
 
 ### 3.4 Networking, TLS, Cookies & Caching (o.l.request)
-- **HTTP stack:** PlatformInit.initProtocols() registers OkUrlFactory(OkHttpClient) (HTTP/1.1 + HTTP/2, 100s connect timeout, redirects disabled so RequestEngine controls them) into PlatformStreamHandlerFactory.
-- **TLS:** TrustManager.CompositeX509TrustManager checks system trust store then falls back to /trustStore.certs. OkHostnameVerifier (RFC 2818 + DistinguishedNameParser) verifies hostnames; VerifiedHostsStore caches user-approved overrides.
+- **HTTP stack:** PlatformInit.initProtocols() initializes OkHttpClientManager with an OkHttpClient (OkHttp 5.5.1, HTTP/1.1 + HTTP/2, 100s connect timeout, redirects disabled so RequestEngine controls them) and registers LocalStreamHandlerFactory (res:/vc:) into PlatformStreamHandlerFactory. RequestEngine executes non-cached http/https requests directly via OkHttpClient and wraps responses in the read-only OkHttpResponseConnection adapter (keeping URLConnection for non-HTTP schemes and cache hits).
+- **TLS:** TrustManager.CompositeX509TrustManager checks system trust store then falls back to /trustStore.certs. LocalHostnameVerifier delegates to OkHttp 5.5.1's default HostnameVerifier (OkHttpClientManager.getDefaultHostnameVerifier()) before consulting VerifiedHostsStore for user-approved overrides.
 - **Cookies:** Global CookieHandler is set to NOPCookieHandlerImpl so OkHttp/JDK don't bypass the request firewall; RequestEngine explicitly invokes CookieHandlerImpl → CookieStore gated by RequestKind.Cookie.
   - CookieParsing parses Set-Cookie; DomainValidation validates cookie domains using public-suffix-list (de.malkusch.whoisServerList).
   - CookieStore keeps all cookies in RAM (transientMapByHost) and persists cookies with expiration dates into H2 COOKIES table via jOOQ.
@@ -151,7 +151,7 @@ Two distinct layers:
   2. CookieHandler.setDefault() is intentionally NOPCookieHandlerImpl; cookies flow through RequestEngine + RequestKind.Cookie permission checks instead.
   3. UserAgentContextImpl.isRequestPermitted() hardcodes false; real frame-backed requests use SilentUserAgentContextImpl (which delegates to FramePanel → RequestManager).
   4. EntryPoint.main() aborts if Thread.currentThread().getStackTrace().length > 11.
-  5. LocalSecurityPolicy hardcodes third-party jar filenames/versions (e.g., h2-1.4.196.jar, okhttp-3.13.1.jar, jstyleparser-xxx.jar); upgrading jars requires updating LocalSecurityPolicy.getPermissions().
+  5. LocalSecurityPolicy hardcodes third-party jar filenames/versions for several jars (e.g., h2-1.4.196.jar, jstyleparser-xxx.jar), while OkHttp/Okio/Kotlin JARs use prefix matching (okhttp-jvm-*, okio-jvm-*, kotlin-stdlib-*); upgrading hardcoded jars requires updating LocalSecurityPolicy.getPermissions().
   6. DefferedLayoutSupport is spelled with one r and two fs (used across Platform_Core, HTML_Renderer, and GrinderServer).
 
 ## 5. Task-to-File Quick Index
@@ -162,7 +162,7 @@ Two distinct layers:
 | Single-instance IPC or Grinder test protocol | org/lobobrowser/main/ReuseServer.java, GrinderServer.java, PlatformInit.java (verifyAuth) |
 | Extension discovery, classloading, lifecycle hooks | org/lobobrowser/main/ExtensionManager.java, Extension.java, ExtensionClassLoader.java |
 | HTTP fetching, redirects, headers, POST/multipart | org/lobobrowser/request/RequestEngine.java, RedirectRequestHandler.java, MultipartFormDataWriter.java |
-| TLS trust store & hostname verification | org/lobobrowser/main/TrustManager.java, org/lobobrowser/request/OkHostnameVerifier.java, VerifiedHostsStore.java |
+| TLS trust store & hostname verification | org/lobobrowser/main/TrustManager.java, org/lobobrowser/request/OkHttpClientManager.java, VerifiedHostsStore.java |
 | Subresource/XHR requests & SRI (integrity=) | org/lobobrowser/context/NetworkRequestImpl.java, AlgorithmDigest.java |
 | Clientlet selection & response context | org/lobobrowser/request/ClientletRequestHandler.java, ClientletResponseImpl.java, org/lobobrowser/context/ClientletFactory.java, ClientletContextImpl.java |
 | Per-origin request permissions / firewall UI / DB | org/lobobrowser/security/RequestManager.java, PermissionSystem.java, DBRequestRuleStore.java, RequestRuleStore.java, PermissionTable.java |

@@ -39,7 +39,6 @@ import org.junit.jupiter.api.Timeout;
 import org.lobobrowser.clientlet.CancelClientletException;
 import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.ClientletResponse;
-import org.lobobrowser.main.PlatformStreamHandlerFactory;
 import org.lobobrowser.test.FakeUserAgentContext;
 import org.lobobrowser.ua.ProgressType;
 import org.lobobrowser.ua.RequestType;
@@ -51,7 +50,6 @@ import com.sun.net.httpserver.HttpServer;
 
 import okhttp3.ConnectionPool;
 import okhttp3.OkHttpClient;
-import okhttp3.OkUrlFactory;
 
 @Tag("isolated")
 @Timeout(10)
@@ -75,9 +73,7 @@ class RequestEngineConnectionLeakTest {
         .followRedirects(false)
         .followSslRedirects(false)
         .build();
-    final PlatformStreamHandlerFactory factory = PlatformStreamHandlerFactory.getInstance();
-    factory.addFactory(new OkUrlFactory(okHttpClient));
-    URL.setURLStreamHandlerFactory(factory);
+    OkHttpClientManager.setClient(okHttpClient);
 
     okHttpLogger = Logger.getLogger(OkHttpClient.class.getName());
     leakLogHandler = new Handler() {
@@ -101,6 +97,7 @@ class RequestEngineConnectionLeakTest {
 
   @AfterAll
   static void removeLogHandler() {
+    OkHttpClientManager.setClient(null);
     if (okHttpLogger != null && leakLogHandler != null) {
       okHttpLogger.removeHandler(leakLogHandler);
     }

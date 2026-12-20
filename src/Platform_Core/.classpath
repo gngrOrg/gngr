@@ -9,8 +9,9 @@
 	<classpathentry kind="lib" path="lib/public-suffix-list_0.1_28Jun.jar"/>
 	<classpathentry kind="lib" path="/XAMJ_Build/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
 	<classpathentry kind="lib" path="lib/h2-1.4.196.jar"/>
-	<classpathentry kind="lib" path="lib/okhttp-3.13.1.jar"/>
-	<classpathentry kind="lib" path="lib/okhttp-urlconnection-3.13.1.jar"/>
-	<classpathentry kind="lib" path="lib/okio-1.17.3.jar"/>
+	<classpathentry kind="lib" path="lib/okhttp-jvm-5.5.1.jar"/>
+	<classpathentry kind="lib" path="lib/okio-jvm-3.18.1.jar"/>
+	<classpathentry kind="lib" path="lib/kotlin-stdlib-2.1.21.jar"/>
+	<classpathentry kind="lib" path="lib/annotations-13.0.jar"/>
 	<classpathentry kind="output" path="bin"/>
 </classpath>
