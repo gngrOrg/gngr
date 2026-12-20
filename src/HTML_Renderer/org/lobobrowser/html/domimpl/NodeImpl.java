@@ -1588,7 +1588,7 @@ public abstract class NodeImpl extends AbstractScriptableDelegate implements Nod
   }
 
   public boolean dispatchEvent(final Event evt) {
-    System.out.println("Dispatching event: " + evt);
+    logger.fine(() -> "Dispatching event: " + evt);
     return dispatchEvent(evt, null, null);
   }
 
