@@ -25,7 +25,7 @@ import java.net.URL;
 
 import javax.swing.SwingUtilities;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.clientlet.CancelClientletException;
 import org.lobobrowser.clientlet.Clientlet;
 import org.lobobrowser.clientlet.ClientletContext;

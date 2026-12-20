@@ -24,7 +24,7 @@ import java.awt.event.MouseEvent;
 import java.net.URL;
 import java.util.Optional;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.ua.UserAgentContext;
 import org.w3c.dom.html.HTMLCollection;
 import org.w3c.dom.html.HTMLElement;

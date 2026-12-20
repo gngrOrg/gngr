@@ -25,7 +25,7 @@ package org.lobobrowser.html.domimpl;
 
 import java.util.ArrayList;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.js.Executor;
 import org.lobobrowser.html.js.Window;
 import org.lobobrowser.html.style.ImageRenderState;

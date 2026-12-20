@@ -40,7 +40,7 @@ import java.util.function.Consumer;
 
 import javax.net.ssl.HostnameVerifier;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;

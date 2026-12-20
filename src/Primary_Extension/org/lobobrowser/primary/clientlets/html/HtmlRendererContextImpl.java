@@ -47,7 +47,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.gui.BrowserWindow;
 import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.gui.WindowCallback;

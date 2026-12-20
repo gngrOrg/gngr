@@ -54,7 +54,7 @@ import javax.swing.JSplitPane;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.lobobrowser.gui.tabs.HorizontalTabBar;
 import org.lobobrowser.gui.tabs.TabBarView;
 import org.lobobrowser.gui.tabs.TabModelListener;

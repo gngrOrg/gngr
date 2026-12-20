@@ -37,7 +37,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.border.EmptyBorder;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 public class ItemEditorDialog<T> extends JDialog {
   private static final long serialVersionUID = -5624516092024297352L;

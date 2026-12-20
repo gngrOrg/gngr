@@ -54,7 +54,7 @@ import javax.net.ssl.SSLSession;
 import javax.net.ssl.X509TrustManager;
 import javax.swing.JPanel;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;

@@ -25,6 +25,10 @@ The following open source externals are used by this project:
   a generic license that grants redistribution permission. Binaries
   are distributed unmodified.
   
+* JSpecify annotations (Apache License 2.0)
+  Compile-time @NonNull / @Nullable annotations (jspecify-1.0.0.jar).
+  Binary JAR is redistributed unmodified.
+
 * [https://openjfx-compiler.dev.java.net/] JavaFX Compiler (GPL)
   and Runtime. We are using it to compile JavaFX. We 
   also use the Java compiler shipped with it, if the browser

@@ -14,11 +14,11 @@
     <property name="release" value="17"/>
     <path id="Platform_Public_API.classpath">
         <pathelement location="${Platform_Public_API.location}/bin"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <path id="Common.classpath">
         <pathelement location="${Common.location}/bin"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <path id="Platform_Core.classpath">
         <pathelement location="bin"/>
@@ -30,7 +30,7 @@
         <pathelement location="lib/kotlin-stdlib-2.1.21.jar"/>
         <pathelement location="lib/annotations-13.0.jar"/>
         <pathelement location="lib/h2-1.4.196.jar"/>
-        <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>
+        <pathelement location="${XAMJ_Build.location}/jspecify-1.0.0.jar"/>
     </path>
     <target name="init">
         <mkdir dir="bin"/>

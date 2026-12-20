@@ -48,8 +48,8 @@ import javax.swing.Box;
 import javax.swing.JMenu;
 import javax.swing.SwingUtilities;
 
-import org.eclipse.jdt.annotation.NonNull;
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.clientlet.ComponentContent;
 import org.lobobrowser.gui.tabs.TabChangeKind;

@@ -2,7 +2,7 @@ package org.lobobrowser.html.renderer;
 
 import java.awt.Dimension;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.style.RenderState;

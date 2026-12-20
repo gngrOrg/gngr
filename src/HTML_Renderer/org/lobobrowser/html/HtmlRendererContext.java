@@ -27,7 +27,7 @@ import java.awt.Cursor;
 import java.net.URL;
 import java.util.Optional;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.ua.UserAgentContext;
 import org.w3c.dom.Node;
 import org.w3c.dom.html.HTMLCollection;

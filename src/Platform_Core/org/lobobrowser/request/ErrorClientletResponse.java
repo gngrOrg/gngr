@@ -28,7 +28,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Iterator;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.ua.RequestType;
 

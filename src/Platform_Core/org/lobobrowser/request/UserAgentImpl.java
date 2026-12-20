@@ -23,7 +23,7 @@
  */
 package org.lobobrowser.request;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.settings.GeneralSettings;
 import org.lobobrowser.settings.UserAgentMode;

@@ -28,7 +28,7 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 
 public class SearchEngine implements Serializable {
   private static final long serialVersionUID = 225745010000001000L;

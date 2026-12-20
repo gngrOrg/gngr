@@ -23,7 +23,7 @@ package org.lobobrowser.html.renderer;
 import java.awt.Insets;
 import java.awt.Point;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.style.HtmlInsets;
