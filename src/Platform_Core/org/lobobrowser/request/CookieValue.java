@@ -35,16 +35,18 @@ public class CookieValue implements Comparable<CookieValue> {
   private final Optional<Long> expirationTimeOpt;
   private final boolean secure;
   private final boolean httpOnly;
+  private final boolean hostOnly;
   private final long creationTime;
 
   public CookieValue(final String name, final String value, final String path, final Optional<Long> expirationTimeOpt,
-      final boolean secure, final boolean httpOnly, final long creationTime) {
+      final boolean secure, final boolean httpOnly, final boolean hostOnly, final long creationTime) {
     this.name = name;
     this.value = value;
     this.path = path;
     this.expirationTimeOpt = expirationTimeOpt;
     this.secure = secure;
     this.httpOnly = httpOnly;
+    this.hostOnly = hostOnly;
     this.creationTime = creationTime;
   }
 
@@ -102,5 +104,9 @@ public class CookieValue implements Comparable<CookieValue> {
 
   public long getCreationTime() {
     return creationTime;
+  }
+
+  public boolean isHostOnly() {
+    return hostOnly;
   }
 }

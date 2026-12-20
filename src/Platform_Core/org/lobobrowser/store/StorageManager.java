@@ -112,7 +112,24 @@ public class StorageManager implements Runnable {
         userDB.execute(text);
       }
     }
+    migrateCookieSchema(userDB);
+  }
 
+  private void migrateCookieSchema(final DSLContext userDB) {
+    final Integer hostOnlyColumnCount = userDB
+        .selectCount()
+        .from("INFORMATION_SCHEMA.COLUMNS")
+        .where("TABLE_SCHEMA = 'PUBLIC'")
+        .and("TABLE_NAME = 'COOKIES'")
+        .and("COLUMN_NAME = 'HOSTONLY'")
+        .fetchOne().value1();
+    if (hostOnlyColumnCount != null && hostOnlyColumnCount.intValue() == 0) {
+      // Legacy rows cannot retain origin metadata. Defaulting them to host-only
+      // avoids widening a cookie's scope to sibling or descendant hosts.
+      userDB.execute("ALTER TABLE COOKIES ADD COLUMN HOSTONLY BOOLEAN NOT NULL DEFAULT(TRUE)");
+      userDB.execute("ALTER TABLE COOKIES DROP CONSTRAINT IF EXISTS CONSTRAINT_6");
+      userDB.execute("ALTER TABLE COOKIES ADD PRIMARY KEY(HOSTNAME, NAME, PATH)");
+    }
   }
 
   private static int getTableCount(final DSLContext userDB) {
