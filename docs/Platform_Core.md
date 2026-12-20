@@ -150,10 +150,9 @@ Two distinct layers:
   1. PlatformInit.checkReleaseDate() loads release.properties and logs a non-blocking warning if version.releaseDate is >120 days old; about:welcome displays the old-version warning banner.
   2. CookieHandler.setDefault() is intentionally NOPCookieHandlerImpl; cookies flow through RequestEngine + RequestKind.Cookie permission checks instead.
   3. UserAgentContextImpl.isRequestPermitted() hardcodes false; real frame-backed requests use SilentUserAgentContextImpl (which delegates to FramePanel → RequestManager).
-  4. CookieStore.saveCookie() currently persists secure=true, httpOnly=true literals when merging into H2 COOKIES (see CookieStore.java:119).
-  5. EntryPoint.main() aborts if Thread.currentThread().getStackTrace().length > 11.
-  6. LocalSecurityPolicy hardcodes third-party jar filenames/versions (e.g., h2-1.4.196.jar, okhttp-3.13.1.jar, jstyleparser-xxx.jar); upgrading jars requires updating LocalSecurityPolicy.getPermissions().
-  7. DefferedLayoutSupport is spelled with one r and two fs (used across Platform_Core, HTML_Renderer, and GrinderServer).
+  4. EntryPoint.main() aborts if Thread.currentThread().getStackTrace().length > 11.
+  5. LocalSecurityPolicy hardcodes third-party jar filenames/versions (e.g., h2-1.4.196.jar, okhttp-3.13.1.jar, jstyleparser-xxx.jar); upgrading jars requires updating LocalSecurityPolicy.getPermissions().
+  6. DefferedLayoutSupport is spelled with one r and two fs (used across Platform_Core, HTML_Renderer, and GrinderServer).
 
 ## 5. Task-to-File Quick Index
 

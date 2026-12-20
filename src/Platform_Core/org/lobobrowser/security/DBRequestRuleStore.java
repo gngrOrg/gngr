@@ -16,6 +16,7 @@ import org.lobobrowser.ua.UserAgentContext.RequestKind;
 
 import info.gngr.db.tables.Globals;
 import info.gngr.db.tables.Permissions;
+import info.gngr.db.tables.records.GlobalsRecord;
 import info.gngr.db.tables.records.PermissionsRecord;
 
 public class DBRequestRuleStore implements RequestRuleStore {
@@ -56,9 +57,13 @@ public class DBRequestRuleStore implements RequestRuleStore {
 
   DBRequestRuleStore(final DSLContext userDB) {
     this.userDB = userDB;
-    if (!userDB.fetchOne(Globals.GLOBALS).getPermissionsinitialized()) {
-      HelperPrivate.initStore(this);
-      userDB.fetchOne(Globals.GLOBALS).setPermissionsinitialized(true);
+    final GlobalsRecord globals = userDB.fetchOne(Globals.GLOBALS);
+    if ((globals != null) && !Boolean.TRUE.equals(globals.getPermissionsinitialized())) {
+      if (!getPermissions("*", "").getValue0().isDecided()) {
+        HelperPrivate.initStore(this);
+      }
+      globals.setPermissionsinitialized(true);
+      globals.store();
     }
   }
 

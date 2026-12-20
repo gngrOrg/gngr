@@ -23,7 +23,6 @@
  */
 package org.lobobrowser.request;
 
-import java.io.IOException;
 import java.net.URI;
 import java.util.Collection;
 import java.util.HashMap;
@@ -33,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -40,7 +40,7 @@ import org.javatuples.Pair;
 import org.jooq.DSLContext;
 import org.jooq.Result;
 import org.lobobrowser.main.PlatformInit;
-import org.lobobrowser.store.RestrictedStore;
+import org.lobobrowser.security.StoreHostPermission;
 import org.lobobrowser.store.StorageManager;
 
 import info.gngr.db.tables.Cookies;
@@ -57,8 +57,18 @@ public class CookieStore {
   private static final Logger logger = Logger.getLogger(CookieStore.class.getName());
 
   private final Map<String, Map<Pair<String, String>, CookieValue>> transientMapByHost = new HashMap<>();
+  private final Supplier<DSLContext> dbSupplier;
 
   private CookieStore() {
+    this(() -> StorageManager.getInstance().getDB());
+  }
+
+  CookieStore(final DSLContext userDB) {
+    this(() -> userDB);
+  }
+
+  private CookieStore(final Supplier<DSLContext> dbSupplier) {
+    this.dbSupplier = dbSupplier;
   }
 
   public static CookieStore getInstance() {
@@ -110,11 +120,11 @@ public class CookieStore {
       hostMap.put(new Pair<>(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
     }
     expiresLongOpt.ifPresent(expiresLong -> {
-      final DSLContext userDB = StorageManager.getInstance().getDB();
+      final DSLContext userDB = this.dbSupplier.get();
       userDB
           .mergeInto(Cookies.COOKIES)
-          .values(domainTL, name, cookieValue.getValue(), cookieValue.getPath(), true, true, cookieValue.getCreationTime(),
-              expiresLong)
+          .values(domainTL, name, cookieValue.getValue(), cookieValue.getPath(), cookieValue.isSecure(),
+              cookieValue.isHttpOnly(), cookieValue.getCreationTime(), expiresLong)
           .execute();
     });
   }
@@ -184,11 +194,10 @@ public class CookieStore {
               logger.info("getCookiesStrict(): Cookie " + entry.getKey() + " from " + hostNameTL + " expired: " + cookieValue.getExpires());
             }
           } else {
+            final var cookieNameAndPath = entry.getKey();
+            transientCookieNames.add(cookieNameAndPath);
             if (pathMatch(cookieValue.getPath(), path)) {
               if (cookieValue.checkSecure(secureProtocol)) {
-                final var cookieNameAndPath = entry.getKey();
-                // transientCookieNames.add(new Pair<>(cookieName, cookieValue.getPath()));
-                transientCookieNames.add(cookieNameAndPath);
                 selectedCookies.add(cookieValue);
               }
             } else {
@@ -200,57 +209,53 @@ public class CookieStore {
         }
       }
     }
-    try {
-      final RestrictedStore store = StorageManager.getInstance().getRestrictedStore(hostNameTL, false);
-      if (store != null) {
-        final DSLContext userDB = StorageManager.getInstance().getDB();
-        final Result<CookiesRecord> cookieResult = userDB.selectFrom(Cookies.COOKIES)
-            .where(Cookies.COOKIES.HOSTNAME.eq(hostNameTL))
-            .fetch();
+    final SecurityManager sm = System.getSecurityManager();
+    if (sm != null) {
+      sm.checkPermission(StoreHostPermission.forHost(hostNameTL));
+    }
+    final DSLContext userDB = this.dbSupplier.get();
+    final Result<CookiesRecord> cookieResult = userDB.selectFrom(Cookies.COOKIES)
+        .where(Cookies.COOKIES.HOSTNAME.eq(hostNameTL))
+        .fetch();
 
-        if (cookieResult.isNotEmpty()) {
-          final CookiesRecord cookiesRecord = cookieResult.get(0);
-          final String cookieName = cookiesRecord.getName();
-          final CookieValue cookieValue = new CookieValue(
-              cookiesRecord.getName(),
-              cookiesRecord.getValue(),
-              cookiesRecord.getPath(),
-              Optional.ofNullable(cookiesRecord.getExpirationtime()),
-              cookiesRecord.getSecure(), cookiesRecord.getHttponly(),
-              cookiesRecord.getCreationtime()
-              );
-          if (!transientCookieNames.contains(new Pair<>(cookieName, cookieValue.getPath()))) {
-            if (cookieValue.isExpired()) {
-              if (logger.isLoggable(Level.INFO)) {
-                logger.info("getCookiesStrict(): Cookie " + cookieName + " from " + hostName + " expired: " + cookieValue.getExpires());
-              }
-              cookiesRecord.delete();
-            } else {
-              if (pathMatch(cookieValue.getPath(), path)) {
-                // Found one that is not in main memory. Cache it.
-                synchronized (this) {
-                  var hostMap = this.transientMapByHost.get(hostName);
-                  if (hostMap == null) {
-                    hostMap = new HashMap<>();
-                    this.transientMapByHost.put(hostName, hostMap);
-                  }
-                  hostMap.put(new Pair<>(cookieName, cookieValue.getPath()), cookieValue);
-                }
-                if (cookieValue.checkSecure(secureProtocol)) {
-                  // Now add cookie to the collection.
-                  selectedCookies.add(cookieValue);
-                }
-              } else {
-                if (logger.isLoggable(Level.INFO)) {
-                  logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " since it does not match path " + path);
-                }
-              }
+    for (final CookiesRecord cookiesRecord : cookieResult) {
+      final String cookieName = cookiesRecord.getName();
+      final CookieValue cookieValue = new CookieValue(
+          cookiesRecord.getName(),
+          cookiesRecord.getValue(),
+          cookiesRecord.getPath(),
+          Optional.ofNullable(cookiesRecord.getExpirationtime()),
+          Boolean.TRUE.equals(cookiesRecord.getSecure()),
+          Boolean.TRUE.equals(cookiesRecord.getHttponly()),
+          cookiesRecord.getCreationtime() != null ? cookiesRecord.getCreationtime() : 0L);
+      if (!transientCookieNames.contains(new Pair<>(cookieName, cookieValue.getPath()))) {
+        if (cookieValue.isExpired()) {
+          if (logger.isLoggable(Level.INFO)) {
+            logger.info("getCookiesStrict(): Cookie " + cookieName + " from " + hostNameTL + " expired: " + cookieValue.getExpires());
+          }
+          cookiesRecord.delete();
+        } else {
+          // Found one that is not in main memory. Cache it under the canonical lower-case host.
+          synchronized (this) {
+            var hostMap = this.transientMapByHost.get(hostNameTL);
+            if (hostMap == null) {
+              hostMap = new HashMap<>();
+              this.transientMapByHost.put(hostNameTL, hostMap);
+            }
+            hostMap.put(new Pair<>(cookieName, cookieValue.getPath()), cookieValue);
+          }
+          if (pathMatch(cookieValue.getPath(), path)) {
+            if (cookieValue.checkSecure(secureProtocol)) {
+              // Now add cookie to the collection.
+              selectedCookies.add(cookieValue);
+            }
+          } else {
+            if (logger.isLoggable(Level.INFO)) {
+              logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " since it does not match path " + path);
             }
           }
         }
       }
-    } catch (final IOException ioe) {
-      logger.log(Level.SEVERE, "getCookiesStrict()", ioe);
     }
 
     return selectedCookies;

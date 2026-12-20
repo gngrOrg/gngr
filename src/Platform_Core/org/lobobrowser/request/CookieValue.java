@@ -103,4 +103,12 @@ public class CookieValue implements Comparable<CookieValue> {
   public long getCreationTime() {
     return creationTime;
   }
+
+  public boolean isSecure() {
+    return this.secure;
+  }
+
+  public boolean isHttpOnly() {
+    return this.httpOnly;
+  }
 }
