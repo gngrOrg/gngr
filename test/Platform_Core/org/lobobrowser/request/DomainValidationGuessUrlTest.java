@@ -47,8 +47,24 @@ class DomainValidationGuessUrlTest {
 
   @ParameterizedTest
   @CsvSource({
+      "localhost, http://localhost",
+      "localhost/test, http://localhost/test",
+      "localhost:8000/files/nightly-unstable/xhtml1/z-index-010.xht, http://localhost:8000/files/nightly-unstable/xhtml1/z-index-010.xht",
+      "sub.localhost:3000/app, http://sub.localhost:3000/app",
+      "127.0.0.1, http://127.0.0.1",
+      "127.0.0.1:8000/test, http://127.0.0.1:8000/test",
+      "[::1]:8000/test, http://[::1]:8000/test"
+  })
+  void schemelessLoopbackHostsDefaultToHttp(final String input, final String expected) throws MalformedURLException {
+    final URL actual = DomainValidation.guessURL(input);
+    assertEquals(expected, actual.toExternalForm());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
       "http://example.com, http://example.com",
       "http://localhost:8000/test, http://localhost:8000/test",
+      "https://localhost:8443/test, https://localhost:8443/test",
       "https://example.com, https://example.com",
       "file:///tmp/test.html, file:/tmp/test.html"
   })

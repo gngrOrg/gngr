@@ -4,6 +4,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.Collection;
 import java.util.LinkedList;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.util.Urls;
@@ -136,18 +137,22 @@ public final class DomainValidation {
         } else {
           if (slashIdx == -1) {
             // No slash, no colon, must be host.
-            finalURL = new URL(baseURL, "https://" + spec);
+            finalURL = new URL(baseURL, defaultSchemeForHost(spec) + spec);
           } else {
-            final String possibleHost = spec.substring(0, slashIdx).toLowerCase();
+            final String possibleHost = spec.substring(0, slashIdx).toLowerCase(Locale.ROOT);
             finalURL = guessProtocol(baseURL, spec, possibleHost);
           }
         }
+      } else if (spec.startsWith("[")) {
+        final int closeBracket = spec.indexOf(']');
+        final String possibleHost = closeBracket > 1 ? spec.substring(0, closeBracket + 1).toLowerCase(Locale.ROOT) : spec;
+        finalURL = guessProtocol(baseURL, spec, possibleHost);
       } else {
         if (idx == 1) {
           // Likely a drive
           finalURL = new URL(baseURL, "file:" + spec);
         } else {
-          final String possibleHost = spec.substring(0, idx).toLowerCase();
+          final String possibleHost = spec.substring(0, idx).toLowerCase(Locale.ROOT);
           finalURL = guessProtocol(baseURL, spec, possibleHost);
         }
       }
@@ -158,8 +163,46 @@ public final class DomainValidation {
     return finalURL;
   }
 
+  private static boolean isLoopbackHost(final String host) {
+    final String lower = host.toLowerCase(Locale.ROOT);
+    if ("localhost".equals(lower) || lower.endsWith(".localhost") || "[::1]".equals(lower) || "::1".equals(lower)) {
+      return true;
+    }
+    final String[] parts = lower.split("\\.", -1);
+    if (parts.length != 4) {
+      return false;
+    }
+    for (int i = 0; i < 4; i++) {
+      final String part = parts[i];
+      if (part.isEmpty() || (part.length() > 3)) {
+        return false;
+      }
+      int value = 0;
+      for (int j = 0; j < part.length(); j++) {
+        final char c = part.charAt(j);
+        if ((c < '0') || (c > '9')) {
+          return false;
+        }
+        value = (value * 10) + (c - '0');
+      }
+      if ((i == 0) && (value != 127)) {
+        return false;
+      }
+      if (value > 255) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static String defaultSchemeForHost(final String host) {
+    return isLoopbackHost(host) ? "http://" : "https://";
+  }
+
   private static URL guessProtocol(final URL baseURL, final String spec, final String possibleHost) throws MalformedURLException {
-    if (DomainValidation.isLikelyHostName(possibleHost)) {
+    if (isLoopbackHost(possibleHost)) {
+      return new URL(baseURL, "http://" + spec);
+    } else if (DomainValidation.isLikelyHostName(possibleHost)) {
       return new URL(baseURL, "https://" + spec);
     } else {
       // TODO: Should file URLs be guessed? Probably not.
