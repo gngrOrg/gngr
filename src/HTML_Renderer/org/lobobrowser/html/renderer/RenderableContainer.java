@@ -57,6 +57,10 @@ public interface RenderableContainer {
 
   public RenderableContainer getParentContainer();
 
+  default public RenderableContainer getEffectiveParentContainer() {
+    return this.getParentContainer();
+  }
+
   public void clearDelayedPairs();
 
   public int getHeight();

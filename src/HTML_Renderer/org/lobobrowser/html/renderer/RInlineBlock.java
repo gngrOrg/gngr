@@ -106,7 +106,7 @@ public class RInlineBlock extends BaseElementRenderable {
 
   @Override
   public Component addComponent(final Component component) {
-    this.container.addComponent(component);
+    this.getEffectiveParentContainer().addComponent(component);
     return super.addComponent(component);
   }
 

@@ -34,7 +34,6 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
 import java.io.StringReader;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -57,7 +56,6 @@ class ClippingStackingAndOverflowTest {
   private static final class StubRenderableContainer implements RenderableContainer {
     private final int width;
     private final int height;
-    private Collection<DelayedPair> delayedPairs;
 
     StubRenderableContainer(final int width, final int height) {
       this.width = width;
@@ -101,15 +99,12 @@ class ClippingStackingAndOverflowTest {
 
     @Override
     public void addDelayedPair(final DelayedPair pair) {
-      if (this.delayedPairs == null) {
-        this.delayedPairs = new ArrayList<>();
-      }
-      this.delayedPairs.add(pair);
+      throw new UnsupportedOperationException("Delayed pairs are not being handled at this level.");
     }
 
     @Override
     public Collection<DelayedPair> getDelayedPairs() {
-      return this.delayedPairs;
+      return null;
     }
 
     @Override
@@ -119,9 +114,6 @@ class ClippingStackingAndOverflowTest {
 
     @Override
     public void clearDelayedPairs() {
-      if (this.delayedPairs != null) {
-        this.delayedPairs.clear();
-      }
     }
 
     @Override
@@ -604,5 +596,132 @@ class ClippingStackingAndOverflowTest {
         "Zero-height empty relative block offset past viewport must not trigger horizontal scrollbar");
     assertTrue(emptyRelRoot.getVisualWidth() <= 200,
         "Root visual width must ignore empty positioned block, got " + emptyRelRoot.getVisualWidth());
+  }
+
+  @Test
+  void deferredFixedAndAbsoluteInsideStackingContextDoNotEscapeRootAndRespectStacking() throws Exception {
+    // Case 1: position:fixed (z-index:auto) inside position:relative; z-index:1
+    // containing relative, absolute, and positioned-inline descendants.
+    // Place fixBox below scAnc's hit-test box while keeping it a DOM child of scAnc.
+    final RBlock fixedRoot = layoutRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+            + "<div id='scAnc' style='position:relative; z-index:1; width:200px; height:80px;'>"
+            + "  <div id='fixBox' style='position:fixed; left:10px; top:100px; width:120px; height:80px; background:#aaaaaa;'>"
+            + "    <div id='fixRel' style='position:relative; z-index:10; left:5px; top:5px; width:40px; height:30px; background:#00ff00;'></div>"
+            + "    <div id='fixAbs' style='position:absolute; z-index:5; left:60px; top:5px; width:40px; height:30px; background:#0000ff;'></div>"
+            + "    <span id='fixInline' style='position:relative; left:5px; top:10px; background:#00ffff;'>hi</span>"
+            + "  </div>"
+            + "</div>"
+            + "<div id='fixSibling' style='position:fixed; z-index:2; left:15px; top:105px; width:40px; height:30px; background:#ff0000;'></div>"
+            + "</body></html>", 300, 300);
+
+    final HTMLDocumentImpl fixedDoc = (HTMLDocumentImpl) fixedRoot.getModelNode();
+    final BaseElementRenderable fixBox = renderable(fixedDoc, "fixBox");
+    final BaseElementRenderable fixAbs = renderable(fixedDoc, "fixAbs");
+    assertTrue(fixBox.createsStackingContext(), "position:fixed must create a stacking context even with z-index:auto");
+    final BufferedImage fixedImg = paintRoot(fixedRoot, 300, 300);
+    // fixRel (z=10 inside fixBox z=auto) is isolated behind fixSibling (z=2) -> red at (25, 115)
+    assertEquals(Color.RED.getRGB(), fixedImg.getRGB(px(25), px(115)));
+    assertEquals(fixedDoc.getElementById("fixSibling"), fixedRoot.hitTest(px(25), px(115)).renderable.getModelNode());
+    // fixAbs (z=5 inside fixBox) paints blue and hit-tests at (10+60+10, 100+5+10) = (80, 115)
+    assertEquals(Color.BLUE.getRGB(), fixedImg.getRGB(px(80), px(115)));
+    assertEquals(fixedDoc.getElementById("fixAbs"), fixedRoot.hitTest(px(80), px(115)).renderable.getModelNode());
+    assertEquals(px(10) + px(60), fixAbs.getOriginRelativeTo(fixedRoot).x);
+    assertEquals(px(100) + px(5), fixAbs.getOriginRelativeTo(fixedRoot).y);
+    assertNotNull(fixedDoc.getElementById("fixInline"));
+
+    // Case 2: position:sticky (z-index:auto) creates a stacking context for both block and inline boxes.
+    final RBlock stickyRoot = layoutRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+            + "<div id='stickyBlock' style='position:sticky; width:100px; height:40px; background:#aaaaaa;'>"
+            + "  <div id='stickyBlockChild' style='position:relative; z-index:10; left:10px; top:5px; width:40px; height:30px; background:#00ff00;'></div>"
+            + "</div>"
+            + "<div id='stickyBlockSibling' style='position:relative; z-index:5; left:10px; top:-35px; width:40px; height:30px; background:#ff0000;'></div>"
+            + "<div id='inlineWrap' style='position:relative; width:120px; height:40px;'>"
+            + "  <span id='stickyInline' style='position:sticky;'>"
+            + "    <span id='stickyInlineChild' style='position:absolute; z-index:10; left:0; top:0; width:40px; height:30px; background:#00ff00;'></span>x"
+            + "  </span>"
+            + "  <div id='stickyInlineSibling' style='position:absolute; z-index:5; left:0; top:0; width:40px; height:30px; background:#ff0000;'></div>"
+            + "</div>"
+            + "</body></html>", 300, 300);
+
+    final HTMLDocumentImpl stickyDoc = (HTMLDocumentImpl) stickyRoot.getModelNode();
+    final BaseElementRenderable stickyBlock = renderable(stickyDoc, "stickyBlock");
+    assertTrue(stickyBlock.createsStackingContext(), "position:sticky block must create a stacking context");
+    final BufferedImage stickyImg = paintRoot(stickyRoot, 300, 300);
+    // Block sticky isolates z-index:10 child behind z-index:5 sibling -> red
+    assertEquals(Color.RED.getRGB(), stickyImg.getRGB(px(20), px(15)));
+    assertEquals(stickyDoc.getElementById("stickyBlockSibling"),
+        stickyRoot.hitTest(px(20), px(15)).renderable.getModelNode());
+    // Inline sticky (RPositionedInline) isolates z-index:10 child behind z-index:5 sibling -> red
+    final BaseElementRenderable inlineWrap = renderable(stickyDoc, "inlineWrap");
+    final Point wrapOrigin = inlineWrap.getOriginRelativeTo(stickyRoot);
+    assertEquals(Color.RED.getRGB(), stickyImg.getRGB(wrapOrigin.x + px(15), wrapOrigin.y + px(10)));
+    assertEquals(stickyDoc.getElementById("stickyInlineSibling"),
+        stickyRoot.hitTest(wrapOrigin.x + px(15), wrapOrigin.y + px(10)).renderable.getModelNode());
+
+    // Case 3: position:absolute (z-index:auto) inside a position:static; z-index:1 flex item
+    // containing relative and absolute descendants.
+    final RBlock flexRoot = layoutRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+            + "<div style='display:flex; width:240px; height:60px;'>"
+            + "  <div id='flexItem' style='z-index:1; width:120px; height:40px;'>"
+            + "    <div id='flexAbs' style='position:absolute; left:20px; top:80px; width:120px; height:80px; background:#aaaaaa;'>"
+            + "      <div id='flexAbsRel' style='position:relative; z-index:10; left:5px; top:5px; width:35px; height:30px; background:#00ff00;'></div>"
+            + "      <div id='flexAbsChild' style='position:absolute; z-index:5; left:60px; top:5px; width:35px; height:30px; background:#0000ff;'></div>"
+            + "    </div>"
+            + "  </div>"
+            + "</div>"
+            + "</body></html>", 300, 300);
+
+    final HTMLDocumentImpl flexDoc = (HTMLDocumentImpl) flexRoot.getModelNode();
+    final BaseElementRenderable flexItem = renderable(flexDoc, "flexItem");
+    final BaseElementRenderable flexAbsRel = renderable(flexDoc, "flexAbsRel");
+    final BaseElementRenderable flexAbsChild = renderable(flexDoc, "flexAbsChild");
+    final Collection<DelayedPair> flexItemPairs = flexItem.getDelayedPairs();
+    if (flexItemPairs != null) {
+      for (final DelayedPair pair : flexItemPairs) {
+        assertTrue(pair.child != flexAbsRel && pair.child != flexAbsChild && pair.containingBlock != flexItem,
+            "Intermediate static flex item must not retain stale delayed pairs from deferred absolute child: " + pair);
+      }
+    }
+    final BufferedImage flexImg = paintRoot(flexRoot, 300, 300);
+    assertEquals(Color.GREEN.getRGB(), flexImg.getRGB(px(35), px(95)));
+    assertEquals(flexDoc.getElementById("flexAbsRel"), flexRoot.hitTest(px(35), px(95)).renderable.getModelNode());
+    assertEquals(Color.BLUE.getRGB(), flexImg.getRGB(px(90), px(95)));
+    assertEquals(flexDoc.getElementById("flexAbsChild"), flexRoot.hitTest(px(90), px(95)).renderable.getModelNode());
+
+    // Case 4: Nested deferred layout across a stacking-context static flex item.
+    final RBlock nestedRoot = layoutRoot(
+        "<html><body style='margin:0; background:#ffffff;'>"
+            + "<div id='outerRel' style='position:relative; width:260px; height:200px;'>"
+            + "  <div style='display:flex; width:240px; height:60px;'>"
+            + "    <div id='outerFlexItem' style='z-index:1; width:120px; height:40px;'>"
+            + "      <div id='outerAbs' style='position:absolute; left:10px; top:80px; width:160px; height:100px; background:#aaaaaa;'>"
+            + "        <div id='outerAbsRel' style='position:relative; z-index:10; left:10px; top:10px; width:40px; height:30px; background:#00ff00;'></div>"
+            + "        <div id='outerAbsFixed' style='position:fixed; left:180px; top:90px; width:40px; height:30px; background:#ff00ff;'></div>"
+            + "      </div>"
+            + "    </div>"
+            + "  </div>"
+            + "</div>"
+            + "</body></html>", 300, 300);
+
+    final HTMLDocumentImpl nestedDoc = (HTMLDocumentImpl) nestedRoot.getModelNode();
+    final BaseElementRenderable outerFlexItem = renderable(nestedDoc, "outerFlexItem");
+    final BaseElementRenderable outerAbsRel = renderable(nestedDoc, "outerAbsRel");
+    final BaseElementRenderable outerAbsFixed = renderable(nestedDoc, "outerAbsFixed");
+    final Collection<DelayedPair> outerFlexItemPairs = outerFlexItem.getDelayedPairs();
+    if (outerFlexItemPairs != null) {
+      for (final DelayedPair pair : outerFlexItemPairs) {
+        assertTrue(pair.child != outerAbsRel && pair.child != outerAbsFixed && pair.containingBlock != outerFlexItem,
+            "Intermediate static flex item in nested deferred layout must not retain stale delayed pairs: " + pair);
+      }
+    }
+    final BufferedImage nestedImg = paintRoot(nestedRoot, 300, 300);
+    assertEquals(Color.GREEN.getRGB(), nestedImg.getRGB(px(30), px(100)));
+    assertEquals(nestedDoc.getElementById("outerAbsRel"), nestedRoot.hitTest(px(30), px(100)).renderable.getModelNode());
+    assertEquals(Color.MAGENTA.getRGB(), nestedImg.getRGB(px(195), px(105)));
+    assertEquals(nestedDoc.getElementById("outerAbsFixed"),
+        nestedRoot.hitTest(px(195), px(105)).renderable.getModelNode());
   }
 }

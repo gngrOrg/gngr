@@ -122,7 +122,7 @@ final class PositionedRenderables {
     r.setOriginalParent(this.parent);
     if (!pair.isFixed && !owner.createsStackingContext()) {
       this.add(r, false, false, false, true, owner);
-      final RenderableContainer sc = RBlockViewport.getStackingContextAncestor(owner.getParentContainer());
+      final RenderableContainer sc = RBlockViewport.getStackingContextAncestor(owner.getEffectiveParentContainer());
       if ((sc != null) && (sc != owner)) {
         final DelayedPair sp = DelayedPair.forStackingDelegation(owner, sc, r);
         if (owner instanceof BaseElementRenderable) {

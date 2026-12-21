@@ -291,7 +291,12 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
   @Override
   public boolean createsStackingContext() {
     if (this.modelNode instanceof HTMLElementImpl) {
-      return ((HTMLElementImpl) this.modelNode).getCurrentStyle().getZIndexValue() != null;
+      final HTMLElementImpl el = (HTMLElementImpl) this.modelNode;
+      final RenderState rs = el.getRenderState();
+      if ((rs != null) && (rs.getPosition() == RenderState.POSITION_STICKY)) {
+        return true;
+      }
+      return el.getCurrentStyle().getZIndexValue() != null;
     }
     return false;
   }

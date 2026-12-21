@@ -121,6 +121,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   private boolean activeDefiniteContentHeight = false;
   private Integer containingBlockPercentWidth = null;
   private Integer containingBlockPercentHeight = null;
+  private RenderableContainer deferredParentContainer = null;
 
   void setActiveDefiniteContentSize(final boolean definiteWidth, final boolean definiteHeight) {
     this.activeDefiniteContentWidth = definiteWidth;
@@ -157,10 +158,12 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.suppressAutoMargins = false;
     this.containingBlockPercentWidth = null;
     this.containingBlockPercentHeight = null;
+    this.deferredParentContainer = null;
   }
 
   void setAbsLayoutOverrides(final Integer forcedContentWidth, final Integer forcedContentHeight,
-      final Integer cbPercentWidth, final Integer cbPercentHeight) {
+      final Integer cbPercentWidth, final Integer cbPercentHeight,
+      final RenderableContainer deferredParentContainer) {
     this.forcedContentWidth = forcedContentWidth;
     this.forcedContentHeight = forcedContentHeight;
     this.ignoreDeclaredWidth = false;
@@ -168,6 +171,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.suppressAutoMargins = true;
     this.containingBlockPercentWidth = cbPercentWidth;
     this.containingBlockPercentHeight = cbPercentHeight;
+    this.deferredParentContainer = deferredParentContainer;
   }
 
   void clearAbsLayoutOverrides() {
@@ -178,13 +182,15 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.suppressAutoMargins = false;
     this.containingBlockPercentWidth = null;
     this.containingBlockPercentHeight = null;
+    this.deferredParentContainer = null;
   }
 
   boolean hasLayoutOverrides() {
     return (this.forcedContentWidth != null) || (this.forcedContentHeight != null)
         || this.ignoreDeclaredWidth || this.ignoreDeclaredHeight
         || this.suppressAutoMargins
-        || (this.containingBlockPercentWidth != null) || (this.containingBlockPercentHeight != null);
+        || (this.containingBlockPercentWidth != null) || (this.containingBlockPercentHeight != null)
+        || (this.deferredParentContainer != null);
   }
 
   Integer getForcedContentWidth() {
@@ -489,18 +495,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     // below this renderer node. (Parent expected to have removed them).
     final Collection<Component> gc = this.guiComponents;
     if (gc != null) {
-      final RenderableContainer rc = this.container;
+      final RenderableContainer rc = this.getEffectiveParentContainer();
       for (final Component c : gc) {
         rc.addComponent(c);
-      }
-    }
-  }
-
-  void forwardGUIComponentsTo(final RenderableContainer target) {
-    final Collection<Component> gc = this.guiComponents;
-    if (gc != null) {
-      for (final Component c : gc) {
-        target.addComponent(c);
       }
     }
   }
@@ -830,6 +827,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     final HTMLElementImpl el = (HTMLElementImpl) this.modelNode;
     final RenderState rs = el.getRenderState();
     final int pos = rs == null ? RenderState.POSITION_STATIC : rs.getPosition();
+    if ((pos == RenderState.POSITION_FIXED) || (pos == RenderState.POSITION_STICKY)) {
+      return true;
+    }
     final boolean isFlexItem = (this.container instanceof RFlex);
     if ((pos != RenderState.POSITION_STATIC) || isFlexItem) {
       return el.getCurrentStyle().getZIndexValue() != null;
@@ -1354,23 +1354,12 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     // below this renderer node. (Parent expected to have removed them).
     final Collection<DelayedPair> gc = this.delayedPairs;
     if (gc != null) {
-      final RenderableContainer rc = this.container;
+      final RenderableContainer rc = this.getEffectiveParentContainer();
       final Iterator<DelayedPair> i = gc.iterator();
       while (i.hasNext()) {
         final DelayedPair pair = i.next();
         if (pair.containingBlock != this) {
           rc.addDelayedPair(pair);
-        }
-      }
-    }
-  }
-
-  void forwardEscapingDelayedPairsTo(final RenderableContainer target) {
-    final Collection<DelayedPair> gc = this.delayedPairs;
-    if (gc != null) {
-      for (final DelayedPair pair : gc) {
-        if (pair.containingBlock != this) {
-          target.addDelayedPair(pair);
         }
       }
     }
@@ -1466,6 +1455,11 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
 
   public RenderableContainer getParentContainer() {
     return this.container;
+  }
+
+  @Override
+  public RenderableContainer getEffectiveParentContainer() {
+    return this.deferredParentContainer != null ? this.deferredParentContainer : this.container;
   }
 
   public boolean isContainedByNode() {

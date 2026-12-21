@@ -1938,7 +1938,7 @@ public class RBlockViewport extends BaseRCollection {
   static RenderableContainer getStackingContextAncestor(RenderableContainer c) {
     while (c != null) {
       if (c instanceof RInlineBlock) {
-        c = c.getParentContainer();
+        c = c.getEffectiveParentContainer();
         continue;
       }
       if (!(c instanceof Renderable)) {
@@ -1951,7 +1951,7 @@ public class RBlockViewport extends BaseRCollection {
       if (c.createsStackingContext()) {
         return c;
       }
-      final RenderableContainer next = c.getParentContainer();
+      final RenderableContainer next = c.getEffectiveParentContainer();
       if ((next == null) || !(next instanceof Renderable)) {
         return c;
       }
@@ -3244,7 +3244,7 @@ public class RBlockViewport extends BaseRCollection {
       inlineBox.setOriginalParent(this);
       if (!this.container.createsStackingContext()) {
         this.addPositionedRenderable(inlineBox, false, false, false, true);
-        final RenderableContainer sc = getStackingContextAncestor(this.container.getParentContainer());
+        final RenderableContainer sc = getStackingContextAncestor(this.container.getEffectiveParentContainer());
         if ((sc != null) && (sc != this.container)) {
           this.container.addDelayedPair(DelayedPair.forStackingDelegation(this.container, sc, inlineBox));
         }

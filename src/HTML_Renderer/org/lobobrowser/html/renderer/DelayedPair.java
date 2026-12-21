@@ -390,7 +390,9 @@ public class DelayedPair {
         heightIsDefiniteForAutoMargins = isReplaced;
       }
 
-      childElem.setAbsLayoutOverrides(forcedContentW, forcedContentH, Integer.valueOf(cbW), Integer.valueOf(cbH));
+      final RenderableContainer deferredParent = (childElem.getParentContainer() != parent) ? parent : null;
+      childElem.setAbsLayoutOverrides(forcedContentW, forcedContentH, Integer.valueOf(cbW), Integer.valueOf(cbH),
+          deferredParent);
       try {
         if (childElem instanceof BaseBlockyRenderable) {
           ((BaseBlockyRenderable) childElem).layout(layoutAvailW, cbH, false, false, null, sizeOnly);
@@ -399,11 +401,6 @@ public class DelayedPair {
         }
       } finally {
         childElem.clearAbsLayoutOverrides();
-      }
-
-      if (childElem.getParentContainer() != parent) {
-        childElem.forwardGUIComponentsTo(parent);
-        childElem.forwardEscapingDelayedPairsTo(parent);
       }
     } else if (child instanceof RElement) {
       ((RElement) child).layout(cbW, cbH, sizeOnly);
