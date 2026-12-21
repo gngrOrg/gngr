@@ -76,4 +76,12 @@ public interface RequestHandler {
   default public Optional<Map<String, String>> getRequestedHeaders() {
     return Optional.empty();
   }
+
+  default public Optional<NetworkContext> getNetworkContext() {
+    final UserAgentContext ctx = getContext();
+    if (ctx instanceof SilentUserAgentContextImpl) {
+      return Optional.ofNullable(((SilentUserAgentContextImpl) ctx).getNetworkContext());
+    }
+    return Optional.empty();
+  }
 }

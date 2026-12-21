@@ -57,6 +57,7 @@ import org.lobobrowser.request.ClientletRequestHandler;
 import org.lobobrowser.request.ClientletRequestImpl;
 import org.lobobrowser.request.ClientletResponseImpl;
 import org.lobobrowser.request.DomainValidation;
+import org.lobobrowser.request.NetworkContext;
 import org.lobobrowser.request.RequestEngine;
 import org.lobobrowser.request.RequestHandler;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
@@ -642,6 +643,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
    */
   public void closeWindow() {
     // TODO: Security?
+    this.disposeNetworkContext();
     final Window window = this.getWindow();
     if (window != null) {
       window.dispose();
@@ -810,6 +812,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
       return;
     }
     requestManager.reset(event.getURL());
+    this.updateNetworkContextForNavigation(event.getURL());
     String referrer = null;
     final RequestType requestType = event.getRequestType();
     final URL url = event.getURL();
@@ -941,6 +944,7 @@ public class FramePanel extends JPanel implements NavigatorFrame {
 
     final FramePanel newFrame = wcontext.getFramePanel();
     newFrame.requestManager.reset(url);
+    newFrame.updateNetworkContextForNavigation(url);
 
     final UserAgentContext uaContext = new SilentUserAgentContextImpl(newFrame);
     final ClientletRequestHandler handler = new ClientletRequestHandler(request, wcontext, newFrame, uaContext);
@@ -1391,6 +1395,59 @@ public class FramePanel extends JPanel implements NavigatorFrame {
   }
 
   private final RequestManager requestManager = new RequestManager(this);
+  private final Object networkContextLock = new Object();
+  private NetworkContext networkContext;
+  private String networkContextSiteKey;
+
+  public NetworkContext getNetworkContext() {
+    final NavigatorFrame top = this.getTopFrame();
+    if ((top != this) && (top instanceof FramePanel)) {
+      return ((FramePanel) top).getNetworkContext();
+    }
+    synchronized (this.networkContextLock) {
+      if ((this.networkContext == null) || this.networkContext.isDisposed()) {
+        this.networkContext = SecurityUtil.doPrivileged(NetworkContext::new);
+      }
+      return this.networkContext;
+    }
+  }
+
+  public void updateNetworkContextForNavigation(final URL url) {
+    if (this.getTopFrame() != this) {
+      return;
+    }
+    final String newSiteKey = DomainValidation.getSiteKey(url);
+    NetworkContext oldContext = null;
+    synchronized (this.networkContextLock) {
+      if (newSiteKey == null) {
+        oldContext = this.networkContext;
+        this.networkContext = null;
+        this.networkContextSiteKey = null;
+      } else if ((this.networkContext == null) || this.networkContext.isDisposed()) {
+        this.networkContext = SecurityUtil.doPrivileged(NetworkContext::new);
+        this.networkContextSiteKey = newSiteKey;
+      } else if (!newSiteKey.equals(this.networkContextSiteKey)) {
+        oldContext = this.networkContext;
+        this.networkContext = SecurityUtil.doPrivileged(NetworkContext::new);
+        this.networkContextSiteKey = newSiteKey;
+      }
+    }
+    if (oldContext != null) {
+      oldContext.disposeAsync();
+    }
+  }
+
+  public void disposeNetworkContext() {
+    NetworkContext oldContext = null;
+    synchronized (this.networkContextLock) {
+      oldContext = this.networkContext;
+      this.networkContext = null;
+      this.networkContextSiteKey = null;
+    }
+    if (oldContext != null) {
+      oldContext.disposeAsync();
+    }
+  }
 
   public boolean isRequestPermitted(final Request request) {
     return requestManager.isRequestPermitted(request);

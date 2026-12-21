@@ -52,6 +52,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.StringTokenizer;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -59,6 +60,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
+import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -67,6 +69,7 @@ import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.ClientletRequest;
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.clientlet.Header;
+import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.main.ExtensionManager;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.settings.BooleanSettings;
@@ -919,17 +922,41 @@ public final class RequestEngine {
   }
 
   private OkHttpClient buildPerRequestClient(final URL connectionUrl, final String protocol, final RequestHandler rhandler) {
-    final OkHttpClient.Builder builder = OkHttpClientManager.getClient().newBuilder()
-        .connectTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS);
+    final OkHttpClient baseClient = rhandler.getNetworkContext()
+        .map(NetworkContext::getClient)
+        .orElseGet(OkHttpClientManager::getClient);
     final String host = connectionUrl.getHost();
-    if ((host != null) && !host.isEmpty()) {
-      builder.proxy(this.connectionSettings.getProxy(host));
+    final Proxy proxy = ((host != null) && !host.isEmpty()) ? this.connectionSettings.getProxy(host) : Proxy.NO_PROXY;
+    final boolean needsProxyOverride = !Objects.equals(proxy, baseClient.proxy());
+    final HostnameVerifier hv = "https".equalsIgnoreCase(protocol) ? rhandler.getHostnameVerifier() : null;
+    final boolean needsVerifierOverride = (hv != null) && !hv.equals(baseClient.hostnameVerifier());
+    final int connectTimeoutMillis = (int) TimeUnit.SECONDS.toMillis(OkHttpClientManager.DEFAULT_CONNECT_TIMEOUT_SECONDS);
+    final int readTimeoutMillis = (int) TimeUnit.SECONDS.toMillis(OkHttpClientManager.DEFAULT_READ_TIMEOUT_SECONDS);
+    final boolean needsTimeoutOverride = (baseClient.connectTimeoutMillis() != connectTimeoutMillis)
+        || (baseClient.readTimeoutMillis() != readTimeoutMillis);
+    if (!needsProxyOverride && !needsVerifierOverride && !needsTimeoutOverride) {
+      return baseClient;
     }
-    if ("https".equalsIgnoreCase(protocol)) {
-      builder.hostnameVerifier(rhandler.getHostnameVerifier());
+    final OkHttpClient.Builder builder = baseClient.newBuilder();
+    if (needsTimeoutOverride) {
+      builder.connectTimeout(OkHttpClientManager.DEFAULT_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+          .readTimeout(OkHttpClientManager.DEFAULT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+    }
+    if (needsProxyOverride) {
+      builder.proxy(proxy);
+    }
+    if (needsVerifierOverride) {
+      builder.hostnameVerifier(hv);
     }
     return builder.build();
+  }
+
+  private static RequestHandler unwrapRedirectHandler(final RequestHandler handler) {
+    RequestHandler current = handler;
+    while (current instanceof RedirectRequestHandler) {
+      current = ((RedirectRequestHandler) current).getOriginalHandler();
+    }
+    return current;
   }
 
   private URLConnection getNonHttpURLConnection(final URL connectionUrl, final ClientletRequest request, final String protocol,
@@ -1126,6 +1153,13 @@ public final class RequestEngine {
                 || (responseCode == HttpURLConnection.HTTP_SEE_OTHER)) {
               logInfo("run(): REDIRECTING: ResponseCode=" + responseCode + " for url=" + url);
               final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection);
+              final RequestHandler rootHandler = unwrapRedirectHandler(rhandler);
+              if (rootHandler instanceof ClientletRequestHandler) {
+                final FramePanel frame = ((ClientletRequestHandler) rootHandler).getFrame();
+                if ((frame != null) && (frame.getTopFrame() == frame)) {
+                  frame.updateNetworkContextForNavigation(newHandler.getLatestRequestURL());
+                }
+              }
               closeHttpResponseQuietly(hconnection);
               httpConnectionToClose = null;
               rinfo.setConnection(null);

@@ -22,14 +22,10 @@ package org.lobobrowser.request;
 
 import java.awt.Component;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.util.function.Consumer;
 
 import javax.net.ssl.HostnameVerifier;
-import javax.net.ssl.SSLSession;
-import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.clientlet.ClientletException;
@@ -61,7 +57,7 @@ public abstract class AbstractRequestHandler implements RequestHandler {
   }
 
   public HostnameVerifier getHostnameVerifier() {
-    return new LocalHostnameVerifier();
+    return NetworkContext.interactiveHostnameVerifier(this.dialogComponent);
   }
 
   public String getLatestRequestMethod() {
@@ -90,54 +86,4 @@ public abstract class AbstractRequestHandler implements RequestHandler {
   }
 
   public abstract void processResponse(ClientletResponse response, Consumer<Boolean> consumer) throws ClientletException, IOException;
-
-  private class LocalHostnameVerifier implements HostnameVerifier {
-    private boolean verified;
-
-    /*
-     * (non-Javadoc)
-     *
-     * @see javax.net.ssl.HostnameVerifier#verify(java.lang.String,
-     * javax.net.ssl.SSLSession)
-     */
-    public boolean verify(final String host, final SSLSession session) {
-      if (OkHttpClientManager.getDefaultHostnameVerifier().verify(host, session)) {
-        return true;
-      } else {
-        this.verified = false;
-        final VerifiedHostsStore vhs = VerifiedHostsStore.getInstance();
-        if (vhs.contains(host)) {
-          return true;
-        }
-        // TODO: call with doPrivileged()
-        try {
-          SwingUtilities.invokeAndWait(new Runnable() {
-            public void run() {
-              boolean verified = false;
-              final Component dc = dialogComponent;
-              if (dc != null) {
-                final int result = JOptionPane.showConfirmDialog(dc, "Host " + host
-                    + " does not match SSL certificate or CA not recognized. Proceed anyway?", "Security Warning",
-                    JOptionPane.YES_NO_OPTION);
-                verified = result == JOptionPane.YES_OPTION;
-                if (verified) {
-                  vhs.add(host);
-                }
-              }
-              synchronized (LocalHostnameVerifier.this) {
-                LocalHostnameVerifier.this.verified = verified;
-              }
-            }
-          });
-        } catch (final InterruptedException ie) {
-          throw new IllegalStateException(ie);
-        } catch (final InvocationTargetException ite) {
-          throw new IllegalStateException(ite.getCause());
-        }
-        synchronized (this) {
-          return this.verified;
-        }
-      }
-    }
-  }
 }

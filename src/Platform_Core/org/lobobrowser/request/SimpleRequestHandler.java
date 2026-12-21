@@ -30,7 +30,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.net.ssl.HostnameVerifier;
-import javax.net.ssl.SSLSession;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.clientlet.ClientletException;
@@ -75,7 +74,7 @@ public abstract class SimpleRequestHandler implements RequestHandler {
   }
 
   public HostnameVerifier getHostnameVerifier() {
-    return new LocalHostnameVerifier();
+    return NetworkContext.SILENT_HOSTNAME_VERIFIER;
   }
 
   public String getLatestRequestMethod() {
@@ -108,27 +107,6 @@ public abstract class SimpleRequestHandler implements RequestHandler {
 
   public boolean isCancelled() {
     return this.cancelled;
-  }
-
-  private class LocalHostnameVerifier implements HostnameVerifier {
-    /*
-     * (non-Javadoc)
-     *
-     * @see javax.net.ssl.HostnameVerifier#verify(java.lang.String,
-     * javax.net.ssl.SSLSession)
-     */
-    public boolean verify(final String host, final SSLSession session) {
-      if (OkHttpClientManager.getDefaultHostnameVerifier().verify(host, session)) {
-        return true;
-      } else {
-        final VerifiedHostsStore vhs = VerifiedHostsStore.getInstance();
-        if (vhs.contains(host)) {
-          return true;
-        }
-        // Does not ask user.
-        return false;
-      }
-    }
   }
 
   public Optional<Map<String, String>> getRequestedHeaders() {

@@ -270,6 +270,7 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public void dispose() {
+    this.framePanel.disposeNetworkContext();
     this.browserWindow.dispose();
   }
 

@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 import javax.net.ssl.HostnameVerifier;
@@ -49,6 +50,11 @@ public class RedirectRequestHandler implements RequestHandler {
   @Override
   public UserAgentContext getContext() {
     return origHandler.getContext();
+  }
+
+  @Override
+  public Optional<NetworkContext> getNetworkContext() {
+    return origHandler.getNetworkContext();
   }
 
   /**

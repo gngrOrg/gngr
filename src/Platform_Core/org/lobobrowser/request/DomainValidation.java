@@ -163,12 +163,52 @@ public final class DomainValidation {
     return finalURL;
   }
 
-  private static boolean isLoopbackHost(final String host) {
-    final String lower = host.toLowerCase(Locale.ROOT);
-    if ("localhost".equals(lower) || lower.endsWith(".localhost") || "[::1]".equals(lower) || "::1".equals(lower)) {
-      return true;
+  /**
+   * Returns a schemeful site key (e.g. {@code https://example.com} or
+   * {@code http://127.0.0.1}) used to partition network contexts. Returns
+   * {@code null} for URLs without a host (such as {@code about:blank} or
+   * {@code data:}).
+   */
+  public static String getSiteKey(final URL url) {
+    if (url == null) {
+      return null;
     }
-    final String[] parts = lower.split("\\.", -1);
+    final String protocolRaw = url.getProtocol();
+    if ((protocolRaw == null) || protocolRaw.isEmpty()) {
+      return null;
+    }
+    final String protocol = protocolRaw.toLowerCase(Locale.ROOT);
+    final String hostRaw = url.getHost();
+    if ((hostRaw == null) || hostRaw.isEmpty()) {
+      return null;
+    }
+    String normalizedHost = hostRaw.toLowerCase(Locale.ROOT);
+    while (normalizedHost.endsWith(".")) {
+      normalizedHost = normalizedHost.substring(0, normalizedHost.length() - 1);
+    }
+    if (normalizedHost.isEmpty()) {
+      return null;
+    }
+    final String siteHost;
+    if (isIpLiteral(normalizedHost) || (normalizedHost.indexOf('.') == -1)) {
+      siteHost = normalizedHost;
+    } else {
+      final Collection<String> possibleDomains = getPossibleDomains(normalizedHost);
+      String registrable = normalizedHost;
+      for (final String candidate : possibleDomains) {
+        registrable = candidate;
+      }
+      siteHost = registrable;
+    }
+    return protocol + "://" + siteHost;
+  }
+
+  private static boolean isIpLiteral(final String host) {
+    return host.startsWith("[") || (host.indexOf(':') >= 0) || isIpv4Literal(host);
+  }
+
+  private static boolean isIpv4Literal(final String host) {
+    final String[] parts = host.split("\\.", -1);
     if (parts.length != 4) {
       return false;
     }
@@ -185,14 +225,19 @@ public final class DomainValidation {
         }
         value = (value * 10) + (c - '0');
       }
-      if ((i == 0) && (value != 127)) {
-        return false;
-      }
       if (value > 255) {
         return false;
       }
     }
     return true;
+  }
+
+  private static boolean isLoopbackHost(final String host) {
+    final String lower = host.toLowerCase(Locale.ROOT);
+    if ("localhost".equals(lower) || lower.endsWith(".localhost") || "[::1]".equals(lower) || "::1".equals(lower)) {
+      return true;
+    }
+    return isIpv4Literal(lower) && lower.startsWith("127.");
   }
 
   private static String defaultSchemeForHost(final String host) {

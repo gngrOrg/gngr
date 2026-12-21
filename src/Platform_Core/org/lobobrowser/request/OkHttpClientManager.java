@@ -18,11 +18,14 @@
  */
 package org.lobobrowser.request;
 
+import java.net.Proxy;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.X509TrustManager;
 
+import org.lobobrowser.main.TrustManager;
 import org.lobobrowser.main.TrustManager.SSLInfo;
 
 import okhttp3.OkHttpClient;
@@ -32,18 +35,24 @@ import okhttp3.Protocol;
  * Holds the shared {@link OkHttpClient} instance used by {@link RequestEngine}.
  */
 public final class OkHttpClientManager {
+  static final long DEFAULT_CONNECT_TIMEOUT_SECONDS = 60L;
+  static final long DEFAULT_READ_TIMEOUT_SECONDS = 90L;
   private static final List<Protocol> DEFAULT_PROTOCOLS = List.of(Protocol.HTTP_2, Protocol.HTTP_1_1);
   private static volatile OkHttpClient client;
+  private static volatile X509TrustManager trustManager;
 
   private OkHttpClientManager() {
   }
 
   public static void init(final SSLInfo sslInfo) {
     final OkHttpClient.Builder builder = new OkHttpClient.Builder()
-        .connectTimeout(100, TimeUnit.SECONDS)
+        .connectTimeout(DEFAULT_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(DEFAULT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .proxy(Proxy.NO_PROXY)
         .protocols(DEFAULT_PROTOCOLS)
         .followRedirects(false)
         .followSslRedirects(false);
+    trustManager = sslInfo != null ? sslInfo.trustManager : null;
     if (sslInfo != null) {
       builder.sslSocketFactory(sslInfo.socketFactory, sslInfo.trustManager);
     }
@@ -57,12 +66,28 @@ public final class OkHttpClientManager {
         current = client;
         if (current == null) {
           current = new OkHttpClient.Builder()
-              .connectTimeout(100, TimeUnit.SECONDS)
+              .connectTimeout(DEFAULT_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+              .readTimeout(DEFAULT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+              .proxy(Proxy.NO_PROXY)
               .protocols(DEFAULT_PROTOCOLS)
               .followRedirects(false)
               .followSslRedirects(false)
               .build();
           client = current;
+        }
+      }
+    }
+    return current;
+  }
+
+  public static X509TrustManager getTrustManager() {
+    X509TrustManager current = trustManager;
+    if (current == null) {
+      synchronized (OkHttpClientManager.class) {
+        current = trustManager;
+        if (current == null) {
+          current = TrustManager.getX509TM(null);
+          trustManager = current;
         }
       }
     }

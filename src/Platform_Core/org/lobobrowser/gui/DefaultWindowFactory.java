@@ -150,6 +150,10 @@ public class DefaultWindowFactory implements WindowFactory {
         @Override
         public void windowClosed(final java.awt.event.WindowEvent e) {
           super.windowClosed(e);
+          final FramePanel topFrame = window.getTopFramePanel();
+          if (topFrame != null) {
+            topFrame.disposeNetworkContext();
+          }
           final Set<Frame> frames = DefaultWindowFactory.this.frames;
           synchronized (DefaultWindowFactory.this) {
             if (logger.isLoggable(Level.INFO)) {

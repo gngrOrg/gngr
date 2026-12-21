@@ -98,6 +98,17 @@ public final class TrustManager {
     return extraKeyStore;
   }
 
+  public static SSLContext newIsolatedSSLContext(final X509TrustManager trustManager) {
+    try {
+      final X509TrustManager effectiveTM = trustManager != null ? trustManager : getX509TM(null);
+      final SSLContext sc = SSLContext.getInstance("TLS");
+      sc.init(null, new javax.net.ssl.TrustManager[] {effectiveTM}, null);
+      return sc;
+    } catch (KeyManagementException | NoSuchAlgorithmException e) {
+      throw new RuntimeException(e);
+    }
+  }
+
   public static SSLInfo makeSSLSocketFactory(final InputStream extraCertsStream) {
     try {
       final X509TrustManager systemTM = getX509TM(null);
@@ -111,10 +122,9 @@ public final class TrustManager {
         effectiveTM = systemTM;
       }
 
-      final SSLContext sc = SSLContext.getInstance("TLS");
-      sc.init(null, new javax.net.ssl.TrustManager[] {effectiveTM}, null);
+      final SSLContext sc = newIsolatedSSLContext(effectiveTM);
       return new SSLInfo(effectiveTM, sc.getSocketFactory());
-    } catch (KeyManagementException | KeyStoreException | NoSuchAlgorithmException | IOException
+    } catch (KeyStoreException | NoSuchAlgorithmException | IOException
         | CertificateException e) {
       throw new RuntimeException(e);
     }

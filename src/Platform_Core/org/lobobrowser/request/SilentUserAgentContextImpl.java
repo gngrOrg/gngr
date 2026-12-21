@@ -3,6 +3,7 @@ package org.lobobrowser.request;
 import java.security.Policy;
 import java.util.Set;
 
+import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NetworkRequest;
@@ -150,5 +151,12 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
   @Override
   public float getFontScale() {
     return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getContentFontScale());
+  }
+
+  NetworkContext getNetworkContext() {
+    if (this.frame instanceof FramePanel) {
+      return ((FramePanel) this.frame).getNetworkContext();
+    }
+    return null;
   }
 }

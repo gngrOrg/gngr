@@ -67,6 +67,10 @@ public class ClientletRequestHandler extends AbstractRequestHandler {
     this.frame = frame;
   }
 
+  FramePanel getFrame() {
+    return this.frame;
+  }
+
   /*
    * (non-Javadoc)
    *
