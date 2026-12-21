@@ -37,7 +37,7 @@ public abstract class SimpleComponentContent extends AbstractComponentContent {
 
   public SimpleComponentContent(final Component component) {
     this.component = component;
-    this.title = component.toString();
+    this.title = null;
     this.sourceCode = null;
   }
 

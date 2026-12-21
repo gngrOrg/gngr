@@ -26,6 +26,9 @@ package org.lobobrowser.primary.clientlets;
 import java.awt.Font;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -39,11 +42,13 @@ import javax.swing.SwingUtilities;
 import org.lobobrowser.clientlet.Clientlet;
 import org.lobobrowser.clientlet.ClientletContext;
 import org.lobobrowser.clientlet.ClientletException;
+import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.clientlet.SimpleComponentContent;
 import org.lobobrowser.html.js.Window;
 import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.primary.clientlets.html.HtmlRendererContextImpl;
 import org.lobobrowser.settings.AppearanceSettings;
+import org.lobobrowser.util.Urls;
 import org.lobobrowser.util.io.IORoutines;
 
 public final class TextClientlet implements Clientlet {
@@ -78,20 +83,40 @@ public final class TextClientlet implements Clientlet {
     }
   }
 
+  private static String resolveCharset(final String charset) {
+    if ((charset != null) && !charset.isBlank()) {
+      try {
+        if (Charset.isSupported(charset)) {
+          return charset;
+        }
+      } catch (final IllegalArgumentException ignored) {
+        // Fall back to UTF-8 below.
+      }
+    }
+    return StandardCharsets.UTF_8.name();
+  }
+
   public void process(final ClientletContext context) throws ClientletException {
     System.out.println("Processing text client");
+    final ClientletResponse response = context.getResponse();
     try (
-      final InputStream in = context.getResponse().getInputStream()) {
-      final String text = IORoutines.loadAsText(in, "ISO-8859-1");
+      final InputStream in = response.getInputStream()) {
+      final String text = IORoutines.loadAsText(in, resolveCharset(response.getCharset()));
+      final String mimeType = response.getMimeType();
+      final URL responseURL = response.getResponseURL();
+      final String title = responseURL == null ? null : Urls.getNoRefForm(responseURL);
       final JTextArea textArea = new JTextArea(text);
       textArea.setEditable(false);
       applyContentFont(textArea, AppearanceSettings.getInstance().getContentFontScale());
       ACTIVE_TEXT_AREAS.add(textArea);
       final JScrollPane pane = new JScrollPane(textArea);
       final HtmlRendererContextImpl rcontext = HtmlRendererContextImpl.getHtmlRendererContext(context.getNavigatorFrame());
-      rcontext.getHtmlPanel().setDocument(new SimpleDocument(context.getResponse().getMimeType()), rcontext);
-      // context.setResultingContent(pane, context.getResponse().getResponseURL());
-      context.setResultingContent(new SimpleComponentContent(pane) {
+      rcontext.getHtmlPanel().setDocument(new SimpleDocument(mimeType), rcontext);
+      context.setResultingContent(new SimpleComponentContent(pane, title, text) {
+        @Override
+        public String getMimeType() {
+          return mimeType;
+        }
 
         @Override
         public void navigatedNotify() {
