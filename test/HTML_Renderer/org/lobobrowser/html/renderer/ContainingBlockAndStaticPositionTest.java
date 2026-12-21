@@ -257,14 +257,23 @@ class ContainingBlockAndStaticPositionTest {
 
   private static RBlock layoutRoot(final String html, final int w, final int h, final boolean autoScroll)
       throws Exception {
+    return layoutRoot(html, w, h,
+        autoScroll ? RenderState.OVERFLOW_AUTO : RenderState.OVERFLOW_NONE,
+        autoScroll ? RenderState.OVERFLOW_AUTO : RenderState.OVERFLOW_NONE);
+  }
+
+  private static RBlock layoutRoot(final String html, final int w, final int h,
+      final int overflowX, final int overflowY) throws Exception {
     final FakeUserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
     final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac, null);
     final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(
         new InputSourceImpl(new StringReader(html), "http://example.test/cb-static.html"));
     final RBlock root = new RBlock(doc, 0, uac, null, STUB_FRAME_CONTEXT, new StubRenderableContainer(w, h));
-    if (autoScroll) {
-      root.setDefaultOverflowX(RenderState.OVERFLOW_AUTO);
-      root.setDefaultOverflowY(RenderState.OVERFLOW_AUTO);
+    if (overflowX != RenderState.OVERFLOW_NONE) {
+      root.setDefaultOverflowX(overflowX);
+    }
+    if (overflowY != RenderState.OVERFLOW_NONE) {
+      root.setDefaultOverflowY(overflowY);
     }
     root.layout(w, h, true, true, null, false);
     return root;
@@ -775,5 +784,107 @@ class ContainingBlockAndStaticPositionTest {
     final int stickyBottomInScroller = stickyBox.getOriginRelativeTo(scroller).y + stickyBox.getHeight();
     assertEquals(cbBottomInScroller, stickyBottomInScroller,
         "Sticky element should clamp to its containing block bottom when scrolled past");
+  }
+
+  @Test
+  void fixedStaticPositionOnFirstLayoutWithActiveRootScrollbars() throws Exception {
+    final String tallHtml = "<html><head><style>"
+        + "body { margin: 0; padding: 50px; background: #ffffff; }"
+        + ".wrapper { width: 860px; margin: 0 auto; }"
+        + "header { width: 270px; float: left; position: fixed; background: #0000ff; height: 120px; }"
+        + "section { width: 500px; float: right; height: 1400px; }"
+        + "</style></head><body>"
+        + "<div id='wrapper' class='wrapper'>"
+        + "<header id='hdr'></header>"
+        + "<section id='sec'></section>"
+        + "</div></body></html>";
+
+    // 1a. First layout with OVERFLOW_SCROLL (matching HtmlBlockPanel defaults)
+    final RBlock scrollRoot = layoutRoot(tallHtml, 1200, 600,
+        RenderState.OVERFLOW_AUTO, RenderState.OVERFLOW_SCROLL);
+    assertFixedHeaderOnFirstLayout(scrollRoot, "OVERFLOW_SCROLL");
+
+    // 1b. First layout with OVERFLOW_AUTO overflowing vertically via a floated sibling
+    final RBlock autoRoot = layoutRoot(tallHtml, 1200, 600,
+        RenderState.OVERFLOW_AUTO, RenderState.OVERFLOW_AUTO);
+    assertFixedHeaderOnFirstLayout(autoRoot, "OVERFLOW_AUTO");
+
+    // 2. First layout with horizontal scrollbar active
+    final String wideHtml = "<html><head><style>"
+        + "body { margin: 0; padding: 20px; background: #ffffff; }"
+        + "#hdrH { position: fixed; width: 100px; height: 40px; background: #0000ff; }"
+        + "</style></head><body>"
+        + "<div id='hdrH'></div>"
+        + "</body></html>";
+    final RBlock hScrollRoot = layoutRoot(wideHtml, 600, 400,
+        RenderState.OVERFLOW_SCROLL, RenderState.OVERFLOW_AUTO);
+    assertTrue(hScrollRoot.hasHScrollBar(), "Root should have horizontal scrollbar under OVERFLOW_SCROLL");
+    final HTMLDocumentImpl hDoc = (HTMLDocumentImpl) hScrollRoot.getModelNode();
+    final BaseElementRenderable hdrH = renderable(hDoc, "hdrH");
+    assertEquals(px(20), hdrH.getX(), "Fixed header X on first layout with hscroll must not include sentinel offset");
+    assertEquals(px(20), hdrH.getY(), "Fixed header Y on first layout with hscroll must not include sentinel offset");
+
+    // 3a. Scroll preservation across relayout
+    final HTMLDocumentImpl autoDoc = (HTMLDocumentImpl) autoRoot.getModelNode();
+    assertTrue(autoRoot.scrollVerticalTo(autoRoot.bodyLayout.getY() - 80));
+    autoRoot.invalidateLayoutUpTree();
+    autoRoot.layout(1200, 600, true, true, null, false);
+    assertEquals(-80, autoRoot.bodyLayout.getY(), "Vertical scroll offset should be preserved on relayout");
+    final BaseElementRenderable autoHdrScrolled = renderable(autoDoc, "hdr");
+    assertEquals(px(50) - 80, autoHdrScrolled.getY(),
+        "Fixed header static Y should reflect preserved vertical scroll offset");
+
+    // 3b. Single-axis scrollbar removal resets the cleared axis before positionDelayed()
+    final String wideTallHtml = "<html><head><style>"
+        + "html { overflow: visible; }"
+        + "body { margin: 0; padding: 50px; background: #ffffff; }"
+        + ".wrapper { width: 1500px; margin: 0 auto; }"
+        + "header { width: 270px; float: left; position: fixed; background: #0000ff; height: 120px; }"
+        + "section { width: 1000px; float: right; height: 1400px; }"
+        + "</style></head><body>"
+        + "<div id='wrapper' class='wrapper'>"
+        + "<header id='hdr'></header>"
+        + "<section id='sec'></section>"
+        + "</div></body></html>";
+    final RBlock bothRoot = layoutRoot(wideTallHtml, 1000, 600,
+        RenderState.OVERFLOW_AUTO, RenderState.OVERFLOW_SCROLL);
+    final HTMLDocumentImpl bothDoc = (HTMLDocumentImpl) bothRoot.getModelNode();
+    assertTrue(bothRoot.hasHScrollBar(), "Root should have horizontal scrollbar at narrow width");
+    assertTrue(bothRoot.hasVScrollBar(), "Root should have vertical scrollbar at short height");
+    assertTrue(bothRoot.scrollHorizontalTo(bothRoot.bodyLayout.getX() - 60));
+    assertTrue(bothRoot.scrollVerticalTo(bothRoot.bodyLayout.getY() - 80));
+    bothRoot.invalidateLayoutDeep();
+    bothRoot.layout(1800, 600, true, true, null, false);
+    assertFalse(bothRoot.hasHScrollBar(), "Horizontal scrollbar should disappear at wider width");
+    assertTrue(bothRoot.hasVScrollBar(), "Vertical scrollbar should remain at short height");
+    assertEquals(0, bothRoot.bodyLayout.getX(), "Cleared horizontal axis should reset bodyLayout.x to 0");
+    assertEquals(-80, bothRoot.bodyLayout.getY(), "Active vertical axis should preserve bodyLayout.y");
+    final RBlock bothWrapper = assertInstanceOf(RBlock.class, renderable(bothDoc, "wrapper"));
+    final BaseElementRenderable bothHdr = renderable(bothDoc, "hdr");
+    final int expectedBothX = bothWrapper.getOriginRelativeTo(bothRoot).x + bothWrapper.bodyLayout.getX();
+    assertEquals(expectedBothX, bothHdr.getX(),
+        "Fixed header X should use reset horizontal offset 0 rather than stale scroll");
+    assertEquals(px(50) - 80, bothHdr.getY(),
+        "Fixed header Y should reflect preserved vertical scroll offset");
+  }
+
+  private static void assertFixedHeaderOnFirstLayout(final RBlock root, final String label) {
+    assertTrue(root.hasVScrollBar(), label + ": root should have vertical scrollbar");
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) root.getModelNode();
+    final RBlock wrapper = assertInstanceOf(RBlock.class, renderable(doc, "wrapper"));
+    final BaseElementRenderable hdr = renderable(doc, "hdr");
+    final int expectedX = wrapper.getOriginRelativeTo(root).x + wrapper.bodyLayout.getX();
+    final int expectedY = px(50);
+    assertEquals(expectedX, hdr.getX(), label + ": fixed header X on first layout");
+    assertEquals(expectedY, hdr.getY(), label + ": fixed header Y on first layout");
+
+    final BufferedImage img = paintRoot(root, 1200, 600);
+    assertTrue(hasNonWhitePixel(img, hdr.getX() + 2, hdr.getY() + 2, hdr.getX() + 20, hdr.getY() + 20),
+        label + ": fixed header should paint inside its expected on-screen rectangle");
+
+    final RenderableSpot spot = root.hitTest(hdr.getX() + 10, hdr.getY() + 10);
+    assertNotNull(spot, label + ": hitTest on fixed header should succeed");
+    assertTrue(isAncestorOrSelf(elem(doc, "hdr"), (Node) spot.renderable.getModelNode()),
+        label + ": hitTest should hit #hdr, got " + spot.renderable.getModelNode());
   }
 }

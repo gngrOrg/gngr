@@ -797,8 +797,10 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     this.height = resultingHeight;
     this.hasHScrollBar = hscroll;
     this.hasVScrollBar = vscroll;
-    if (!(hscroll || vscroll)) {
+    if (!hscroll || (bodyLayout.x > insets.left)) {
       bodyLayout.x = insets.left;
+    }
+    if (!vscroll || (bodyLayout.y > insets.top)) {
       bodyLayout.y = insets.top;
     }
 
