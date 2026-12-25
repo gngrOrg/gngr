@@ -24,6 +24,7 @@ import org.w3c.dom.Node;
 import cz.vutbr.web.css.ElementMatcher;
 import cz.vutbr.web.css.RuleSet;
 import cz.vutbr.web.domassign.Analyzer.OrderedRule;
+import cz.vutbr.web.domassign.AnalyzerUtil;
 
 class StyleMatchingPerformanceTest {
 
@@ -214,5 +215,69 @@ class StyleMatchingPerformanceTest {
     assertSame(c, d.getNextSibling());
     assertSame(d, c.getPreviousSibling());
     assertNull(c.getNextSibling());
+  }
+
+  @Test
+  @Timeout(5)
+  void applicableRulesUseDocumentMatcherForClassesIdsAndCompoundSelectors() throws Exception {
+    final String html = "<!DOCTYPE html><html><head><style>"
+        + ".alpha { color: #008000; }"
+        + ".beta { font-style: italic; }"
+        + "#only-id { font-weight: bold; }"
+        + "div.cls#comp { text-decoration: underline; }"
+        + "*.wild { color: #0000ff; }"
+        + "</style></head><body>"
+        + "<div id='ws-classes' class='  alpha\tbeta\n'>ws</div>"
+        + "<div id='only-id'>id</div>"
+        + "<div id='comp' class='cls' style='color: #123456;'>comp</div>"
+        + "<p id='wild-el' class='wild'>wild</p>"
+        + "<div id='plain-el'>plain</div>"
+        + "</body></html>";
+
+    final HTMLDocumentImpl doc = parseHtml(html, "text/html");
+    doc.primeNodeData();
+
+    final HTMLElementImpl wsClasses = (HTMLElementImpl) doc.getElementById("ws-classes");
+    final HTMLElementImpl onlyId = (HTMLElementImpl) doc.getElementById("only-id");
+    final HTMLElementImpl comp = (HTMLElementImpl) doc.getElementById("comp");
+    final HTMLElementImpl wildEl = (HTMLElementImpl) doc.getElementById("wild-el");
+    final HTMLElementImpl plainEl = (HTMLElementImpl) doc.getElementById("plain-el");
+
+    assertEquals("#008000", wsClasses.getCurrentStyle().getColor());
+    assertEquals("italic", wsClasses.getCurrentStyle().getFontStyle());
+    assertEquals("bold", onlyId.getCurrentStyle().getFontWeight());
+    assertEquals("underline", comp.getCurrentStyle().getTextDecoration());
+    assertEquals("#123456", comp.getCurrentStyle().getColor());
+    assertEquals("#0000ff", wildEl.getCurrentStyle().getColor());
+
+    assertFalse("#008000".equals(plainEl.getCurrentStyle().getColor()));
+    assertFalse("italic".equals(plainEl.getCurrentStyle().getFontStyle()));
+    assertFalse("bold".equals(plainEl.getCurrentStyle().getFontWeight()));
+    assertFalse("underline".equals(plainEl.getCurrentStyle().getTextDecoration()));
+    assertFalse("#0000ff".equals(plainEl.getCurrentStyle().getColor()));
+
+    final OrderedRule[] compRules = AnalyzerUtil.getApplicableRules(
+        comp, doc.getClassifiedRules(), null, doc.getMatcher());
+    final Set<RuleSet> seenRuleSets = Collections.newSetFromMap(new IdentityHashMap<>());
+    boolean foundCompRule = false;
+    for (final OrderedRule or : compRules) {
+      assertTrue(seenRuleSets.add(or.getRule()), "getApplicableRules must not contain duplicate RuleSet entries");
+      if (or.getRule().toString().contains("div.cls#comp")) {
+        foundCompRule = true;
+      }
+    }
+    assertTrue(foundCompRule, "Expected div.cls#comp rule in applicable rules");
+
+    final OrderedRule[] wildRules = AnalyzerUtil.getApplicableRules(
+        wildEl, doc.getClassifiedRules(), null, doc.getMatcher());
+    seenRuleSets.clear();
+    boolean foundWildRule = false;
+    for (final OrderedRule or : wildRules) {
+      assertTrue(seenRuleSets.add(or.getRule()), "getApplicableRules must not contain duplicate RuleSet entries");
+      if (or.getRule().toString().contains(".wild")) {
+        foundWildRule = true;
+      }
+    }
+    assertTrue(foundWildRule, "Expected *.wild rule in applicable rules");
   }
 }

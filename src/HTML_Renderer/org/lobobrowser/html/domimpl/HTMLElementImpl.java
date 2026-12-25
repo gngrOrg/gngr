@@ -214,7 +214,10 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
             jSheets.add((RuleSet) inlineStyle.get(0));
           }
 
-          final OrderedRule[] rawRules = AnalyzerUtil.getApplicableRules(this, doc.getClassifiedRules(), jSheets.size() > 0 ? jSheets.toArray(new RuleSet[jSheets.size()]) : null);
+          final OrderedRule[] rawRules = AnalyzerUtil.getApplicableRules(
+              this, doc.getClassifiedRules(),
+              jSheets.size() > 0 ? jSheets.toArray(new RuleSet[jSheets.size()]) : null,
+              doc.getMatcher());
           cachedRules = deduplicateRules(rawRules);
           cachedHasHoverRule = hasHoverRule(doc, cachedRules);
 
