@@ -396,8 +396,10 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   }
 
   /**
-   * Deduplicates {@link OrderedRule} entries by {@link RuleSet} identity because jStyleParser's
-   * {@code OrderedRule} uses object identity and inserts one wrapper per classified selector.
+   * Defensive deduplication of {@link OrderedRule} entries by {@link RuleSet} identity.
+   * Upstream jStyleParser shares one {@code OrderedRule} per {@code RuleSet} during
+   * classification, so this hits the zero-allocation fast path in the common case while still
+   * guarding against duplicate {@code RuleSet}s from merged holders or synthetic element rules.
    */
   private static OrderedRule[] deduplicateRules(final OrderedRule[] rules) {
     if (rules.length <= 1) {

@@ -1579,7 +1579,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
           classifiedRules = AnalyzerUtil.getClassifiedRules(jSheets, mediaSpec);
           ruleFlagsCache = buildRuleFlagsCache(jSheets);
         } catch (final Exception e) {
-          // Unsupported or rarely used features in CSS might cause exceptions. For example: https://github.com/radkovo/jStyleParser/issues/56
+          // Defensive fallback: unsupported or malformed CSS constructs might still cause exceptions during analysis.
           System.err.println("Exception while Analysing CSS");
           e.printStackTrace();
           classifiedRules = new Holder();
