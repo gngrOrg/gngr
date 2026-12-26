@@ -1,4 +1,4 @@
-gngr <sub><sup>[jin-jer]</sup></sub> [![open collective badge](https://opencollective.com/gngr/tiers/badge.svg)](https://opencollective.com/gngr)  [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/gngrOrg/gngr)
+gngr <sub><sup>[jin-jer]</sup></sub> [![open collective badge](https://opencollective.com/gngr/tiers/badge.svg)](https://opencollective.com/gngr)
 ====
 
 This is the source code of [gngr](https://gngr.info), a new cross-platform browser that champions privacy. `gngr`
@@ -9,7 +9,7 @@ is an independent implementation of web standards in pure Java. It is *not* a wr
 * by implementing in a high-level language that is easier to audit
 * by using run-time sandboxing
 
-Read [the introduction](https://gngr.info/doc/introduction.html) to know more.
+Read [the introduction](https://gngr.info/doc/introduction.html) to know more. [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/gngrOrg/gngr) for any technical questions about the project.
 
 ![gngr Inception](https://gngr.info/media/img/screens/v03.10/gngrInception.png)
 
