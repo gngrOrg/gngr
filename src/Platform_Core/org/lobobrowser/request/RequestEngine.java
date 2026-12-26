@@ -103,6 +103,8 @@ import okio.BufferedSink;
 
 public final class RequestEngine {
   private static final int MAX_REDIRECT_COUNT = 30;
+  private static final int HTTP_TEMP_REDIRECT = 307;
+  private static final int HTTP_PERM_REDIRECT = 308;
   private static final Logger logger = Logger.getLogger(RequestEngine.class.getName());
   private static final boolean loggerInfo = logger.isLoggable(Level.INFO);
 
@@ -178,6 +180,23 @@ public final class RequestEngine {
       final RequestInfo rinfo = ri2.next();
       rinfo.abort();
     }
+  }
+
+  private static boolean isRedirectResponseCode(final int responseCode) {
+    return (responseCode == HttpURLConnection.HTTP_MOVED_PERM)
+        || (responseCode == HttpURLConnection.HTTP_MOVED_TEMP)
+        || (responseCode == HttpURLConnection.HTTP_SEE_OTHER)
+        || (responseCode == HTTP_TEMP_REDIRECT)
+        || (responseCode == HTTP_PERM_REDIRECT);
+  }
+
+  private static boolean isMethodPreservingRedirect(final int responseCode) {
+    return (responseCode == HTTP_TEMP_REDIRECT) || (responseCode == HTTP_PERM_REDIRECT);
+  }
+
+  private static boolean shouldSendRequestBody(final RequestHandler rhandler) {
+    return !(rhandler instanceof RedirectRequestHandler)
+        || ((RedirectRequestHandler) rhandler).shouldPreserveRequestBody();
   }
 
   private static boolean matchesRequestHandler(RequestHandler candidate, final RequestHandler target) {
@@ -907,13 +926,16 @@ public final class RequestEngine {
       logger.info("printRequestHeaders(): Request headers for URI=[" + connectionUrl + "]\r\n" + buffer);
     }
 
+    final boolean sendBody = shouldSendRequestBody(rhandler);
     final RequestBody body;
-    if (isPost) {
-      final ParameterInfo pinfo = rhandler instanceof RedirectRequestHandler ? null : request.getParameterInfo();
-      final String altPostData = rhandler instanceof RedirectRequestHandler ? null : request.getAltPostData();
+    if (isPost || "PUT".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method)) {
+      final ParameterInfo pinfo = sendBody ? request.getParameterInfo() : null;
+      final String altPostData = sendBody ? request.getAltPostData() : null;
       body = createPostRequestBody(pinfo, altPostData);
-    } else if ("PUT".equalsIgnoreCase(method) || "PATCH".equalsIgnoreCase(method)) {
-      body = RequestBody.create(new byte[0], null);
+    } else if ("DELETE".equalsIgnoreCase(method)) {
+      final ParameterInfo pinfo = sendBody ? request.getParameterInfo() : null;
+      final String altPostData = sendBody ? request.getAltPostData() : null;
+      body = ((pinfo != null) || (altPostData != null)) ? createPostRequestBody(pinfo, altPostData) : null;
     } else {
       body = null;
     }
@@ -997,8 +1019,9 @@ public final class RequestEngine {
         printRequestHeaders(connection);
       }
       if (isPost) {
-        final ParameterInfo pinfo = rhandler instanceof RedirectRequestHandler ? null : request.getParameterInfo();
-        final String altPostData = rhandler instanceof RedirectRequestHandler ? null : request.getAltPostData();
+        final boolean sendBody = shouldSendRequestBody(rhandler);
+        final ParameterInfo pinfo = sendBody ? request.getParameterInfo() : null;
+        final String altPostData = sendBody ? request.getAltPostData() : null;
         if ((pinfo == null) && (altPostData == null)) {
           logger.info("POST has no parameter information");
         } else {
@@ -1120,7 +1143,7 @@ public final class RequestEngine {
 
             if (responseCode == HttpURLConnection.HTTP_OK) {
               logInfo("run(): FROM-HTTP: " + connectionUrl);
-              if (mayBeCached(hconnection)) {
+              if (isGet && mayBeCached(hconnection)) {
                 isCacheable = true;
               } else {
                 logInfo("run(): NOT CACHEABLE: " + connectionUrl);
@@ -1149,31 +1172,35 @@ public final class RequestEngine {
               // responseIn = connection.getInputStream();
               // rinfo.setConnection(connection, responseIn);
               rinfo.setConnection(connection);
-            } else if ((responseCode == HttpURLConnection.HTTP_MOVED_PERM) || (responseCode == HttpURLConnection.HTTP_MOVED_TEMP)
-                || (responseCode == HttpURLConnection.HTTP_SEE_OTHER)) {
-              logInfo("run(): REDIRECTING: ResponseCode=" + responseCode + " for url=" + url);
-              final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection);
-              final RequestHandler rootHandler = unwrapRedirectHandler(rhandler);
-              if (rootHandler instanceof ClientletRequestHandler) {
-                final FramePanel frame = ((ClientletRequestHandler) rootHandler).getFrame();
-                if ((frame != null) && (frame.getTopFrame() == frame)) {
-                  frame.updateNetworkContextForNavigation(newHandler.getLatestRequestURL());
+            } else if (isRedirectResponseCode(responseCode)) {
+              final String location = hconnection.getHeaderField("Location");
+              if ((location != null) && !location.isBlank()) {
+                logInfo("run(): REDIRECTING: ResponseCode=" + responseCode + " for url=" + url);
+                final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection,
+                    isMethodPreservingRedirect(responseCode));
+                final RequestHandler rootHandler = unwrapRedirectHandler(rhandler);
+                if (rootHandler instanceof ClientletRequestHandler) {
+                  final FramePanel frame = ((ClientletRequestHandler) rootHandler).getFrame();
+                  if ((frame != null) && (frame.getTopFrame() == frame)) {
+                    frame.updateNetworkContextForNavigation(newHandler.getLatestRequestURL());
+                  }
                 }
-              }
-              closeHttpResponseQuietly(hconnection);
-              httpConnectionToClose = null;
-              rinfo.setConnection(null);
-              if (trackRequestInfo) {
-                synchronized (this.processingRequests) {
-                  this.processingRequests.remove(rinfo);
+                closeHttpResponseQuietly(hconnection);
+                httpConnectionToClose = null;
+                rinfo.setConnection(null);
+                if (trackRequestInfo) {
+                  synchronized (this.processingRequests) {
+                    this.processingRequests.remove(rinfo);
+                  }
                 }
+                Thread.yield();
+                if (recursionLevel > MAX_REDIRECT_COUNT) {
+                  throw new ClientletException("Exceeded redirect recursion limit.");
+                }
+                this.processHandler(newHandler, recursionLevel + 1, trackRequestInfo);
+                return;
               }
-              Thread.yield();
-              if (recursionLevel > MAX_REDIRECT_COUNT) {
-                throw new ClientletException("Exceeded redirect recursion limit.");
-              }
-              this.processHandler(newHandler, recursionLevel + 1, trackRequestInfo);
-              return;
+              rinfo.setConnection(connection);
             }
           } else {
             // Force it to throw exception if file does not exist

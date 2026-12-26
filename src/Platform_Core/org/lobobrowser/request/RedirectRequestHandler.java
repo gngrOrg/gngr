@@ -27,7 +27,12 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javax.net.ssl.HostnameVerifier;
@@ -44,8 +49,16 @@ import org.lobobrowser.ua.UserAgentContext;
  * @author J. H. S.
  */
 public class RedirectRequestHandler implements RequestHandler {
+  private static final Set<String> CROSS_ORIGIN_STRIPPED_HEADERS = Set.of(
+      "authorization", "proxy-authorization", "cookie");
+  private static final Set<String> BODY_DROPPED_STRIPPED_HEADERS = Set.of(
+      "content-type", "content-length", "content-encoding", "content-language", "content-location");
+
   private final RequestHandler origHandler;
   private final @NonNull URL latestRequestURL;
+  private final String latestRequestMethod;
+  private final boolean preserveRequestBody;
+  private final boolean sameOrigin;
 
   @Override
   public UserAgentContext getContext() {
@@ -58,9 +71,19 @@ public class RedirectRequestHandler implements RequestHandler {
   }
 
   /**
-   *
+   * Creates a redirect handler that converts the request method to {@code GET}
+   * and drops any request body (for 301/302/303 responses).
    */
   public RedirectRequestHandler(final RequestHandler origHandler, final HttpURLConnection origConnection) throws MalformedURLException {
+    this(origHandler, origConnection, false);
+  }
+
+  /**
+   * Creates a redirect handler, optionally preserving the original HTTP method
+   * and request body (for RFC 7231 / RFC 9110 307/308 responses).
+   */
+  public RedirectRequestHandler(final RequestHandler origHandler, final HttpURLConnection origConnection,
+      final boolean preserveMethodAndBody) throws MalformedURLException {
     this.origHandler = origHandler;
     final String location = origConnection.getHeaderField("Location");
     final URL origURL = origConnection.getURL();
@@ -68,20 +91,40 @@ public class RedirectRequestHandler implements RequestHandler {
       throw new IllegalArgumentException("No Location header in redirect response for " + origConnection.getURL());
     }
     final URL finalURL = org.lobobrowser.util.Urls.createURL(origURL, location);
-    final String origHost = origURL.getHost();
-    final String finalHost = finalURL.getHost();
-    if (origHost.equals(finalHost)) {
-      if (origURL.getProtocol().equalsIgnoreCase(finalURL.getProtocol())) {
-        if (origURL.getPort() == finalURL.getPort()) {
-          final String origPath = origURL.getFile();
-          final String finalPath = finalURL.getFile();
-          if (origPath.equals(finalPath)) {
-            throw new IllegalArgumentException("Redirecting URL '" + origURL + "' and target URL '" + finalURL + "' are equal!");
-          }
-        }
-      }
+    this.sameOrigin = isSameOrigin(origURL, finalURL);
+    if (this.sameOrigin && Objects.equals(origURL.getFile(), finalURL.getFile())) {
+      throw new IllegalArgumentException("Redirecting URL '" + origURL + "' and target URL '" + finalURL + "' are equal!");
     }
     this.latestRequestURL = finalURL;
+    if (preserveMethodAndBody) {
+      final String origMethod = origHandler.getLatestRequestMethod();
+      this.latestRequestMethod = ((origMethod == null) || origMethod.isBlank()) ? "GET" : origMethod;
+      this.preserveRequestBody = !(origHandler instanceof RedirectRequestHandler)
+          || ((RedirectRequestHandler) origHandler).shouldPreserveRequestBody();
+    } else {
+      this.latestRequestMethod = "GET";
+      this.preserveRequestBody = false;
+    }
+  }
+
+  private static boolean isSameOrigin(final URL a, final URL b) {
+    final String protoA = a.getProtocol();
+    final String protoB = b.getProtocol();
+    if ((protoA == null) || !protoA.equalsIgnoreCase(protoB)) {
+      return false;
+    }
+    final String hostA = a.getHost();
+    final String hostB = b.getHost();
+    if (hostA == null ? hostB != null : !hostA.equalsIgnoreCase(hostB)) {
+      return false;
+    }
+    final int portA = a.getPort() != -1 ? a.getPort() : a.getDefaultPort();
+    final int portB = b.getPort() != -1 ? b.getPort() : b.getDefaultPort();
+    return portA == portB;
+  }
+
+  boolean shouldPreserveRequestBody() {
+    return this.preserveRequestBody;
   }
 
   RequestHandler getOriginalHandler() {
@@ -103,7 +146,7 @@ public class RedirectRequestHandler implements RequestHandler {
    * @see net.sourceforge.xamj.http.RequestHandler#getLatestRequestMethod()
    */
   public String getLatestRequestMethod() {
-    return "GET";
+    return this.latestRequestMethod;
   }
 
   /*
@@ -122,6 +165,30 @@ public class RedirectRequestHandler implements RequestHandler {
    */
   public ClientletRequest getRequest() {
     return this.origHandler.getRequest();
+  }
+
+  @Override
+  public Optional<Map<String, String>> getRequestedHeaders() {
+    final Optional<Map<String, String>> origHeaders = this.origHandler.getRequestedHeaders();
+    if (origHeaders.isEmpty()) {
+      return Optional.empty();
+    }
+    final Map<String, String> filtered = new LinkedHashMap<>();
+    for (final var entry : origHeaders.get().entrySet()) {
+      final String name = entry.getKey();
+      if (name == null) {
+        continue;
+      }
+      final String lower = name.toLowerCase(Locale.ROOT);
+      if (!this.sameOrigin && CROSS_ORIGIN_STRIPPED_HEADERS.contains(lower)) {
+        continue;
+      }
+      if (!this.preserveRequestBody && BODY_DROPPED_STRIPPED_HEADERS.contains(lower)) {
+        continue;
+      }
+      filtered.put(name, entry.getValue());
+    }
+    return filtered.isEmpty() ? Optional.empty() : Optional.of(filtered);
   }
 
   /*
@@ -155,7 +222,6 @@ public class RedirectRequestHandler implements RequestHandler {
    */
   public void processResponse(final ClientletResponse response, Consumer<Boolean> consumer) throws ClientletException, IOException {
     this.origHandler.processResponse(response, consumer);
-    consumer.accept(true);
   }
 
   private volatile boolean cancelled;

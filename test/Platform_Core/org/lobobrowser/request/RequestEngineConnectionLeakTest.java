@@ -165,6 +165,46 @@ class RequestEngineConnectionLeakTest {
   }
 
   @Test
+  void redirects307And308CloseOriginalResponseBodiesWithoutLeakingConnections() throws Exception {
+    server.createContext("/redir307", ex -> {
+      final byte[] body = "temp redirect".getBytes(StandardCharsets.UTF_8);
+      ex.getResponseHeaders().add("Location", "/redir308");
+      ex.sendResponseHeaders(307, body.length);
+      ex.getResponseBody().write(body);
+      ex.close();
+    });
+    server.createContext("/redir308", ex -> {
+      final byte[] body = "perm redirect".getBytes(StandardCharsets.UTF_8);
+      ex.getResponseHeaders().add("Location", "/ok");
+      ex.sendResponseHeaders(308, body.length);
+      ex.getResponseBody().write(body);
+      ex.close();
+    });
+    server.createContext("/ok", ex -> {
+      final byte[] body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8);
+      ex.sendResponseHeaders(200, body.length);
+      ex.getResponseBody().write(body);
+      ex.close();
+    });
+    server.start();
+
+    final AtomicReference<String> receivedBody = new AtomicReference<>();
+    RequestEngine.getInstance().inlineRequest(
+        new SimpleRequestHandler(url("/redir307"), "POST", "payload=ok", RequestType.ELEMENT, new FakeUserAgentContext()) {
+          @Override
+          public void processResponse(final ClientletResponse response, final Consumer<Boolean> consumer)
+              throws ClientletException, IOException {
+            assertEquals("POST", response.getLastRequestMethod());
+            receivedBody.set(IORoutines.loadAsText(response.getInputStream(), "UTF-8"));
+            consumer.accept(false);
+          }
+        });
+
+    assertEquals("payload=ok", receivedBody.get());
+    assertNoLeakedConnections();
+  }
+
+  @Test
   void abortedInFlightRequestClosesResponseBodyWithoutLeakingConnection() throws Exception {
     final CountDownLatch serverRelease = new CountDownLatch(1);
     final CountDownLatch firstChunkRead = new CountDownLatch(1);
