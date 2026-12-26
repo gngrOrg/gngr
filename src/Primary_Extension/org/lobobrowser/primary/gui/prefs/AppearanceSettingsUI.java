@@ -18,7 +18,6 @@
  */
 package org.lobobrowser.primary.gui.prefs;
 
-import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
@@ -37,7 +36,6 @@ import javax.swing.border.EtchedBorder;
 import javax.swing.border.TitledBorder;
 import javax.swing.text.DefaultFormatter;
 
-import org.lobobrowser.primary.gui.SwingTasks;
 import org.lobobrowser.primary.gui.ValidationException;
 import org.lobobrowser.settings.AppearanceSettings;
 
@@ -52,6 +50,7 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
   private final JSpinner contentFontScaleSpinner;
   private final JSpinner minContentFontSizeSpinner;
   private final JSpinner uiFontScaleSpinner;
+  private final WrappingHtmlLabel infoLabel;
 
   public AppearanceSettingsUI() {
     this.contentFontScaleSpinner = createIntegerSpinner(
@@ -72,12 +71,32 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
         AppearanceSettings.MAX_FONT_SCALE_PERCENT,
         AppearanceSettings.SPINNER_STEP_PERCENT,
         "Scales menus, address bar, dialogs, and other browser interface text (50% to 300%).");
+    this.infoLabel = this.createInfoLabel();
 
-    this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-    this.add(this.createFontSettingsGroupBox());
-    this.add(Box.createRigidArea(new Dimension(8, 8)));
-    this.add(this.createInfoLabel());
-    this.add(SwingTasks.createVerticalFill());
+    this.setLayout(new GridBagLayout());
+    final GridBagConstraints gbc = new GridBagConstraints();
+    gbc.gridx = 0;
+    gbc.weightx = 1.0;
+    gbc.anchor = GridBagConstraints.NORTHWEST;
+
+    gbc.gridy = 0;
+    gbc.weighty = 0.0;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    gbc.insets = new Insets(0, 0, 0, 0);
+    this.add(this.createFontSettingsGroupBox(), gbc);
+
+    gbc.gridy = 1;
+    gbc.weighty = 0.0;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    gbc.insets = new Insets(8, 0, 0, 0);
+    this.add(this.infoLabel, gbc);
+
+    gbc.gridy = 2;
+    gbc.weighty = 1.0;
+    gbc.fill = GridBagConstraints.BOTH;
+    gbc.insets = new Insets(0, 0, 0, 0);
+    this.add(Box.createGlue(), gbc);
+
     this.loadSettings();
   }
 
@@ -161,17 +180,13 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
     return row;
   }
 
-  private JPanel createInfoLabel() {
-    final JPanel panel = new JPanel(new BorderLayout());
-    panel.setAlignmentX(LEFT_ALIGNMENT);
-    final JLabel info = new JLabel(
+  private WrappingHtmlLabel createInfoLabel() {
+    return new WrappingHtmlLabel(
         "<html><p>Changes apply immediately when you click <b>Apply</b> or <b>OK</b>.</p>"
             + "<p>You can also adjust web content text size from the <b>View</b> menu "
             + "(<code>Ctrl/Cmd+=</code>, <code>Ctrl/Cmd+-</code>, <code>Ctrl/Cmd+0</code>).</p>"
             + "<p>Web content text is clamped to at least the configured minimum font size "
             + "(default 14px; set to 0px to disable).</p></html>");
-    panel.add(info, BorderLayout.CENTER);
-    return panel;
   }
 
   private static int readIntInRange(
@@ -265,5 +280,9 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
 
   void setUiFontScaleTextForTest(final String text) {
     ((JSpinner.DefaultEditor) this.uiFontScaleSpinner.getEditor()).getTextField().setText(text);
+  }
+
+  JLabel getInfoLabelForTest() {
+    return this.infoLabel;
   }
 }

@@ -66,8 +66,8 @@ public class SwingTasks {
 
   public static Component createVerticalFill() {
     final Dimension min = new Dimension(0, 0);
-    final Dimension pref = new Dimension(0, Short.MAX_VALUE);
-    final Dimension max = pref;
+    final Dimension pref = new Dimension(0, 0);
+    final Dimension max = new Dimension(0, Short.MAX_VALUE);
     return new Box.Filler(min, pref, max);
   }
 

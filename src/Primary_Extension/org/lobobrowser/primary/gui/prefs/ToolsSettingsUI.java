@@ -21,6 +21,8 @@
 package org.lobobrowser.primary.gui.prefs;
 
 import java.awt.Component;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.util.Collection;
 
 import javax.swing.Box;
@@ -47,9 +49,21 @@ public class ToolsSettingsUI extends AbstractSettingsUI {
     };
     this.searchEngineListControl = new ItemListControl<>(factory);
     this.searchEngineListControl.setEditorCaption("Please enter search engine information below.");
-    this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-    this.add(this.getSearchEnginePane());
-    this.add(SwingTasks.createVerticalFill());
+    this.setLayout(new GridBagLayout());
+    final GridBagConstraints gbc = new GridBagConstraints();
+    gbc.gridx = 0;
+    gbc.weightx = 1.0;
+    gbc.anchor = GridBagConstraints.NORTHWEST;
+
+    gbc.gridy = 0;
+    gbc.weighty = 0.0;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    this.add(this.getSearchEnginePane(), gbc);
+
+    gbc.gridy = 1;
+    gbc.weighty = 1.0;
+    gbc.fill = GridBagConstraints.BOTH;
+    this.add(Box.createGlue(), gbc);
     this.loadSettings();
   }
 

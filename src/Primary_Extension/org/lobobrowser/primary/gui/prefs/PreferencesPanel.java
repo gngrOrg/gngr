@@ -20,21 +20,73 @@
  */
 package org.lobobrowser.primary.gui.prefs;
 
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.Rectangle;
+
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EtchedBorder;
 
 import org.lobobrowser.primary.gui.ValidationException;
 import org.lobobrowser.util.gui.WrapperLayout;
 
-public class PreferencesPanel extends JPanel {
+public class PreferencesPanel extends JPanel implements Scrollable {
   private static final long serialVersionUID = 5040503015615478080L;
   private AbstractSettingsUI settingsUI;
 
   public PreferencesPanel() {
     this.setLayout(WrapperLayout.getInstance());
     this.setBorder(new CompoundBorder(new EtchedBorder(), new javax.swing.border.EmptyBorder(8, 8, 8, 8)));
+  }
+
+  @Override
+  public Dimension getPreferredSize() {
+    final Dimension pref = super.getPreferredSize();
+    final Dimension min = this.getMinimumSize();
+    if (min != null && pref.width < min.width) {
+      return new Dimension(min.width, pref.height);
+    }
+    return pref;
+  }
+
+  @Override
+  public Dimension getPreferredScrollableViewportSize() {
+    return this.getPreferredSize();
+  }
+
+  @Override
+  public int getScrollableUnitIncrement(final Rectangle visibleRect, final int orientation, final int direction) {
+    return 16;
+  }
+
+  @Override
+  public int getScrollableBlockIncrement(final Rectangle visibleRect, final int orientation, final int direction) {
+    return orientation == SwingConstants.VERTICAL
+        ? Math.max(16, visibleRect.height - 16)
+        : Math.max(16, visibleRect.width - 16);
+  }
+
+  @Override
+  public boolean getScrollableTracksViewportWidth() {
+    final Container parent = this.getParent();
+    if (parent instanceof JViewport) {
+      return parent.getWidth() >= this.getMinimumSize().width;
+    }
+    return true;
+  }
+
+  @Override
+  public boolean getScrollableTracksViewportHeight() {
+    final Container parent = this.getParent();
+    if (parent instanceof JViewport) {
+      return parent.getHeight() >= this.getPreferredSize().height;
+    }
+    return false;
   }
 
   public boolean save() {
@@ -64,5 +116,6 @@ public class PreferencesPanel extends JPanel {
       this.add(ui);
     }
     this.revalidate();
+    this.repaint();
   }
 }

@@ -21,7 +21,9 @@
 package org.lobobrowser.primary.gui.prefs;
 
 import java.awt.Component;
-import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -30,7 +32,6 @@ import javax.swing.border.EtchedBorder;
 import javax.swing.border.TitledBorder;
 
 import org.lobobrowser.primary.gui.StringListControl;
-import org.lobobrowser.primary.gui.SwingTasks;
 import org.lobobrowser.settings.GeneralSettings;
 
 public class GeneralSettingsUI extends AbstractSettingsUI {
@@ -44,6 +45,7 @@ public class GeneralSettingsUI extends AbstractSettingsUI {
   private final FormPanel iePanel;
    */
   private final StringListControl startupPagesStringListControl;
+  private final WrappingHtmlLabel noteLabel;
 
   public GeneralSettingsUI() {
     /*
@@ -60,20 +62,38 @@ public class GeneralSettingsUI extends AbstractSettingsUI {
      */
     this.startupPagesStringListControl = new StringListControl();
     this.startupPagesStringListControl.setEditListCaption("You may provide up to " + MAX_STARTUP_PAGES + " startup URLs, one per line.");
-    this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-    this.add(this.getStartupGroupBox());
-
-    this.add(SwingTasks.createVerticalFill());
-    this.add(new JLabel(
+    this.noteLabel = new WrappingHtmlLabel(
         "<html><p><b>Note</b>: The startup setting is currently ignored and defaults to <b><i>about:welcome</i></b>.</p>" +
             "<br/>" +
             "<p>The welcome page has important warnings about this release and we would like the user to be aware of them.</p>" +
             "<br/>" +
-            "<p>We will enable this setting in a future release.</p></html>"));
+            "<p>We will enable this setting in a future release.</p></html>");
 
-    this.add(Box.createRigidArea(new Dimension(8, 8)));
+    this.setLayout(new GridBagLayout());
+    final GridBagConstraints gbc = new GridBagConstraints();
+    gbc.gridx = 0;
+    gbc.weightx = 1.0;
+    gbc.anchor = GridBagConstraints.NORTHWEST;
+
+    gbc.gridy = 0;
+    gbc.weighty = 0.0;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    gbc.insets = new Insets(0, 0, 0, 0);
+    this.add(this.getStartupGroupBox(), gbc);
+
+    gbc.gridy = 1;
+    gbc.weighty = 0.0;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    gbc.insets = new Insets(8, 0, 0, 0);
+    this.add(this.noteLabel, gbc);
+
+    gbc.gridy = 2;
+    gbc.weighty = 1.0;
+    gbc.fill = GridBagConstraints.BOTH;
+    gbc.insets = new Insets(0, 0, 0, 0);
+    this.add(Box.createGlue(), gbc);
+
     // this.add(this.getUserAgentGroupBox());
-    this.add(SwingTasks.createVerticalFill());
     this.loadSettings();
     // this.ieSpoofPanel.updateEnabling();
   }
@@ -139,5 +159,9 @@ public class GeneralSettingsUI extends AbstractSettingsUI {
     this.mozPanel.revalidate();
     this.iePanel.revalidate(); */
     this.startupPagesStringListControl.setStrings(settings.getStartupURLs());
+  }
+
+  JLabel getNoteLabelForTest() {
+    return this.noteLabel;
   }
 }

@@ -45,7 +45,7 @@ public class ItemListControl<T> extends JComponent {
     this.itemEditorFactory = ief;
     this.setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
     this.comboBox = new JComboBox<>();
-    this.comboBox.setPreferredSize(new Dimension(100, 24));
+    this.comboBox.setMinimumSize(new Dimension(80, 0));
     this.comboBox.setEditable(false);
     final JButton editButton = new JButton();
     editButton.setAction(new EditAction(false));

@@ -21,7 +21,9 @@
 package org.lobobrowser.primary.gui.prefs;
 
 import java.awt.Component;
-import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 
@@ -86,10 +88,22 @@ public class ConnectionSettingsUI extends AbstractSettingsUI {
     group.add(this.noProxyRadioButton);
     group.add(this.httpProxyRadioButton);
     group.add(this.socksProxyRadioButton);
-    this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-    this.add(Box.createRigidArea(new Dimension(8, 8)));
-    this.add(this.getProxyBox());
-    this.add(SwingTasks.createVerticalFill());
+    this.setLayout(new GridBagLayout());
+    final GridBagConstraints gbc = new GridBagConstraints();
+    gbc.gridx = 0;
+    gbc.weightx = 1.0;
+    gbc.anchor = GridBagConstraints.NORTHWEST;
+
+    gbc.gridy = 0;
+    gbc.weighty = 0.0;
+    gbc.fill = GridBagConstraints.HORIZONTAL;
+    gbc.insets = new Insets(0, 0, 0, 0);
+    this.add(this.getProxyBox(), gbc);
+
+    gbc.gridy = 1;
+    gbc.weighty = 1.0;
+    gbc.fill = GridBagConstraints.BOTH;
+    this.add(Box.createGlue(), gbc);
     this.loadSettings();
     this.updateEnabling();
   }
@@ -101,14 +115,18 @@ public class ConnectionSettingsUI extends AbstractSettingsUI {
 
   private Component getProxyBox() {
     final Box radioBox = new Box(BoxLayout.Y_AXIS);
-    radioBox.setPreferredSize(new Dimension(600, 200));
+    this.noProxyRadioButton.setAlignmentX(LEFT_ALIGNMENT);
+    this.httpProxyRadioButton.setAlignmentX(LEFT_ALIGNMENT);
+    this.socksProxyRadioButton.setAlignmentX(LEFT_ALIGNMENT);
+    radioBox.setAlignmentX(LEFT_ALIGNMENT);
     radioBox.add(this.noProxyRadioButton);
     radioBox.add(this.httpProxyRadioButton);
     radioBox.add(this.socksProxyRadioButton);
 
     final Box radioBoxExpander = new Box(BoxLayout.X_AXIS);
+    radioBoxExpander.setAlignmentX(LEFT_ALIGNMENT);
     radioBoxExpander.add(radioBox);
-    radioBoxExpander.add(Box.createGlue());
+    radioBoxExpander.add(Box.createHorizontalGlue());
 
     final Box box = SwingTasks.createGroupBox(BoxLayout.Y_AXIS, "Proxy");
     box.add(radioBoxExpander);
@@ -118,15 +136,19 @@ public class ConnectionSettingsUI extends AbstractSettingsUI {
 
   private Component getProxyHostArea() {
     final Box checkBoxBox = new Box(BoxLayout.Y_AXIS);
-    checkBoxBox.setPreferredSize(new Dimension(600, 200));
+    this.bypassLocalCheckBox.setAlignmentX(LEFT_ALIGNMENT);
+    this.authenticatedCheckBox.setAlignmentX(LEFT_ALIGNMENT);
+    checkBoxBox.setAlignmentX(LEFT_ALIGNMENT);
     checkBoxBox.add(this.bypassLocalCheckBox);
     checkBoxBox.add(this.authenticatedCheckBox);
 
     final Box checkBoxBoxExpander = new Box(BoxLayout.X_AXIS);
+    checkBoxBoxExpander.setAlignmentX(LEFT_ALIGNMENT);
     checkBoxBoxExpander.add(checkBoxBox);
     checkBoxBoxExpander.add(Box.createHorizontalGlue());
 
     final Box box = this.proxyHostArea;
+    box.setAlignmentX(LEFT_ALIGNMENT);
     box.setBorder(new EmptyBorder(8, 16, 8, 8));
     box.add(this.hostPortPanel);
     box.add(checkBoxBoxExpander);
