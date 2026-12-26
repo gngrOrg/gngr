@@ -3,6 +3,7 @@ package org.lobobrowser.html.renderer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Component;
@@ -310,5 +311,219 @@ class MarginCollapseAndPercentInsetsTest {
     assertEquals(tenPct, div4.getMarginTop());
     assertEquals(twoEm, div5.getMarginTop());
     assertEquals(3 * oneEm - tenPct, div4.getY());
+  }
+
+  private static int borderTop(final RBlock block) {
+    return block.getY() + block.getMarginTop();
+  }
+
+  private static int borderBottom(final RBlock block) {
+    return block.getY() + block.getHeight() - block.getMarginBottom();
+  }
+
+  @Test
+  void siblingNegativeMarginCollapsing() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div id='posNeg'>"
+        + "  <div id='a1' style='height:20px; margin-bottom:20px;'></div>"
+        + "  <div id='b1' style='height:20px; margin-top:-12px;'></div>"
+        + "</div>"
+        + "<div id='negPos'>"
+        + "  <div id='a2' style='height:20px; margin-bottom:-12px;'></div>"
+        + "  <div id='b2' style='height:20px; margin-top:20px;'></div>"
+        + "</div>"
+        + "<div id='negNeg'>"
+        + "  <div id='a3' style='height:20px; margin-bottom:-12px;'></div>"
+        + "  <div id='b3' style='height:20px; margin-top:-32px;'></div>"
+        + "</div>"
+        + "<div id='posPos'>"
+        + "  <div id='a4' style='height:20px; margin-bottom:20px;'></div>"
+        + "  <div id='b4' style='height:20px; margin-top:32px;'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final int m12 = px(12);
+    final int m20 = px(20);
+    final int m32 = px(32);
+
+    assertEquals(m20 - m12, borderTop(rblock(doc, "b1")) - borderBottom(rblock(doc, "a1")));
+    assertEquals(m20 - m12, borderTop(rblock(doc, "b2")) - borderBottom(rblock(doc, "a2")));
+    assertEquals(-m32, borderTop(rblock(doc, "b3")) - borderBottom(rblock(doc, "a3")));
+    assertEquals(m32, borderTop(rblock(doc, "b4")) - borderBottom(rblock(doc, "a4")));
+  }
+
+  @Test
+  void parentChildAndThreeLevelNegativeMarginCollapsing() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden'><div id='c1Parent' style='margin-top:20px;'>"
+        + "  <div id='c1Child' style='margin-top:-12px; height:20px;'></div>"
+        + "</div></div>"
+        + "<div style='overflow:hidden'><div id='c2Parent' style='margin-top:-12px;'>"
+        + "  <div id='c2Child' style='margin-top:-32px; height:20px;'></div>"
+        + "</div></div>"
+        + "<div style='overflow:hidden'><div id='c3Grand' style='margin-top:40px;'>"
+        + "  <div id='c3Parent' style='margin-top:-12px;'>"
+        + "    <div id='c3Child' style='margin-top:32px; height:20px;'></div>"
+        + "  </div>"
+        + "</div></div>"
+        + "<div id='c4Wrap' style='overflow:hidden'>"
+        + "  <div id='c4Sib' style='height:20px; margin-bottom:40px;'></div>"
+        + "  <div id='c4Parent' style='margin-top:-12px;'>"
+        + "    <div id='c4Child' style='margin-top:32px; height:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div id='c5Wrap' style='overflow:hidden'>"
+        + "  <div id='c5A' style='height:20px; margin-bottom:20px;'></div>"
+        + "  <div id='c5Empty' style='margin-top:-12px; margin-bottom:32px;'></div>"
+        + "  <div id='c5C' style='height:20px; margin-top:-16px;'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final int m12 = px(12);
+    final int m16 = px(16);
+    final int m32 = px(32);
+    final int m40 = px(40);
+
+    final RBlock c1Parent = rblock(doc, "c1Parent");
+    final RBlock c1Child = rblock(doc, "c1Child");
+    assertEquals(px(20) - m12, c1Parent.getMarginTop());
+    assertEquals(0, c1Child.getMarginTop());
+    assertEquals(0, c1Child.getY());
+    assertEquals(px(20) - m12, c1Parent.bodyLayout.getY());
+
+    final RBlock c2Parent = rblock(doc, "c2Parent");
+    assertEquals(-m32, c2Parent.getMarginTop());
+
+    final RBlock c3Grand = rblock(doc, "c3Grand");
+    assertEquals(m40 - m12, c3Grand.getMarginTop());
+
+    final RBlock c4Sib = rblock(doc, "c4Sib");
+    final RBlock c4Parent = rblock(doc, "c4Parent");
+    assertEquals(m40 - m12, borderTop(c4Parent) - borderBottom(c4Sib));
+
+    final RBlock c5A = rblock(doc, "c5A");
+    final RBlock c5C = rblock(doc, "c5C");
+    assertEquals(m32 - m16, borderTop(c5C) - borderBottom(c5A));
+  }
+
+  @Test
+  void overflowAxesAndFloatActAsMarginBoundaries() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0; font-size:20px;'>"
+        + "<div id='oyHidden' style='overflow-y:hidden;'>"
+        + "  <div id='oyHiddenChild' style='height:20px; margin-top:24px; margin-bottom:24px;'></div>"
+        + "</div>"
+        + "<div id='oxHidden' style='overflow-x:hidden;'>"
+        + "  <div id='oxHiddenChild' style='height:20px; margin-top:24px; margin-bottom:24px;'></div>"
+        + "</div>"
+        + "<div id='ovHidden' style='overflow:hidden;'>"
+        + "  <div id='ovHiddenChild' style='height:20px; margin-top:24px; margin-bottom:24px;'></div>"
+        + "</div>"
+        + "<div id='oyAuto' style='overflow-y:auto;'>"
+        + "  <div id='oyAutoChild' style='height:20px; margin-top:24px; margin-bottom:24px;'></div>"
+        + "</div>"
+        + "<div id='oyHiddenNeg' style='overflow-y:hidden;'>"
+        + "  <div id='oyHiddenNegChild' style='height:40px; margin-top:16px; margin-bottom:-12px;'></div>"
+        + "</div>"
+        + "<div id='fltParent' style='float:left; width:100px;'>"
+        + "  <div id='fltChild' style='height:20px; margin-top:24px; margin-bottom:24px;'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 800);
+
+    final int h20 = px(20);
+    final int m24 = px(24);
+    final int expectedPosHeight = m24 + h20 + m24;
+
+    final String[] pairs = {
+        "oyHidden", "oyHiddenChild",
+        "oxHidden", "oxHiddenChild",
+        "ovHidden", "ovHiddenChild",
+        "oyAuto", "oyAutoChild",
+        "fltParent", "fltChild"
+    };
+    for (int i = 0; i < pairs.length; i += 2) {
+      final RBlock parent = rblock(doc, pairs[i]);
+      final RBlock child = rblock(doc, pairs[i + 1]);
+      assertTrue(parent.isMarginBoundary(), pairs[i] + " should be a margin boundary");
+      assertEquals(m24, child.getMarginTop(), pairs[i + 1] + " top margin should not collapse");
+      assertEquals(m24, child.getMarginBottom(), pairs[i + 1] + " bottom margin should not collapse");
+      assertEquals(expectedPosHeight, parent.getHeight(), pairs[i] + " height should include full child margins");
+    }
+
+    final RBlock oyHiddenNeg = rblock(doc, "oyHiddenNeg");
+    final RBlock oyHiddenNegChild = rblock(doc, "oyHiddenNegChild");
+    assertTrue(oyHiddenNeg.isMarginBoundary());
+    assertEquals(px(16), oyHiddenNegChild.getMarginTop());
+    assertEquals(-px(12), oyHiddenNegChild.getMarginBottom());
+    assertEquals(px(16) + px(40) - px(12), oyHiddenNeg.getHeight());
+  }
+
+  @Test
+  void outOfFlowAndNonRenderedSiblingsDoNotBlockMarginCollapse() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden'><div id='leadParent'>"
+        + "  <div style='position:absolute; top:0; left:0;'>abs</div>"
+        + "  <div style='position:fixed; top:0; left:0;'>fix</div>"
+        + "  <div style='float:left;'>flt</div>"
+        + "  <div style='display:none;'>none</div>"
+        + "  <style>.unused { color: red; }</style>"
+        + "  <div id='first' style='margin-top:24px; height:20px;'></div>"
+        + "</div></div>"
+        + "<div style='overflow:hidden'><div id='trailParent'>"
+        + "  <div id='last' style='margin-bottom:24px; height:20px;'></div>"
+        + "  <div style='position:absolute; top:0; left:0;'>abs</div>"
+        + "  <div style='position:fixed; top:0; left:0;'>fix</div>"
+        + "  <div style='float:left;'>flt</div>"
+        + "  <div style='display:none;'>none</div>"
+        + "  <style>.unused2 { color: blue; }</style>"
+        + "</div></div>"
+        + "<div style='overflow:hidden'><div id='textParent'>"
+        + "  <div id='textBlocked' style='margin-bottom:24px; height:20px;'></div>"
+        + "  trailing text"
+        + "</div></div>"
+        + "<div style='overflow:hidden'><div id='wsParent'>"
+        + "  <div id='wsChild' style='margin-bottom:24px; height:20px;'></div>   \n\t  "
+        + "</div></div>"
+        + "<div style='overflow:hidden'><div id='spanParent'>"
+        + "  <span><div id='inner' style='margin-bottom:24px; height:20px;'></div></span>"
+        + "  <div id='after' style='height:20px;'></div>"
+        + "</div></div>"
+        + "</body></html>",
+        800, 800);
+
+    final int h20 = px(20);
+    final int m24 = px(24);
+
+    final RBlock leadParent = rblock(doc, "leadParent");
+    final RBlock first = rblock(doc, "first");
+    assertEquals(m24, leadParent.getMarginTop());
+    assertEquals(0, first.getMarginTop());
+
+    final RBlock trailParent = rblock(doc, "trailParent");
+    final RBlock last = rblock(doc, "last");
+    assertEquals(m24, trailParent.getMarginBottom());
+    assertEquals(0, last.getMarginBottom());
+    assertEquals(h20, trailParent.getHeight() - trailParent.getMarginTop() - trailParent.getMarginBottom());
+
+    final RBlock textParent = rblock(doc, "textParent");
+    final RBlock textBlocked = rblock(doc, "textBlocked");
+    assertEquals(m24, textBlocked.getMarginBottom());
+    assertEquals(0, textParent.getMarginBottom());
+
+    final RBlock wsParent = rblock(doc, "wsParent");
+    final RBlock wsChild = rblock(doc, "wsChild");
+    assertEquals(m24, wsParent.getMarginBottom());
+    assertEquals(0, wsChild.getMarginBottom());
+
+    final RBlock spanParent = rblock(doc, "spanParent");
+    final RBlock inner = rblock(doc, "inner");
+    assertEquals(m24, inner.getMarginBottom());
+    assertEquals(0, spanParent.getMarginBottom());
   }
 }

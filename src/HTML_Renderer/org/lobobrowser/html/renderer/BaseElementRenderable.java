@@ -23,7 +23,6 @@ package org.lobobrowser.html.renderer;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
@@ -1467,60 +1466,64 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   public int getCollapsibleMarginBottom() {
-    int cm;
+    if (this.isMarginBoundary()) {
+      return 0;
+    }
     final Insets paddingInsets = this.paddingInsets;
     if ((paddingInsets != null) && (paddingInsets.bottom > 0)) {
-      cm = 0;
-    } else {
-      final Insets borderInsets = this.borderInsets;
-      if ((borderInsets != null) && (borderInsets.bottom > 0)) {
-        cm = 0;
-      } else {
-        cm = this.getMarginBottom();
-      }
+      return 0;
     }
-    if (this.isMarginBoundary()) {
-      final RenderState rs = this.modelNode.getRenderState();
-      if (rs != null) {
-        final FontMetrics fm = rs.getFontMetrics();
-        final int fontHeight = fm.getHeight();
-        if (fontHeight > cm) {
-          cm = fontHeight;
-        }
-      }
+    final Insets borderInsets = this.borderInsets;
+    if ((borderInsets != null) && (borderInsets.bottom > 0)) {
+      return 0;
     }
-    return cm;
+    return this.getMarginBottom();
   }
 
   protected boolean isMarginBoundary() {
-    return ((this.overflowY != RenderState.OVERFLOW_VISIBLE) && (this.overflowX != RenderState.OVERFLOW_NONE))
-        || (this.modelNode instanceof HTMLDocumentImpl);
+    final boolean nonVisibleX = (this.overflowX != RenderState.OVERFLOW_VISIBLE)
+        && (this.overflowX != RenderState.OVERFLOW_NONE);
+    final boolean nonVisibleY = (this.overflowY != RenderState.OVERFLOW_VISIBLE)
+        && (this.overflowY != RenderState.OVERFLOW_NONE);
+    if (nonVisibleX || nonVisibleY || (this.modelNode instanceof HTMLDocumentImpl)
+        || (this.modelNode instanceof HTMLHtmlElement)) {
+      return true;
+    }
+    final RenderState rs = this.modelNode == null ? null : this.modelNode.getRenderState();
+    if (rs != null) {
+      if (rs.getFloat() != RenderState.FLOAT_NONE) {
+        return true;
+      }
+      final int pos = rs.getPosition();
+      if ((pos == RenderState.POSITION_ABSOLUTE) || (pos == RenderState.POSITION_FIXED)) {
+        return true;
+      }
+      final int display = rs.getDisplay();
+      if ((display == RenderState.DISPLAY_INLINE_BLOCK)
+          || (display == RenderState.DISPLAY_INLINE_TABLE)
+          || (display == RenderState.DISPLAY_TABLE_CELL)
+          || (display == RenderState.DISPLAY_TABLE_CAPTION)
+          || (display == RenderState.DISPLAY_FLEX)
+          || (display == RenderState.DISPLAY_INLINE_FLEX)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public int getCollapsibleMarginTop() {
-    int cm;
+    if (this.isMarginBoundary()) {
+      return 0;
+    }
     final Insets paddingInsets = this.paddingInsets;
     if ((paddingInsets != null) && (paddingInsets.top > 0)) {
-      cm = 0;
-    } else {
-      final Insets borderInsets = this.borderInsets;
-      if ((borderInsets != null) && (borderInsets.top > 0)) {
-        cm = 0;
-      } else {
-        cm = this.getMarginTop();
-      }
+      return 0;
     }
-    if (this.isMarginBoundary()) {
-      final RenderState rs = this.modelNode.getRenderState();
-      if (rs != null) {
-        final FontMetrics fm = rs.getFontMetrics();
-        final int fontHeight = fm.getHeight();
-        if (fontHeight > cm) {
-          cm = fontHeight;
-        }
-      }
+    final Insets borderInsets = this.borderInsets;
+    if ((borderInsets != null) && (borderInsets.top > 0)) {
+      return 0;
     }
-    return cm;
+    return this.getMarginTop();
   }
 
   public int getMarginBottom() {
