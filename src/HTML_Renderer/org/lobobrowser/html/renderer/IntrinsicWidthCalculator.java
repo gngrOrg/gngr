@@ -244,6 +244,7 @@ final class IntrinsicWidthCalculator {
 
     switch (display) {
     case RenderState.DISPLAY_BLOCK:
+    case RenderState.DISPLAY_FLOW_ROOT:
     case RenderState.DISPLAY_LIST_ITEM:
     case RenderState.DISPLAY_TABLE_CAPTION:
     case RenderState.DISPLAY_TABLE:
@@ -290,7 +291,7 @@ final class IntrinsicWidthCalculator {
         if (!"IFRAME".equals(upperTag)) {
           return;
         }
-      } else if ("block".equalsIgnoreCase(displayStr)) {
+      } else if ("block".equalsIgnoreCase(displayStr) || "flow-root".equalsIgnoreCase(displayStr)) {
         isBlockDisplay = true;
       } else if ("inline".equalsIgnoreCase(displayStr) || "inline-block".equalsIgnoreCase(displayStr)) {
         isBlockDisplay = false;

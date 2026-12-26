@@ -35,11 +35,35 @@ class CombinedFloatingBounds implements FloatingBounds {
   }
 
   public int getFirstClearY(final int y) {
-    return Math.max(this.floatBounds1.getFirstClearY(y), this.floatBounds2.getFirstClearY(y));
+    final int c1 = this.floatBounds1.getFirstClearY(y);
+    final int c2 = this.floatBounds2.getFirstClearY(y);
+    if (c1 <= y) {
+      return c2 > y ? c2 : y;
+    }
+    if (c2 <= y) {
+      return c1;
+    }
+    return Math.min(c1, c2);
+  }
+
+  public int getFirstClearY(final int yStart, final int yEnd) {
+    final int c1 = this.floatBounds1.getFirstClearY(yStart, yEnd);
+    final int c2 = this.floatBounds2.getFirstClearY(yStart, yEnd);
+    if (c1 <= yStart) {
+      return c2 > yStart ? c2 : yStart;
+    }
+    if (c2 <= yStart) {
+      return c1;
+    }
+    return Math.min(c1, c2);
   }
 
   public int getLeft(final int y) {
     return Math.max(this.floatBounds1.getLeft(y), this.floatBounds2.getLeft(y));
+  }
+
+  public int getLeft(final int yStart, final int yEnd) {
+    return Math.max(this.floatBounds1.getLeft(yStart, yEnd), this.floatBounds2.getLeft(yStart, yEnd));
   }
 
   public int getLeftClearY(final int y) {
@@ -52,6 +76,10 @@ class CombinedFloatingBounds implements FloatingBounds {
 
   public int getRight(final int y) {
     return Math.max(this.floatBounds1.getRight(y), this.floatBounds2.getRight(y));
+  }
+
+  public int getRight(final int yStart, final int yEnd) {
+    return Math.max(this.floatBounds1.getRight(yStart, yEnd), this.floatBounds2.getRight(yStart, yEnd));
   }
 
   public int getRightClearY(final int y) {

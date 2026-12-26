@@ -102,6 +102,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.cachedNodeData = null;
       this.lineHeightExplicitlyInherited = false;
       this.positionSticky = false;
+      this.displayFlowRoot = false;
       //TODO to be removed during code cleanup
       /*
       this.currentStyleDeclarationState = null;
@@ -128,6 +129,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.cachedNodeData = null;
       this.lineHeightExplicitlyInherited = false;
       this.positionSticky = false;
+      this.displayFlowRoot = false;
       if (deep) {
         final java.util.ArrayList<Node> nl = this.nodeList;
         if (nl != null) {
@@ -146,6 +148,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   private volatile JStyleProperties currentStyle = null;
   private volatile boolean lineHeightExplicitlyInherited = false;
   private volatile boolean positionSticky = false;
+  private volatile boolean displayFlowRoot = false;
 
   @HideFromJS
   public boolean isLineHeightExplicitlyInherited() {
@@ -163,6 +166,15 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
   void setPositionSticky(final boolean value) {
     this.positionSticky = value;
+  }
+
+  @HideFromJS
+  public boolean isDisplayFlowRoot() {
+    return this.displayFlowRoot;
+  }
+
+  void setDisplayFlowRoot(final boolean value) {
+    this.displayFlowRoot = value;
   }
 
   /**
@@ -238,6 +250,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
           nodeData.concretize();
         }
         this.positionSticky = resolvePositionSticky(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
+        this.displayFlowRoot = resolveDisplayFlowRoot(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
 
         this.beforeNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.BEFORE, cachedRules, this);
         this.afterNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.AFTER, cachedRules, this);
@@ -270,6 +283,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       gen.setLineHeightExplicitlyInherited((rawGenLh == CSSProperty.LineHeight.INHERIT)
           || (rawGenLh == CSSProperty.LineHeight.UNSET));
       gen.setPositionSticky(resolvePositionSticky(doc, elem, decl, pseudoRules, elem, genNodeData.getCustomProperties()));
+      gen.setDisplayFlowRoot(resolveDisplayFlowRoot(doc, elem, decl, pseudoRules, elem, genNodeData.getCustomProperties()));
       return gen;
     } else {
       return null;
@@ -315,7 +329,53 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     }
   }
 
-  private static Declaration resolvePositionDeclaration(final Declaration decl, final CustomProperties customProperties) {
+  @HideFromJS
+  public static String parseDisplayKeyword(final Declaration decl) {
+    if (decl == null || decl.size() != 1) {
+      return null;
+    }
+    final Term<?> term = decl.get(0);
+    if (!(term instanceof TermIdent)) {
+      return null;
+    }
+    final String kw = ((TermIdent) term).getValue();
+    if (kw == null) {
+      return null;
+    }
+    final String lower = kw.toLowerCase();
+    switch (lower) {
+    case "inline":
+    case "block":
+    case "list-item":
+    case "run-in":
+    case "inline-block":
+    case "flow-root":
+    case "table":
+    case "inline-table":
+    case "table-row-group":
+    case "table-header-group":
+    case "table-footer-group":
+    case "table-row":
+    case "table-column-group":
+    case "table-column":
+    case "table-cell":
+    case "table-caption":
+    case "flex":
+    case "inline-flex":
+    case "grid":
+    case "inline-grid":
+    case "contents":
+    case "none":
+    case "inherit":
+    case "initial":
+    case "unset":
+      return lower;
+    default:
+      return null;
+    }
+  }
+
+  private static Declaration resolveDeclarationVars(final Declaration decl, final CustomProperties customProperties) {
     if (customProperties == null || customProperties.isEmpty()) {
       return decl;
     }
@@ -323,16 +383,16 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     return (resolved != null && !resolved.isEmpty()) ? resolved.get(0) : decl;
   }
 
-  private static boolean resolvePositionSticky(final HTMLDocumentImpl doc, final HTMLElementImpl target,
-      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement,
-      final CustomProperties customProperties) {
-    final boolean parentSticky = (parentElement != null) && parentElement.isPositionSticky();
+  private static boolean resolveKeywordPropertyMatch(final HTMLDocumentImpl doc, final HTMLElementImpl target,
+      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules,
+      final CustomProperties customProperties, final String propertyName, final String targetKeyword,
+      final boolean parentMatches, final java.util.function.Function<Declaration, String> keywordParser) {
     boolean hasCandidate = false;
     for (final OrderedRule or : mainRules) {
       for (final Declaration decl : or.getRule()) {
-        if ("position".equalsIgnoreCase(decl.getProperty())) {
-          final String kw = parsePositionKeyword(resolvePositionDeclaration(decl, customProperties));
-          if ("sticky".equals(kw) || (parentSticky && "inherit".equals(kw))) {
+        if (propertyName.equalsIgnoreCase(decl.getProperty())) {
+          final String kw = keywordParser.apply(resolveDeclarationVars(decl, customProperties));
+          if (targetKeyword.equals(kw) || (parentMatches && "inherit".equals(kw))) {
             hasCandidate = true;
             break;
           }
@@ -353,10 +413,10 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       final RuleSet origRule = or.getRule();
       RuleSet synthRule = null;
       for (final Declaration decl : origRule) {
-        if (!"position".equalsIgnoreCase(decl.getProperty())) {
+        if (!propertyName.equalsIgnoreCase(decl.getProperty())) {
           continue;
         }
-        final String kw = parsePositionKeyword(resolvePositionDeclaration(decl, customProperties));
+        final String kw = keywordParser.apply(resolveDeclarationVars(decl, customProperties));
         if (kw == null) {
           continue;
         }
@@ -392,7 +452,23 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       return false;
     }
     final String winner = ((TermString) term).getValue();
-    return "sticky".equals(winner) || (parentSticky && "inherit".equals(winner));
+    return targetKeyword.equals(winner) || (parentMatches && "inherit".equals(winner));
+  }
+
+  private static boolean resolvePositionSticky(final HTMLDocumentImpl doc, final HTMLElementImpl target,
+      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement,
+      final CustomProperties customProperties) {
+    final boolean parentSticky = (parentElement != null) && parentElement.isPositionSticky();
+    return resolveKeywordPropertyMatch(doc, target, pseudo, mainRules, customProperties,
+        "position", "sticky", parentSticky, HTMLElementImpl::parsePositionKeyword);
+  }
+
+  private static boolean resolveDisplayFlowRoot(final HTMLDocumentImpl doc, final HTMLElementImpl target,
+      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement,
+      final CustomProperties customProperties) {
+    final boolean parentFlowRoot = (parentElement != null) && parentElement.isDisplayFlowRoot();
+    return resolveKeywordPropertyMatch(doc, target, pseudo, mainRules, customProperties,
+        "display", "flow-root", parentFlowRoot, HTMLElementImpl::parseDisplayKeyword);
   }
 
   /**

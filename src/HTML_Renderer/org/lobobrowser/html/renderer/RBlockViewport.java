@@ -805,33 +805,28 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
-  private final void positionRBlock(final HTMLElementImpl markupElement, final RBlock renderable) {
-    {
-      final RenderState rs = renderable.modelNode.getRenderState();
-      final int clear = rs.getClear();
-      if (clear != LineBreak.NONE) {
-        addLineBreak(renderable.modelNode, clear);
-      }
+  private void applyClearIfInFlowOrFloat(final ModelNode node) {
+    final RenderState rs = node == null ? null : node.getRenderState();
+    if (rs == null) {
+      return;
     }
+    final int pos = rs.getPosition();
+    if ((pos == RenderState.POSITION_ABSOLUTE) || (pos == RenderState.POSITION_FIXED)) {
+      return;
+    }
+    final int clear = rs.getClear();
+    if (clear != LineBreak.NONE) {
+      this.addLineBreak(node, clear);
+    }
+  }
+
+  private final void positionRBlock(final HTMLElementImpl markupElement, final RBlock renderable) {
+    this.applyClearIfInFlowOrFloat(renderable.modelNode);
     if (!this.addElsewhereIfPositioned(renderable, markupElement, false, true, false)) {
       final int availContentHeight = this.availContentHeight;
       final RLine line = this.currentLine;
       // Inform line done before layout so floats are considered.
       this.lineDone(line);
-      final Insets paddingInsets = this.paddingInsets;
-      final int newLineY = line == null ? paddingInsets.top : line.y + line.height;
-      // int leftOffset = this.fetchLeftOffset(newLineY);
-      // int rightOffset = this.fetchRightOffset(newLineY);
-      // Float offsets are ignored with block.
-      final int availContentWidth = this.availContentWidth;
-      final int expectedWidth = availContentWidth;
-      final int blockShiftRight = paddingInsets.right;
-      final int newX = paddingInsets.left;
-      final int newY = newLineY;
-      final FloatingBounds floatBounds = this.floatBounds;
-      final FloatingBoundsSource floatBoundsSource = floatBounds == null ? null : new ParentFloatingBoundsSource(blockShiftRight,
-          expectedWidth,
-          newX, newY, floatBounds);
 
       if (isFirstBlock()) {
         this.currentCollapsibleMarginPos = 0;
@@ -844,16 +839,33 @@ public class RBlockViewport extends BaseRCollection {
       renderable.setCollapseTop(isFirstCollapsibleBlock);
       renderable.setCollapseBottom(isLastCollapsibleBlock);
 
-      /*
-      if (isFirstCollapsibleBlock) {
-        System.out.println("First block: " + renderable);
-      }
-      if (isLastCollapsibleBlock) {
-        System.out.println("Last block: " + renderable);
-      }
-      */
-
       bubbleUpIfRelative(markupElement, renderable);
+      if (establishesBFC(markupElement)) {
+        this.layoutAndAddBlockObeyingFloats(renderable, true, true, false);
+        if (isFirstCollapsibleBlock) {
+          final RBlock pBlock = (RBlock) this.parent;
+          pBlock.absorbMarginTopChild(renderable.getCollapsedMarginTopPos(), renderable.getCollapsedMarginTopNeg());
+        }
+        if (isLastCollapsibleBlock) {
+          final RBlock pBlock = (RBlock) this.parent;
+          pBlock.absorbMarginBottomChild(renderable.getCollapsedMarginBottomPos(), renderable.getCollapsedMarginBottomNeg());
+        }
+        return;
+      }
+
+      final Insets paddingInsets = this.paddingInsets;
+      final int newLineY = line == null ? paddingInsets.top : line.y + line.height;
+      // Float offsets are ignored with non-BFC block.
+      final int availContentWidth = this.availContentWidth;
+      final int expectedWidth = availContentWidth;
+      final int blockShiftRight = paddingInsets.right;
+      final int newX = paddingInsets.left;
+      final int newY = newLineY;
+      final FloatingBounds floatBounds = this.floatBounds;
+      final FloatingBoundsSource floatBoundsSource = floatBounds == null ? null : new ParentFloatingBoundsSource(blockShiftRight,
+          expectedWidth,
+          newX, newY, floatBounds);
+
       renderable.layout(availContentWidth, availContentHeight, true, false, floatBoundsSource, this.sizeOnly);
 
       if (isFirstCollapsibleBlock) {
@@ -864,7 +876,6 @@ public class RBlockViewport extends BaseRCollection {
         final RBlock pBlock = (RBlock) this.parent;
         pBlock.absorbMarginBottomChild(renderable.getCollapsedMarginBottomPos(), renderable.getCollapsedMarginBottomNeg());
       }
-
 
       // if pos:relative then send it to parent for drawing along with other positioned elements.
       this.addAsSeqBlock(renderable, false, false, false, false, false);
@@ -901,26 +912,23 @@ public class RBlockViewport extends BaseRCollection {
   private final void positionRElement(final HTMLElementImpl markupElement, final @NonNull RElement renderable, final boolean usesAlignAttribute,
       final boolean obeysFloats,
       final boolean alignCenterAttribute) {
+    this.applyClearIfInFlowOrFloat(renderable.getModelNode());
     if (!this.addElsewhereIfPositioned(renderable, markupElement, usesAlignAttribute, true, true)) {
-      int availContentWidth = this.availContentWidth;
-      final int availContentHeight = this.availContentHeight;
       final RLine line = this.currentLine;
       // Inform line done before layout so floats are considered.
       this.lineDone(line);
-      if (obeysFloats) {
-        final int newLineY = line == null ? this.paddingInsets.top : line.y + line.height;
-        final int leftOffset = this.fetchLeftOffset(newLineY);
-        final int rightOffset = this.fetchRightOffset(newLineY);
-        availContentWidth = this.desiredWidth - leftOffset - rightOffset;
-      }
       bubbleUpIfRelative(markupElement, renderable);
-      renderable.layout(availContentWidth, availContentHeight, this.sizeOnly);
       boolean centerBlock = false;
       if (alignCenterAttribute) {
         final String align = markupElement.getAttribute("align");
         centerBlock = (align != null) && align.equalsIgnoreCase("center");
       }
-      this.addAsSeqBlock(renderable, obeysFloats, false, true, centerBlock, false);
+      if (obeysFloats) {
+        this.layoutAndAddBlockObeyingFloats(renderable, false, true, centerBlock);
+      } else {
+        renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
+        this.addAsSeqBlock(renderable, false, false, true, centerBlock, false);
+      }
     }
   }
 
@@ -1329,10 +1337,221 @@ public class RBlockViewport extends BaseRCollection {
     return block.getHeight() - marginCollapseOverlap(blockMarginBottom, parentMarginBottom);
   }
 
+  private void layoutBlockAtWidth(final RElement renderable, final int availWidth,
+      final boolean isRBlock, final boolean isRetry) {
+    if (isRetry && (renderable instanceof BaseElementRenderable) && (this.container instanceof BaseElementRenderable)) {
+      ((BaseElementRenderable) this.container).removeGUIComponents(
+          ((BaseElementRenderable) renderable).getGUIComponents());
+    }
+    final boolean overridePctBase = (availWidth != this.availContentWidth) && (renderable instanceof BaseElementRenderable);
+    final BaseElementRenderable ber = overridePctBase ? (BaseElementRenderable) renderable : null;
+    final Integer prevPctBase = ber != null ? ber.getContainingBlockPercentWidth() : null;
+    if (ber != null) {
+      ber.setContainingBlockPercentWidth(Integer.valueOf(this.availContentWidth));
+    }
+    try {
+      if (isRBlock) {
+        ((RBlock) renderable).layout(availWidth, this.availContentHeight, true, false, null, this.sizeOnly);
+      } else {
+        renderable.layout(availWidth, this.availContentHeight, this.sizeOnly);
+      }
+    } finally {
+      if (ber != null) {
+        ber.setContainingBlockPercentWidth(prevPctBase);
+      }
+    }
+  }
+
+  private void layoutAndAddBlockObeyingFloats(final RElement renderable, final boolean isRBlock,
+      final boolean addLine, final boolean centerBlock) {
+    final Insets insets = this.paddingInsets;
+    final int insetsl = insets.left;
+    final int insetsr = insets.right;
+    final RLine prevLine = this.currentLine;
+    final int prevLineHeight = prevLine == null ? 0 : prevLine.height;
+    final boolean prevLineEmpty = (prevLine == null) || ((prevLineHeight == 0) && prevLine.isEmpty());
+    final int newLineY = prevLine == null ? insets.top : prevLine.y + prevLineHeight;
+    final int fullAvailWidth = this.availContentWidth;
+    final FloatingBounds floatBounds = this.floatBounds;
+
+    if (floatBounds == null) {
+      this.layoutBlockAtWidth(renderable, fullAvailWidth, isRBlock, false);
+      final int blockY = prevLineEmpty ? this.getNewBlockY(renderable, newLineY) : newLineY;
+      int blockX = insetsl;
+      if (centerBlock) {
+        final int roomX = fullAvailWidth - renderable.getWidth();
+        if (roomX > 0) {
+          blockX += (roomX / 2);
+        }
+      }
+      this.addAsSeqBlockAt(renderable, blockX, blockY, false, false, addLine, false);
+      return;
+    }
+
+    int candidateY = newLineY;
+    int initialBlockY = Integer.MIN_VALUE;
+    int lastLaidOutWidth = Integer.MIN_VALUE;
+    boolean clearedFloat = false;
+    int blockX = insetsl;
+    int blockY = newLineY;
+    int actualAvailWidth = fullAvailWidth;
+
+    for (;;) {
+      final int leftOffset = this.fetchLeftOffset(candidateY);
+      final int rightOffset = this.fetchRightOffset(candidateY);
+      final boolean hasActiveFloatAtY = (leftOffset > insetsl) || (rightOffset > insetsr);
+      final int bandAvailWidth = this.desiredWidth - rightOffset - leftOffset;
+      if (hasActiveFloatAtY && (bandAvailWidth <= 0) && (fullAvailWidth > 0)) {
+        final int nextY = floatBounds.getFirstClearY(candidateY);
+        if (nextY > candidateY) {
+          candidateY = nextY;
+          clearedFloat = true;
+          continue;
+        }
+      }
+
+      final int layoutWidth = Math.max(0, bandAvailWidth);
+      if (layoutWidth != lastLaidOutWidth) {
+        this.layoutBlockAtWidth(renderable, layoutWidth, isRBlock, lastLaidOutWidth != Integer.MIN_VALUE);
+        lastLaidOutWidth = layoutWidth;
+      }
+
+      final int marginTop = renderable.getMarginTop();
+      if (initialBlockY == Integer.MIN_VALUE) {
+        initialBlockY = prevLineEmpty ? this.getNewBlockY(renderable, newLineY) : newLineY;
+        final int initialBorderTop = initialBlockY + marginTop;
+        if (initialBorderTop > candidateY) {
+          final int newLeft = this.fetchLeftOffset(initialBorderTop);
+          final int newRight = this.fetchRightOffset(initialBorderTop);
+          final int newBandAvail = this.desiredWidth - newRight - newLeft;
+          candidateY = initialBorderTop;
+          if ((newLeft != leftOffset) || (newRight != rightOffset) || (newBandAvail != bandAvailWidth)) {
+            continue;
+          }
+        }
+      }
+
+      blockY = clearedFloat ? Math.max(initialBlockY, candidateY - marginTop) : initialBlockY;
+      int borderTop = blockY + marginTop;
+      int borderHeight = Math.max(0, renderable.getHeight() - marginTop - renderable.getMarginBottom());
+      int borderBottom = borderTop + borderHeight;
+      final int spanLeft = borderHeight > 0 ? this.fetchLeftOffset(borderTop, borderBottom) : leftOffset;
+      final int spanRight = borderHeight > 0 ? this.fetchRightOffset(borderTop, borderBottom) : rightOffset;
+      final int spanAvailWidth = this.desiredWidth - spanRight - spanLeft;
+      final boolean hasActiveFloatInSpan = (spanLeft > insetsl) || (spanRight > insetsr);
+
+      if (!hasActiveFloatInSpan) {
+        if (layoutWidth != fullAvailWidth) {
+          this.layoutBlockAtWidth(renderable, fullAvailWidth, isRBlock, true);
+        }
+        blockX = insetsl;
+        actualAvailWidth = fullAvailWidth;
+        break;
+      }
+
+      if ((spanAvailWidth > 0) && (spanAvailWidth < layoutWidth)) {
+        this.layoutBlockAtWidth(renderable, spanAvailWidth, isRBlock, true);
+        lastLaidOutWidth = spanAvailWidth;
+        final int newMarginTop = renderable.getMarginTop();
+        borderHeight = Math.max(0, renderable.getHeight() - newMarginTop - renderable.getMarginBottom());
+        borderTop = blockY + newMarginTop;
+        borderBottom = borderTop + borderHeight;
+        final int newSpanLeft = borderHeight > 0 ? this.fetchLeftOffset(borderTop, borderBottom) : spanLeft;
+        final int newSpanRight = borderHeight > 0 ? this.fetchRightOffset(borderTop, borderBottom) : spanRight;
+        final int newSpanAvail = this.desiredWidth - newSpanRight - newSpanLeft;
+        if ((newSpanAvail > 0) && (renderable.getWidth() <= newSpanAvail)) {
+          blockX = newSpanLeft;
+          actualAvailWidth = newSpanAvail;
+          break;
+        }
+      } else if ((spanAvailWidth > 0) && (renderable.getWidth() <= spanAvailWidth)) {
+        blockX = spanLeft;
+        actualAvailWidth = spanAvailWidth;
+        break;
+      }
+
+      final int nextY = borderHeight > 0
+          ? floatBounds.getFirstClearY(borderTop, borderBottom)
+          : floatBounds.getFirstClearY(borderTop);
+      if (nextY <= candidateY) {
+        blockX = spanLeft;
+        actualAvailWidth = Math.max(0, spanAvailWidth);
+        break;
+      }
+      candidateY = nextY;
+      clearedFloat = true;
+    }
+
+    if (centerBlock) {
+      final int roomX = actualAvailWidth - renderable.getWidth();
+      if (roomX > 0) {
+        blockX += (roomX / 2);
+      }
+    }
+    this.addAsSeqBlockAt(renderable, blockX, blockY, clearedFloat, false, addLine, false);
+  }
+
   private void addAsSeqBlock(final BoundableRenderable block, final boolean obeysFloats, final boolean informLineDone,
       final boolean addLine, final boolean centerBlock, final boolean isRelative) {
     final Insets insets = this.paddingInsets;
     final int insetsl = insets.left;
+    final RLine prevLine = this.currentLine;
+    final int prevLineHeight = prevLine == null ? 0 : prevLine.height;
+    final boolean prevLineEmpty = (prevLine == null) || ((prevLineHeight == 0) && prevLine.isEmpty());
+    final int newLineY = prevLine == null ? insets.top : prevLine.y + prevLineHeight;
+    int blockX;
+    int blockY = prevLineEmpty ? this.getNewBlockY(block, newLineY) : newLineY;
+    final int blockWidth = block.getWidth();
+    boolean clearedFloat = false;
+    if (obeysFloats) {
+      final FloatingBounds floatBounds = this.floatBounds;
+      int actualAvailWidth;
+      if (floatBounds != null) {
+        final int marginTop = (block instanceof RElement) ? ((RElement) block).getMarginTop() : 0;
+        final int marginBottom = (block instanceof RElement) ? ((RElement) block).getMarginBottom() : 0;
+        final int borderHeight = Math.max(0, block.getHeight() - marginTop - marginBottom);
+        int candidateY = blockY + marginTop;
+        for (;;) {
+          final int leftOffset = borderHeight > 0
+              ? this.fetchLeftOffset(candidateY, candidateY + borderHeight)
+              : this.fetchLeftOffset(candidateY);
+          final int rightOffset = borderHeight > 0
+              ? this.fetchRightOffset(candidateY, candidateY + borderHeight)
+              : this.fetchRightOffset(candidateY);
+          blockX = leftOffset;
+          actualAvailWidth = this.desiredWidth - rightOffset - leftOffset;
+          if ((blockWidth <= actualAvailWidth) || ((leftOffset == insetsl) && (rightOffset == insets.right))) {
+            break;
+          }
+          final int nextY = borderHeight > 0
+              ? floatBounds.getFirstClearY(candidateY, candidateY + borderHeight)
+              : floatBounds.getFirstClearY(candidateY);
+          if (nextY <= candidateY) {
+            break;
+          }
+          candidateY = nextY;
+          blockY = candidateY - marginTop;
+          clearedFloat = true;
+        }
+      } else {
+        actualAvailWidth = this.availContentWidth;
+        blockX = insetsl;
+      }
+      if (centerBlock) {
+        final int roomX = actualAvailWidth - blockWidth;
+        if (roomX > 0) {
+          blockX += (roomX / 2);
+        }
+      }
+    } else {
+      // Block does not obey alignment margins
+      blockX = insetsl;
+    }
+    this.addAsSeqBlockAt(block, blockX, blockY, clearedFloat, informLineDone, addLine, isRelative);
+  }
+
+  private void addAsSeqBlockAt(final BoundableRenderable block, final int blockX, final int blockY,
+      final boolean clearedFloat, final boolean informLineDone, final boolean addLine, final boolean isRelative) {
     ArrayList<@NonNull BoundableRenderable> sr = this.seqRenderables;
     if (sr == null) {
       sr = new ArrayList<>(1);
@@ -1356,38 +1575,7 @@ public class RBlockViewport extends BaseRCollection {
     final boolean prevLineEmpty = (prevLine == null) || ((prevLineHeight == 0) && prevLine.isEmpty());
     final int prevPos = prevLineEmpty ? this.currentCollapsibleMarginPos : 0;
     final int prevNeg = prevLineEmpty ? this.currentCollapsibleMarginNeg : 0;
-    int newLineY = prevLine == null ? insets.top : prevLine.y + prevLineHeight;
-    int blockX;
-    int blockY = prevLineEmpty ? this.getNewBlockY(block, newLineY) : newLineY;
     final int blockWidth = block.getWidth();
-    boolean clearedFloat = false;
-    if (obeysFloats) {
-      // TODO: execution of fetchLeftOffset done twice with positionRElement.
-      final FloatingBounds floatBounds = this.floatBounds;
-      int actualAvailWidth;
-      if (floatBounds != null) {
-        final int blockOffset = this.fetchLeftOffset(newLineY);
-        blockX = blockOffset;
-        final int rightOffset = this.fetchRightOffset(newLineY);
-        actualAvailWidth = this.desiredWidth - rightOffset - blockOffset;
-        if (blockWidth > actualAvailWidth) {
-          blockY = floatBounds.getClearY(newLineY);
-          clearedFloat = true;
-        }
-      } else {
-        actualAvailWidth = this.availContentWidth;
-        blockX = insetsl;
-      }
-      if (centerBlock) {
-        final int roomX = actualAvailWidth - blockWidth;
-        if (roomX > 0) {
-          blockX += (roomX / 2);
-        }
-      }
-    } else {
-      // Block does not obey alignment margins
-      blockX = insetsl;
-    }
     block.setOrigin(blockX, blockY);
     if (!isRelative) {
       sr.add(block);
@@ -1428,7 +1616,7 @@ public class RBlockViewport extends BaseRCollection {
       this.trailingCollapsedBottomMargin = 0;
     }
     if (addLine) {
-      newLineY = blockY + block.getHeight();
+      final int newLineY = blockY + block.getHeight();
       this.checkY(newLineY);
       final int leftOffset = this.fetchLeftOffset(newLineY);
       final int newX = leftOffset;
@@ -1447,7 +1635,8 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private static boolean isCollapsibleBlockType(final ModelNode mn, final RenderState rs) {
-    final boolean isDisplayBlock = rs.getDisplay() == RenderState.DISPLAY_BLOCK;
+    final int display = rs.getDisplay();
+    final boolean isDisplayBlock = (display == RenderState.DISPLAY_BLOCK) || (display == RenderState.DISPLAY_FLOW_ROOT);
     final int pos = rs.getPosition();
     final boolean isPosStaticOrRelative = (pos == RenderState.POSITION_STATIC)
         || (pos == RenderState.POSITION_RELATIVE)
@@ -1948,8 +2137,8 @@ public class RBlockViewport extends BaseRCollection {
     if (renderable == null) {
       renderable = this.setupNewUIControl(effContainer, markupElement, new HrControl(markupElement));
     }
-    renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
-    this.addAlignableAsBlock(markupElement, renderable);
+    renderable.setOriginalParent(this);
+    this.positionRElement(markupElement, renderable, true, true, false);
   }
 
   private final static BaseInputControl createInputControl(final HTMLBaseInputElement markupElement) {
@@ -1996,6 +2185,16 @@ public class RBlockViewport extends BaseRCollection {
     return Math.max(left, paddingInsets.left);
   }
 
+  private final int fetchLeftOffset(final int yStart, final int yEnd) {
+    final Insets paddingInsets = this.paddingInsets;
+    final FloatingBounds floatBounds = this.floatBounds;
+    if (floatBounds == null) {
+      return paddingInsets.left;
+    }
+    final int left = floatBounds.getLeft(yStart, yEnd);
+    return Math.max(left, paddingInsets.left);
+  }
+
   /**
    * Gets offset from the right due to floats. It includes padding.
    */
@@ -2006,6 +2205,16 @@ public class RBlockViewport extends BaseRCollection {
       return paddingInsets.right;
     }
     final int right = floatBounds.getRight(newLineY);
+    return Math.max(right, paddingInsets.right);
+  }
+
+  private final int fetchRightOffset(final int yStart, final int yEnd) {
+    final Insets paddingInsets = this.paddingInsets;
+    final FloatingBounds floatBounds = this.floatBounds;
+    if (floatBounds == null) {
+      return paddingInsets.right;
+    }
+    final int right = floatBounds.getRight(yStart, yEnd);
     return Math.max(right, paddingInsets.right);
   }
 
@@ -2658,7 +2867,7 @@ public class RBlockViewport extends BaseRCollection {
             if (!"iframe".equalsIgnoreCase(markupElement.getNodeName())) {
               return;
             }
-          } else if ("block".equalsIgnoreCase(display)) {
+          } else if ("block".equalsIgnoreCase(display) || "flow-root".equalsIgnoreCase(display)) {
             currMethod = ADD_AS_BLOCK;
           } else if ("inline".equalsIgnoreCase(display)) {
             currMethod = ADD_INLINE;
@@ -2747,6 +2956,7 @@ public class RBlockViewport extends BaseRCollection {
         }
         break;
       case RenderState.DISPLAY_BLOCK:
+      case RenderState.DISPLAY_FLOW_ROOT:
         //TODO refer issue #87
         final String tagName = markupElement.getTagName();
         if ("UL".equalsIgnoreCase(tagName) || "OL".equalsIgnoreCase(tagName)) {
@@ -3279,12 +3489,47 @@ public class RBlockViewport extends BaseRCollection {
     return fl.booleanValue();
   }
 
+  private static boolean establishesBFC(final HTMLElementImpl element) {
+    if (element instanceof HTMLHtmlElement) {
+      return true;
+    }
+    final RenderState rs = element.getRenderState();
+    if (rs == null) {
+      return false;
+    }
+    final int position = rs.getPosition();
+    if ((position == RenderState.POSITION_ABSOLUTE) || (position == RenderState.POSITION_FIXED)) {
+      return true;
+    }
+    if (rs.getFloat() != RenderState.FLOAT_NONE) {
+      return true;
+    }
+    final int display = rs.getDisplay();
+    if ((display == RenderState.DISPLAY_FLOW_ROOT)
+        || (display == RenderState.DISPLAY_INLINE_BLOCK)
+        || (display == RenderState.DISPLAY_TABLE)
+        || (display == RenderState.DISPLAY_INLINE_TABLE)
+        || (display == RenderState.DISPLAY_TABLE_CELL)
+        || (display == RenderState.DISPLAY_TABLE_CAPTION)
+        || (display == RenderState.DISPLAY_FLEX)
+        || (display == RenderState.DISPLAY_INLINE_FLEX)) {
+      return true;
+    }
+    return !isOverflowVisibleOrNone(rs);
+  }
+
   private Boolean isFloatLimitImpl() {
     final Object parent = this.getOriginalOrCurrentParent();
     if (!(parent instanceof RBlock)) {
       return Boolean.TRUE;
     }
     final RBlock blockParent = (RBlock) parent;
+    final RenderableContainer parentContainer = blockParent.getParentContainer();
+    if ((blockParent instanceof RAbstractCell)
+        || (parentContainer instanceof RFlex)
+        || (parentContainer instanceof RInlineBlock)) {
+      return Boolean.TRUE;
+    }
     final Object grandParent = blockParent.getOriginalOrCurrentParent();
     if (!(grandParent instanceof RBlockViewport)) {
       // Could be contained in a table, or it could
@@ -3296,17 +3541,7 @@ public class RBlockViewport extends BaseRCollection {
       // Can only be a document here.
       return Boolean.TRUE;
     }
-    final HTMLElementImpl element = (HTMLElementImpl) node;
-    final int position = getPosition(element);
-    if ((position == RenderState.POSITION_ABSOLUTE) || (position == RenderState.POSITION_FIXED)) {
-      return Boolean.TRUE;
-    }
-    final RenderState rs = element.getRenderState();
-    final int floatValue = rs.getFloat();
-    if (floatValue != RenderState.FLOAT_NONE) {
-      return Boolean.TRUE;
-    }
-    return !isOverflowVisibleOrNone(rs);
+    return Boolean.valueOf(establishesBFC((HTMLElementImpl) node));
   }
 
   // /**
@@ -3378,6 +3613,9 @@ public class RBlockViewport extends BaseRCollection {
         // System.out.println("  r: " + renderable);
         addFloat(renderable, newX, newY);
         pending = false;
+      }
+      if ((newY + renderable.getHeight()) > this.maxY) {
+        this.maxY = newY + renderable.getHeight();
       }
     } else {
       this.addExportableFloat(renderable, leftFloat, newX, newY, pending);

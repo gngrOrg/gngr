@@ -25,11 +25,23 @@ public final class ComputedJStyleProperties extends JStyleProperties {
   }
 
   @Override
+  public String getDisplay() {
+    if ((this.propsContext instanceof HTMLElementImpl) && ((HTMLElementImpl) this.propsContext).isDisplayFlowRoot()) {
+      return "flow-root";
+    }
+    return super.getDisplay();
+  }
+
+  @Override
   public String getPropertyValue(final String string) {
-    if ("position".equalsIgnoreCase(string)
-        && (this.propsContext instanceof HTMLElementImpl)
-        && ((HTMLElementImpl) this.propsContext).isPositionSticky()) {
-      return "sticky";
+    if (this.propsContext instanceof HTMLElementImpl) {
+      final HTMLElementImpl el = (HTMLElementImpl) this.propsContext;
+      if ("position".equalsIgnoreCase(string) && el.isPositionSticky()) {
+        return "sticky";
+      }
+      if ("display".equalsIgnoreCase(string) && el.isDisplayFlowRoot()) {
+        return "flow-root";
+      }
     }
     return super.getPropertyValue(string);
   }

@@ -53,8 +53,16 @@ class ShiftedFloatingBounds implements FloatingBounds {
     return this.prevBounds.getFirstClearY(y - this.shiftY) + this.shiftY;
   }
 
+  public int getFirstClearY(final int yStart, final int yEnd) {
+    return this.prevBounds.getFirstClearY(yStart - this.shiftY, yEnd - this.shiftY) + this.shiftY;
+  }
+
   public int getLeft(final int y) {
     return this.prevBounds.getLeft(y - this.shiftY) + this.shiftLeft;
+  }
+
+  public int getLeft(final int yStart, final int yEnd) {
+    return this.prevBounds.getLeft(yStart - this.shiftY, yEnd - this.shiftY) + this.shiftLeft;
   }
 
   public int getLeftClearY(final int y) {
@@ -63,6 +71,10 @@ class ShiftedFloatingBounds implements FloatingBounds {
 
   public int getRight(final int y) {
     return this.prevBounds.getRight(y - this.shiftY) + this.shiftRight;
+  }
+
+  public int getRight(final int yStart, final int yEnd) {
+    return this.prevBounds.getRight(yStart - this.shiftY, yEnd - this.shiftY) + this.shiftRight;
   }
 
   public int getRightClearY(final int y) {

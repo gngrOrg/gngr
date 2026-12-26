@@ -64,6 +64,7 @@ public interface RenderState {
   public static final int DISPLAY_INLINE_TABLE = 14;
   public static final int DISPLAY_FLEX = 15;
   public static final int DISPLAY_INLINE_FLEX = 16;
+  public static final int DISPLAY_FLOW_ROOT = 17;
 
   public static final int WS_NORMAL = 0;
   public static final int WS_PRE = 1;

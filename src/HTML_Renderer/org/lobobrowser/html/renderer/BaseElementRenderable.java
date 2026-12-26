@@ -184,6 +184,14 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.deferredParentContainer = null;
   }
 
+  void setContainingBlockPercentWidth(final Integer cbPercentWidth) {
+    this.containingBlockPercentWidth = cbPercentWidth;
+  }
+
+  Integer getContainingBlockPercentWidth() {
+    return this.containingBlockPercentWidth;
+  }
+
   boolean hasLayoutOverrides() {
     return (this.forcedContentWidth != null) || (this.forcedContentHeight != null)
         || this.ignoreDeclaredWidth || this.ignoreDeclaredHeight
@@ -339,7 +347,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   boolean isParentWidthDeclared() {
-    if (this.containingBlockPercentWidth != null) {
+    if ((this.deferredParentContainer != null) && (this.containingBlockPercentWidth != null)) {
       return true;
     }
     final ModelNode parentNode = getModelNode().getParentModelNode();
@@ -505,6 +513,17 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     final Collection<Component> gc = this.guiComponents;
     if (gc != null) {
       gc.clear();
+    }
+  }
+
+  Collection<Component> getGUIComponents() {
+    return this.guiComponents;
+  }
+
+  void removeGUIComponents(final Collection<Component> toRemove) {
+    final Collection<Component> gc = this.guiComponents;
+    if ((gc != null) && (toRemove != null) && !toRemove.isEmpty()) {
+      gc.removeAll(toRemove);
     }
   }
 
@@ -1499,7 +1518,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         return true;
       }
       final int display = rs.getDisplay();
-      if ((display == RenderState.DISPLAY_INLINE_BLOCK)
+      if ((display == RenderState.DISPLAY_FLOW_ROOT)
+          || (display == RenderState.DISPLAY_INLINE_BLOCK)
           || (display == RenderState.DISPLAY_INLINE_TABLE)
           || (display == RenderState.DISPLAY_TABLE_CELL)
           || (display == RenderState.DISPLAY_TABLE_CAPTION)

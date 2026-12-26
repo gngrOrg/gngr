@@ -60,6 +60,21 @@ class FloatingViewportBounds implements FloatingBounds {
     return left;
   }
 
+  public int getLeft(final int yStart, final int yEnd) {
+    int left = 0;
+    if (this.leftFloat && (this.height > 0) && (yStart < (this.y + this.height)) && (yEnd > this.y)) {
+      left = this.offsetFromBorder;
+    }
+    final FloatingBounds prev = this.prevBounds;
+    if (prev != null) {
+      final int newLeft = prev.getLeft(yStart, yEnd);
+      if (newLeft > left) {
+        left = newLeft;
+      }
+    }
+    return left;
+  }
+
   /**
    * The offset from the right edge, not counting padding.
    */
@@ -71,6 +86,21 @@ class FloatingViewportBounds implements FloatingBounds {
     final FloatingBounds prev = this.prevBounds;
     if (prev != null) {
       final int newRight = prev.getRight(y);
+      if (newRight > right) {
+        right = newRight;
+      }
+    }
+    return right;
+  }
+
+  public int getRight(final int yStart, final int yEnd) {
+    int right = 0;
+    if (!this.leftFloat && (this.height > 0) && (yStart < (this.y + this.height)) && (yEnd > this.y)) {
+      right = this.offsetFromBorder;
+    }
+    final FloatingBounds prev = this.prevBounds;
+    if (prev != null) {
+      final int newRight = prev.getRight(yStart, yEnd);
       if (newRight > right) {
         right = newRight;
       }
@@ -92,15 +122,30 @@ class FloatingViewportBounds implements FloatingBounds {
 
   public int getFirstClearY(final int y) {
     int clearY = y;
+    if ((y >= this.y) && (y < (this.y + this.height))) {
+      clearY = this.y + this.height;
+    }
     final FloatingBounds prev = this.prevBounds;
     if (prev != null) {
       final int prevClearY = prev.getFirstClearY(y);
-      if (prevClearY != y) {
-        clearY = prevClearY;
+      if (prevClearY > y) {
+        clearY = (clearY == y) ? prevClearY : Math.min(clearY, prevClearY);
       }
     }
-    if ((clearY == y) && (y >= this.y) && (y < (this.y + this.height))) {
+    return clearY;
+  }
+
+  public int getFirstClearY(final int yStart, final int yEnd) {
+    int clearY = yStart;
+    if ((this.height > 0) && (yStart < (this.y + this.height)) && (yEnd > this.y)) {
       clearY = this.y + this.height;
+    }
+    final FloatingBounds prev = this.prevBounds;
+    if (prev != null) {
+      final int prevClearY = prev.getFirstClearY(yStart, yEnd);
+      if (prevClearY > yStart) {
+        clearY = (clearY == yStart) ? prevClearY : Math.min(clearY, prevClearY);
+      }
     }
     return clearY;
   }
@@ -114,7 +159,7 @@ class FloatingViewportBounds implements FloatingBounds {
     }
     final FloatingBounds prev = this.prevBounds;
     if (prev != null) {
-      final int pcy = prev.getLeftClearY(y);
+      final int pcy = prev.getRightClearY(y);
       if (pcy > cleary) {
         cleary = pcy;
       }
@@ -131,7 +176,7 @@ class FloatingViewportBounds implements FloatingBounds {
     }
     final FloatingBounds prev = this.prevBounds;
     if (prev != null) {
-      final int pcy = prev.getLeftClearY(y);
+      final int pcy = prev.getRightClearY(y);
       if (pcy > cleary) {
         cleary = pcy;
       }

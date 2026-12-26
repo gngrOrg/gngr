@@ -153,6 +153,11 @@ final class TableMatrix {
   }
 
   public void reset(final Insets insets, final int availWidth, final int availHeight, final boolean ignoreDeclaredWidth) {
+    reset(insets, availWidth, availHeight, ignoreDeclaredWidth, availWidth);
+  }
+
+  public void reset(final Insets insets, final int availWidth, final int availHeight, final boolean ignoreDeclaredWidth,
+      final int percentBaseWidth) {
     // TODO: Incorporate into build() and calculate
     // sizes properly based on parameters.
     ROW_GROUPS.clear();
@@ -166,7 +171,7 @@ final class TableMatrix {
     this.cellSpacingX = cellSpacing;
     this.cellSpacingY = cellSpacing;
 
-    this.tableWidthLength = ignoreDeclaredWidth ? null : TableMatrix.getWidthLength(this.tableElement, availWidth);
+    this.tableWidthLength = ignoreDeclaredWidth ? null : TableMatrix.getWidthLength(this.tableElement, percentBaseWidth);
 
     this.populateRows();
     this.adjustForCellSpans();

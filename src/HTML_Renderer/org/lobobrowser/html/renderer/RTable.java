@@ -121,7 +121,11 @@ class RTable extends BaseBlockyRenderable {
       final Insets insets = this.getInsets(false, false);
       final int tableAvailWidth = forcedW != null ? (forcedW.intValue() + insets.left + insets.right) : availWidth;
       final int tableAvailHeight = forcedH != null ? (forcedH.intValue() + insets.top + insets.bottom) : availHeight;
-      tm.reset(insets, tableAvailWidth, tableAvailHeight, this.isIgnoreDeclaredWidth());
+      final Integer cbPctW = this.getContainingBlockPercentWidth();
+      final int percentBaseWidth = forcedW != null
+          ? tableAvailWidth
+          : (cbPctW != null ? cbPctW.intValue() : tableAvailWidth);
+      tm.reset(insets, tableAvailWidth, tableAvailHeight, this.isIgnoreDeclaredWidth(), percentBaseWidth);
       // TODO: No scrollbars
       tm.build(tableAvailWidth, tableAvailHeight, sizeOnly);
       tm.doLayout(insets);

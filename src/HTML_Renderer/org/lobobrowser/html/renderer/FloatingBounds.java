@@ -27,9 +27,19 @@ interface FloatingBounds {
   public int getLeft(int y);
 
   /**
+   * The maximum offset from the left across the vertical range [yStart, yEnd), not counting insets.
+   */
+  public int getLeft(int yStart, int yEnd);
+
+  /**
    * The offset from the right at the given Y, not counting insets.
    */
   public int getRight(int y);
+
+  /**
+   * The maximum offset from the right across the vertical range [yStart, yEnd), not counting insets.
+   */
+  public int getRight(int yStart, int yEnd);
 
   /**
    * The Y at which the float clears starting at the given Y.
@@ -41,6 +51,12 @@ interface FloatingBounds {
    * floats.
    */
   public int getFirstClearY(int y);
+
+  /**
+   * The earliest Y strictly greater than yStart at which any float overlapping [yStart, yEnd) clears.
+   * Returns yStart if no float overlaps [yStart, yEnd).
+   */
+  public int getFirstClearY(int yStart, int yEnd);
 
   public int getLeftClearY(int y);
 

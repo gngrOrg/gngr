@@ -2,6 +2,7 @@ package org.lobobrowser.html.style;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.w3c.dom.DOMException;
@@ -640,21 +641,35 @@ public final class LocalJStyleProperties extends JStyleProperties {
 
   @Override
   public String getPosition() {
-    if ("sticky".equals(resolveInlinePosition(this.element))) {
+    if ("sticky".equals(resolveInlineKeyword(this.element, "position", HTMLElementImpl::parsePositionKeyword))) {
       return "sticky";
     }
     return super.getPosition();
   }
 
   @Override
+  public String getDisplay() {
+    if ("flow-root".equals(resolveInlineKeyword(this.element, "display", HTMLElementImpl::parseDisplayKeyword))) {
+      return "flow-root";
+    }
+    return super.getDisplay();
+  }
+
+  @Override
   public String getPropertyValue(final String string) {
-    if ("position".equalsIgnoreCase(string) && "sticky".equals(resolveInlinePosition(this.element))) {
+    if ("position".equalsIgnoreCase(string)
+        && "sticky".equals(resolveInlineKeyword(this.element, "position", HTMLElementImpl::parsePositionKeyword))) {
       return "sticky";
+    }
+    if ("display".equalsIgnoreCase(string)
+        && "flow-root".equals(resolveInlineKeyword(this.element, "display", HTMLElementImpl::parseDisplayKeyword))) {
+      return "flow-root";
     }
     return super.getPropertyValue(string);
   }
 
-  private static String resolveInlinePosition(final HTMLElementImpl ele) {
+  private static String resolveInlineKeyword(final HTMLElementImpl ele, final String propertyName,
+      final Function<Declaration, String> keywordParser) {
     final String inlineStyle = ele.getAttribute("style");
     if ((inlineStyle != null) && !inlineStyle.isEmpty()) {
       final StyleSheet jSheet = CSSUtilities.jParseInlineStyle(inlineStyle, null, ele, true);
@@ -663,10 +678,10 @@ public final class LocalJStyleProperties extends JStyleProperties {
         String winner = null;
         boolean winnerImportant = false;
         for (final Declaration decl : rs) {
-          if (!"position".equalsIgnoreCase(decl.getProperty())) {
+          if (!propertyName.equalsIgnoreCase(decl.getProperty())) {
             continue;
           }
-          final String kw = HTMLElementImpl.parsePositionKeyword(decl);
+          final String kw = keywordParser.apply(decl);
           if (kw == null) {
             continue;
           }

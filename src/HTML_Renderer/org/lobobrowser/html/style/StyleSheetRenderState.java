@@ -159,6 +159,8 @@ public class StyleSheetRenderState implements RenderState {
         displayInt = DISPLAY_FLEX;
       } else if ("inline-flex".equals(displayTextTL)) {
         displayInt = DISPLAY_INLINE_FLEX;
+      } else if ("flow-root".equals(displayTextTL)) {
+        displayInt = DISPLAY_FLOW_ROOT;
       } else {
         displayInt = this.getDefaultDisplay();
       }
