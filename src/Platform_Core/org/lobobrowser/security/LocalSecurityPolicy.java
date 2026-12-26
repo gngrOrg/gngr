@@ -27,6 +27,7 @@ import java.awt.AWTPermission;
 import java.io.File;
 import java.io.FilePermission;
 import java.io.IOException;
+import java.io.SerializablePermission;
 import java.net.MalformedURLException;
 import java.net.NetPermission;
 import java.net.SocketPermission;
@@ -161,6 +162,7 @@ public class LocalSecurityPolicy extends Policy {
     CORE_PERMISSIONS.add(new SecurityPermission("putProviderProperty.*"));
     CORE_PERMISSIONS.add(new SecurityPermission("insertProvider.*"));
     CORE_PERMISSIONS.add(new SecurityPermission("removeProvider.*"));
+    CORE_PERMISSIONS.add(new SerializablePermission("serialFilter"));
     CORE_PERMISSIONS.add(new java.util.logging.LoggingPermission("control", null));
     CORE_PERMISSIONS.add(GenericLocalPermission.EXT_GENERIC);
 

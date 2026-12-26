@@ -23,12 +23,26 @@ package org.lobobrowser.store;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InvalidClassException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectStreamClass;
 import java.io.Serializable;
+import java.security.AccessController;
+import java.security.PrivilegedAction;
 import java.util.Objects;
 
 public class ClassLoaderObjectInputStream extends ObjectInputStream {
+
+  public static final int DEFAULT_MAX_DEPTH = 32;
+  public static final long DEFAULT_MAX_REFS = 100_000L;
+  public static final long DEFAULT_MAX_ARRAY_LENGTH = 65_536L;
+  public static final long DEFAULT_MAX_BYTES = 16L * 1024 * 1024;
+
+  private static final ObjectInputFilter DEFAULT_LIMIT_FILTER = ObjectInputFilter.Config.createFilter(
+      "maxdepth=" + DEFAULT_MAX_DEPTH
+          + ";maxrefs=" + DEFAULT_MAX_REFS
+          + ";maxarray=" + DEFAULT_MAX_ARRAY_LENGTH
+          + ";maxbytes=" + DEFAULT_MAX_BYTES);
 
   private final ClassLoader classLoader;
   private final Class<?> expectedClass;
@@ -38,9 +52,28 @@ public class ClassLoaderObjectInputStream extends ObjectInputStream {
           final InputStream in,
           final ClassLoader classLoader,
           final Class<?> expectedClass) throws IOException {
+    this(in, classLoader, expectedClass, DEFAULT_LIMIT_FILTER);
+  }
+
+  public ClassLoaderObjectInputStream(
+          final InputStream in,
+          final ClassLoader classLoader,
+          final Class<?> expectedClass,
+          final ObjectInputFilter filter) throws IOException {
     super(in);
     this.classLoader = classLoader;
     this.expectedClass = Objects.requireNonNull(expectedClass, "expectedClass cannot be null");
+    final ObjectInputFilter effectiveFilter = Objects.requireNonNull(filter, "filter cannot be null");
+    AccessController.doPrivileged((PrivilegedAction<Void>) () -> {
+      super.setObjectInputFilter(effectiveFilter);
+      return null;
+    });
+  }
+
+  @Override
+  protected Class<?> resolveProxyClass(final String[] interfaces)
+          throws IOException, ClassNotFoundException {
+    throw new InvalidClassException("Proxy classes are not allowed during deserialization");
   }
 
   @Override

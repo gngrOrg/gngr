@@ -33,6 +33,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InvalidClassException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
@@ -63,6 +64,61 @@ public class StorageManager implements Runnable {
   private static final String CACHE_DIR = "cache";
   private static final String CONTENT_DIR = "content";
   private static final String SETTINGS_DIR = "settings";
+
+  static final int SETTINGS_MAX_DEPTH = 16;
+  static final long SETTINGS_MAX_REFS = 100_000L;
+  static final long SETTINGS_MAX_ARRAY_LENGTH = 16_384L;
+  static final long SETTINGS_MAX_BYTES = 10L * 1024 * 1024;
+
+  private static final String SETTINGS_FILTER_PATTERN = String.join(";",
+      "maxdepth=" + SETTINGS_MAX_DEPTH,
+      "maxrefs=" + SETTINGS_MAX_REFS,
+      "maxarray=" + SETTINGS_MAX_ARRAY_LENGTH,
+      "maxbytes=" + SETTINGS_MAX_BYTES,
+      "org.lobobrowser.settings.*",
+      "org.lobobrowser.primary.settings.*",
+      "org.lobobrowser.primary.ext.BookmarksHistory",
+      "org.lobobrowser.primary.ext.NavigationHistory",
+      "org.lobobrowser.primary.ext.BaseHistory",
+      "org.lobobrowser.primary.ext.BaseHistory$TimedEntry",
+      "org.lobobrowser.primary.ext.BookmarkInfo",
+      "org.lobobrowser.util.LRUCache",
+      "org.lobobrowser.util.LRUCache$CacheEntry",
+      "java.lang.Enum",
+      "java.lang.String",
+      "java.lang.Number",
+      "java.lang.Boolean",
+      "java.lang.Byte",
+      "java.lang.Short",
+      "java.lang.Integer",
+      "java.lang.Long",
+      "java.lang.Float",
+      "java.lang.Double",
+      "java.lang.Character",
+      "java.lang.Object",
+      "java.util.ArrayList",
+      "java.util.Arrays$ArrayList",
+      "java.util.Collections$SingletonList",
+      "java.util.Collections$EmptyList",
+      "java.util.LinkedList",
+      "java.util.HashMap",
+      "java.util.LinkedHashMap",
+      "java.util.Map$Entry",
+      "java.util.TreeSet",
+      "java.net.URL",
+      "java.net.Proxy$Type",
+      "java.net.InetSocketAddress",
+      "java.net.SocketAddress",
+      "java.net.InetAddress",
+      "java.net.Inet4Address",
+      "java.net.Inet6Address",
+      "java.awt.Rectangle",
+      "java.io.File",
+      "!*");
+
+  static final ObjectInputFilter SETTINGS_INPUT_FILTER =
+      ObjectInputFilter.Config.createFilter(SETTINGS_FILTER_PATTERN);
+
   private static final StorageManager instance = new StorageManager();
   private final File storeDirectory;
   private final File cacheRootDirectory;
@@ -252,10 +308,11 @@ public class StorageManager implements Runnable {
     try (
         final InputStream in = new FileInputStream(file);
         final BufferedInputStream bin = new BufferedInputStream(in);
-        final ObjectInputStream ois = new ClassLoaderObjectInputStream(bin, classLoader, expectedClass);) {
+        final ObjectInputStream ois = new ClassLoaderObjectInputStream(
+            bin, classLoader, expectedClass, SETTINGS_INPUT_FILTER);) {
       return expectedClass.cast(ois.readObject());
     } catch (final InvalidClassException ice) {
-      ice.printStackTrace();
+      logger.log(Level.WARNING, "retrieveSettings(): Rejected or invalid settings file '" + name + "'.", ice);
       return null;
     }
   }

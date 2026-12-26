@@ -132,7 +132,7 @@ Two distinct layers:
 ### 3.5 Storage, DB & Settings (o.l.store, o.l.settings, info.gngr.db)
 - Profile root <appHome> = LocalSecurityPolicy.STORE_DIRECTORY (~/.gngr/default or -Dgngr.profile=...).
   - user.h2 (H2 embedded DB, lazy-opened via StorageManager.getDB() returning jOOQ DSLContext; auto-runs /info/gngr/schema.sql if PUBLIC has 0 tables). Tables: PERMISSIONS, COOKIES, GLOBALS.
-  - settings/<ClassName>: Java-serialized settings singletons (GeneralSettings, ConnectionSettings, CacheSettings, BooleanSettings, CookieSettings, AssociatedSettings, ManagedStoreSettings), deserialized through ClassLoaderObjectInputStream.
+  - settings/<ClassName>: Java-serialized settings singletons (GeneralSettings, ConnectionSettings, CacheSettings, BooleanSettings, CookieSettings, AssociatedSettings, ManagedStoreSettings, AppearanceSettings, plus Primary_Extension's ToolsSettings, BookmarksHistory, NavigationHistory), deserialized through ClassLoaderObjectInputStream with a strict JEP 290 ObjectInputFilter class allowlist, resource bounds, and dynamic proxy rejection.
   - cache/<host>/content/: persistent HTTP cache managed by CacheManager (per-file canonical-path interned lock).
   - HostStore/<host>/: RestrictedStore (ManagedStore with 200 KB quota via RestrictedOutputStream, gated by StoreHostPermission, periodic size sync on StorageManager daemon thread).
   - port.dat: active ReuseServer port.
