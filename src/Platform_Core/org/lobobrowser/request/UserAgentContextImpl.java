@@ -166,4 +166,9 @@ public class UserAgentContextImpl implements UserAgentContext {
   public float getFontScale() {
     return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getContentFontScale());
   }
+
+  @Override
+  public int getMinimumFontSize() {
+    return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getMinContentFontSize());
+  }
 }

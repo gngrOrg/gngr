@@ -17,6 +17,7 @@ public class FakeUserAgentContext implements UserAgentContext {
   private boolean externalCSSEnabled;
   private boolean internalCSSEnabled;
   private float fontScale = 1.0f;
+  private int minimumFontSize = DEFAULT_MINIMUM_FONT_SIZE;
 
   public FakeUserAgentContext() {
     this(false, false, false);
@@ -65,6 +66,15 @@ public class FakeUserAgentContext implements UserAgentContext {
 
   public void setFontScale(final float scale) {
     this.fontScale = scale;
+  }
+
+  public FakeUserAgentContext withMinimumFontSize(final int minSizePx) {
+    this.minimumFontSize = minSizePx;
+    return this;
+  }
+
+  public void setMinimumFontSize(final int minSizePx) {
+    this.minimumFontSize = minSizePx;
   }
 
   @Override
@@ -169,5 +179,10 @@ public class FakeUserAgentContext implements UserAgentContext {
   @Override
   public float getFontScale() {
     return this.fontScale;
+  }
+
+  @Override
+  public int getMinimumFontSize() {
+    return this.minimumFontSize;
   }
 }

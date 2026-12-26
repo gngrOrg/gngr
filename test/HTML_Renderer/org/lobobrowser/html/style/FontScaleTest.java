@@ -126,4 +126,78 @@ class FontScaleTest {
     assertEquals(32.0f, byId(doc, "plain").getRenderState().getComputedFontSize(), 0.01f);
     assertEquals(32.0f, byId(doc, "plain").getRenderState().getFont().getSize2D(), 0.01f);
   }
+
+  @Test
+  void lowerAndZeroMinimumFontSizeAllowSmallerRenderedFonts() throws Exception {
+    final int px16Base = HtmlValues.scaleToDevicePixels(16.0);
+    final float scaledDown = px16Base * 0.5f;
+
+    final FakeUserAgentContext uac8 = new FakeUserAgentContext()
+        .withInternalCSSEnabled(true)
+        .withFontScale(0.5f)
+        .withMinimumFontSize(8);
+    final HTMLDocumentImpl doc8 = parseHtml(SAMPLE_HTML, uac8);
+    assertEquals(Math.max(8.0f, scaledDown), byId(doc8, "px16").getRenderState().getFont().getSize2D(), 0.01f);
+
+    final FakeUserAgentContext uac0 = new FakeUserAgentContext()
+        .withInternalCSSEnabled(true)
+        .withFontScale(0.5f)
+        .withMinimumFontSize(0);
+    final HTMLDocumentImpl doc0 = parseHtml(SAMPLE_HTML, uac0);
+    assertEquals(scaledDown, byId(doc0, "px16").getRenderState().getFont().getSize2D(), 0.01f);
+    assertEquals(0.0f, byId(doc0, "px0").getRenderState().getFont().getSize2D(), 0.01f);
+  }
+
+  @Test
+  void higherMinimumFontSizeClampsDefaultAndStyledFontsWithoutChangingComputedSize() throws Exception {
+    final FakeUserAgentContext uac20 = new FakeUserAgentContext()
+        .withInternalCSSEnabled(true)
+        .withFontScale(1.0f)
+        .withMinimumFontSize(20);
+    final HTMLDocumentImpl doc20 = parseHtml(SAMPLE_HTML, uac20);
+
+    // Unstyled default text (exercises StyleSheetRenderState.getDefaultFont() path)
+    final HTMLElementImpl plain = byId(doc20, "plain");
+    assertEquals(16.0f, plain.getRenderState().getComputedFontSize(), 0.01f);
+    assertEquals(20.0f, plain.getRenderState().getFont().getSize2D(), 0.01f);
+
+    // Explicitly styled 16px clamps to 20px rendered while computed remains unclamped
+    final int px16Base = HtmlValues.scaleToDevicePixels(16.0);
+    final HTMLElementImpl px16 = byId(doc20, "px16");
+    assertEquals(px16Base, px16.getRenderState().getComputedFontSize(), 0.01f);
+    assertEquals(20.0f, px16.getRenderState().getFont().getSize2D(), 0.01f);
+
+    // Larger font above minimum stays unchanged
+    final int px32Base = HtmlValues.scaleToDevicePixels(32.0);
+    assertEquals(Math.max(20.0f, px32Base), byId(doc20, "px32").getRenderState().getFont().getSize2D(), 0.01f);
+
+    // Explicit 0px remains 0f
+    assertEquals(0.0f, byId(doc20, "px0").getRenderState().getFont().getSize2D(), 0.01f);
+
+    // Relative rem/em resolve against unclamped computed size (16px root, not 20px)
+    assertEquals(24.0f, byId(doc20, "remChild").getRenderState().getComputedFontSize(), 0.01f);
+  }
+
+  @Test
+  void negativeMinimumFontSizeFallsBackToDefaultAndInvalidationUpdatesLive() throws Exception {
+    final FakeUserAgentContext uacNeg = new FakeUserAgentContext()
+        .withInternalCSSEnabled(true)
+        .withFontScale(0.5f)
+        .withMinimumFontSize(-5);
+    final HTMLDocumentImpl docNeg = parseHtml(SAMPLE_HTML, uacNeg);
+    assertEquals(HtmlValues.MINIMUM_FONT_SIZE_PIXELS,
+        byId(docNeg, "px16").getRenderState().getFont().getSize2D(), 0.01f);
+
+    final FakeUserAgentContext uac = new FakeUserAgentContext()
+        .withInternalCSSEnabled(true)
+        .withFontScale(1.0f)
+        .withMinimumFontSize(14);
+    final HTMLDocumentImpl doc = parseHtml(SAMPLE_HTML, uac);
+    assertEquals(16.0f, byId(doc, "plain").getRenderState().getFont().getSize2D(), 0.01f);
+
+    uac.setMinimumFontSize(22);
+    doc.allInvalidated(true);
+    assertEquals(22.0f, byId(doc, "plain").getRenderState().getFont().getSize2D(), 0.01f);
+    assertEquals(22.0f, byId(doc, "px16").getRenderState().getFont().getSize2D(), 0.01f);
+  }
 }

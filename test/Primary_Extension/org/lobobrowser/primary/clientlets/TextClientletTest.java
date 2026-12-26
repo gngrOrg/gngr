@@ -37,11 +37,13 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.clientlet.ComponentContent;
 import org.lobobrowser.context.ClientletContextImpl;
 import org.lobobrowser.gui.FramePanel;
+import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.RequestType;
 
 class TextClientletTest {
@@ -174,6 +176,11 @@ class TextClientletTest {
     }
   }
 
+  @AfterEach
+  void resetAppearanceSettings() {
+    AppearanceSettings.getInstance().restoreDefaults();
+  }
+
   @Test
   void processUsesResponseUrlTitleMimeTypeAndCharset() throws Exception {
     final @NonNull URL url = new URL("https://example.test/sample.txt#frag");
@@ -209,5 +216,30 @@ class TextClientletTest {
     assertEquals("https://example.test/empty.txt", content.getTitle());
     assertFalse(content.getTitle().contains("JScrollPane"));
     assertEquals("", content.getSourceCode());
+  }
+
+  @Test
+  void processAndRefreshRespectConfiguredMinimumFontSize() throws Exception {
+    final AppearanceSettings settings = AppearanceSettings.getInstance();
+    settings.setContentFontScale(0.5f);
+    settings.setMinContentFontSize(8);
+
+    final @NonNull URL url = new URL("https://example.test/font.txt");
+    final StubClientletResponse response = new StubClientletResponse(
+        url, "text/plain", "utf-8", "hello".getBytes(StandardCharsets.UTF_8));
+    final ClientletContextImpl context = new ClientletContextImpl(new FramePanel(), null, response);
+
+    new TextClientlet().process(context);
+
+    final ComponentContent content = context.getResultingContent();
+    final JScrollPane scrollPane = assertInstanceOf(JScrollPane.class, content.getComponent());
+    final JTextArea textArea = assertInstanceOf(JTextArea.class, scrollPane.getViewport().getView());
+    assertEquals(8, textArea.getFont().getSize());
+
+    settings.setMinContentFontSize(22);
+    TextClientlet.refreshAllTextViewsForFontScale();
+    javax.swing.SwingUtilities.invokeAndWait(() -> {
+    });
+    assertEquals(22, textArea.getFont().getSize());
   }
 }

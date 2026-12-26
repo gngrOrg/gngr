@@ -56,6 +56,17 @@ abstract class BaseInputControl extends BaseControl implements InputContext {
     return 1.0f;
   }
 
+  protected int getWebContentMinimumFontSize() {
+    final UserAgentContext uac = this.controlElement.getUserAgentContext();
+    if (uac != null) {
+      final int minSize = uac.getMinimumFontSize();
+      if (minSize >= 0) {
+        return minSize;
+      }
+    }
+    return HtmlValues.MINIMUM_FONT_SIZE_PIXELS;
+  }
+
   /**
    * Returns a plain (non-UIResource) {@link Font} scaled by the web content
    * font scale so HTML form controls stay decoupled from browser UI scaling.
@@ -71,7 +82,7 @@ abstract class BaseInputControl extends BaseControl implements InputContext {
       }
     }
     final float scale = this.getWebContentFontScale();
-    final float scaledSize = HtmlValues.clampFontSize(defaultUnscaledSize * scale);
+    final float scaledSize = HtmlValues.clampFontSize(defaultUnscaledSize * scale, this.getWebContentMinimumFontSize());
     final Font base = (rs != null && rs.getFont() != null)
         ? rs.getFont()
         : (fallbackFont != null ? fallbackFont : new Font(Font.SANS_SERIF, Font.PLAIN, Math.round(scaledSize)));

@@ -67,10 +67,13 @@ public class ExtensionImpl implements NavigatorExtension {
         showError(event.getNavigatorFrame(), event.getResponse(), event.getException());
       }
     });
-    AppearanceSettings.getInstance().addContentFontScaleListener(() -> {
+    final Runnable contentFontRefresh = () -> {
       HtmlRendererContextImpl.refreshAllDocumentsForFontScale();
       TextClientlet.refreshAllTextViewsForFontScale();
-    });
+    };
+    final AppearanceSettings appearanceSettings = AppearanceSettings.getInstance();
+    appearanceSettings.addContentFontScaleListener(contentFontRefresh);
+    appearanceSettings.addMinContentFontSizeListener(contentFontRefresh);
     JavaScript.init();
   }
 

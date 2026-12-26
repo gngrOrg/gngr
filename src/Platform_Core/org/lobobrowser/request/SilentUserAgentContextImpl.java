@@ -153,6 +153,11 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
     return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getContentFontScale());
   }
 
+  @Override
+  public int getMinimumFontSize() {
+    return SecurityUtil.doPrivileged(() -> AppearanceSettings.getInstance().getMinContentFontSize());
+  }
+
   NetworkContext getNetworkContext() {
     if (this.frame instanceof FramePanel) {
       return ((FramePanel) this.frame).getNetworkContext();

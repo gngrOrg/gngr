@@ -237,12 +237,27 @@ public class StyleSheetRenderState implements RenderState {
     return 1.0f;
   }
 
+  protected int getMinimumFontSize() {
+    final HTMLDocumentImpl doc = this.document;
+    if (doc != null) {
+      final UserAgentContext uac = doc.getUserAgentContext();
+      if (uac != null) {
+        final int minSize = uac.getMinimumFontSize();
+        if (minSize >= 0) {
+          return minSize;
+        }
+      }
+    }
+    return HtmlValues.MINIMUM_FONT_SIZE_PIXELS;
+  }
+
   private Font getDefaultFont() {
     final float scale = this.getFontScale();
-    if (Float.compare(scale, 1.0f) == 0) {
+    final int minFontSize = this.getMinimumFontSize();
+    final float scaledSize = HtmlValues.clampFontSize(HtmlValues.DEFAULT_FONT_SIZE * scale, minFontSize);
+    if (Float.compare(scaledSize, HtmlValues.DEFAULT_FONT_SIZE) == 0) {
       return DEFAULT_FONT;
     }
-    final float scaledSize = HtmlValues.clampFontSize(HtmlValues.DEFAULT_FONT_SIZE * scale);
     final HTMLDocumentImpl doc = this.document;
     final Set<Locale> locales = doc == null ? null : doc.getLocales();
     return FONT_FACTORY.getFont(DEFAULT_FONT_FAMILY, null, null, null, scaledSize, locales, null);
@@ -332,7 +347,7 @@ public class StyleSheetRenderState implements RenderState {
         }
       }
     }
-    fontSize = Float.valueOf(HtmlValues.clampFontSize(this.getComputedFontSize()));
+    fontSize = Float.valueOf(HtmlValues.clampFontSize(this.getComputedFontSize(), this.getMinimumFontSize()));
     if (newFontFamily != null) {
       fontFamily = newFontFamily;
     }

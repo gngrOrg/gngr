@@ -196,9 +196,22 @@ public interface UserAgentContext {
   public String getProduct();
 
   /**
+   * Default minimum rendered font size in pixels for web content.
+   */
+  public static final int DEFAULT_MINIMUM_FONT_SIZE = 14;
+
+  /**
    * Returns the user-configured font scaling factor for web content (1.0 = 100%).
    */
   public default float getFontScale() {
     return 1.0f;
+  }
+
+  /**
+   * Returns the user-configured minimum rendered font size in pixels for web content.
+   * A value of {@code 0} disables the minimum font size floor.
+   */
+  public default int getMinimumFontSize() {
+    return DEFAULT_MINIMUM_FONT_SIZE;
   }
 }

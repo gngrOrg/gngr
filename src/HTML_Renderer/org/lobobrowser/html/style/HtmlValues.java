@@ -31,6 +31,7 @@ import java.util.StringTokenizer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.Urls;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.w3c.dom.css.CSS2Properties;
@@ -45,8 +46,7 @@ public class HtmlValues {
   public static final float DEFAULT_FONT_SIZE = 16.0f;
   public static final int DEFAULT_FONT_SIZE_INT = (int) DEFAULT_FONT_SIZE;
 
-  // TODO: Make the minimum font size configurable
-  public static final int MINIMUM_FONT_SIZE_PIXELS = 14;
+  public static final int MINIMUM_FONT_SIZE_PIXELS = UserAgentContext.DEFAULT_MINIMUM_FONT_SIZE;
 
   public static final Float DEFAULT_FONT_SIZE_BOX = DEFAULT_FONT_SIZE;
   public static final int DEFAULT_BORDER_WIDTH = 2;
@@ -363,10 +363,15 @@ public class HtmlValues {
   }
 
   public static final float clampFontSize(final float specifiedFontSize) {
-    if (specifiedFontSize == 0f) {
+    return clampFontSize(specifiedFontSize, MINIMUM_FONT_SIZE_PIXELS);
+  }
+
+  public static final float clampFontSize(final float specifiedFontSize, final int minimumFontSize) {
+    if (specifiedFontSize <= 0f) {
       return 0f;
     }
-    return Math.max(MINIMUM_FONT_SIZE_PIXELS, specifiedFontSize);
+    final int effectiveMin = Math.max(0, minimumFontSize);
+    return Math.max(effectiveMin, specifiedFontSize);
   }
 
   public static final float getFontSize(final String spec, final RenderState parentRenderState) {

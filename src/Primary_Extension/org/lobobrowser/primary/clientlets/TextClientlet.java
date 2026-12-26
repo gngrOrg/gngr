@@ -58,8 +58,8 @@ public final class TextClientlet implements Clientlet {
   public TextClientlet() {
   }
 
-  private static void applyContentFont(final JTextArea textArea, final float scale) {
-    final int size = Math.round(HtmlValues.clampFontSize(HtmlValues.DEFAULT_FONT_SIZE * scale));
+  private static void applyContentFont(final JTextArea textArea, final float scale, final int minFontSize) {
+    final int size = Math.round(HtmlValues.clampFontSize(HtmlValues.DEFAULT_FONT_SIZE * scale, minFontSize));
     textArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, size));
   }
 
@@ -68,10 +68,12 @@ public final class TextClientlet implements Clientlet {
     synchronized (ACTIVE_TEXT_AREAS) {
       textAreas = new ArrayList<>(ACTIVE_TEXT_AREAS);
     }
-    final float scale = AppearanceSettings.getInstance().getContentFontScale();
+    final AppearanceSettings settings = AppearanceSettings.getInstance();
+    final float scale = settings.getContentFontScale();
+    final int minFontSize = settings.getMinContentFontSize();
     final Runnable task = () -> {
       for (final JTextArea textArea : textAreas) {
-        applyContentFont(textArea, scale);
+        applyContentFont(textArea, scale, minFontSize);
         textArea.revalidate();
         textArea.repaint();
       }
@@ -107,7 +109,8 @@ public final class TextClientlet implements Clientlet {
       final String title = responseURL == null ? null : Urls.getNoRefForm(responseURL);
       final JTextArea textArea = new JTextArea(text);
       textArea.setEditable(false);
-      applyContentFont(textArea, AppearanceSettings.getInstance().getContentFontScale());
+      final AppearanceSettings settings = AppearanceSettings.getInstance();
+      applyContentFont(textArea, settings.getContentFontScale(), settings.getMinContentFontSize());
       ACTIVE_TEXT_AREAS.add(textArea);
       final JScrollPane pane = new JScrollPane(textArea);
       final HtmlRendererContextImpl rcontext = HtmlRendererContextImpl.getHtmlRendererContext(context.getNavigatorFrame());

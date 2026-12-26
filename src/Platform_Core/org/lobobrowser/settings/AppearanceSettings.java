@@ -27,9 +27,11 @@ import java.util.logging.Logger;
 
 import org.lobobrowser.security.GenericLocalPermission;
 import org.lobobrowser.store.StorageManager;
+import org.lobobrowser.ua.UserAgentContext;
 
 /**
- * Appearance settings including web content and browser UI font scaling factors.
+ * Appearance settings including web content and browser UI font scaling factors
+ * and the web content minimum rendered font size.
  */
 public class AppearanceSettings implements Serializable {
   private static final Logger logger = Logger.getLogger(AppearanceSettings.class.getName());
@@ -43,6 +45,10 @@ public class AppearanceSettings implements Serializable {
   public static final int MAX_FONT_SCALE_PERCENT = 300;
   public static final float CONTENT_SCALE_STEP = 0.10f;
   public static final int SPINNER_STEP_PERCENT = 5;
+  public static final int DEFAULT_MIN_CONTENT_FONT_SIZE = UserAgentContext.DEFAULT_MINIMUM_FONT_SIZE;
+  public static final int MIN_CONTENT_FONT_SIZE = 0;
+  public static final int MAX_CONTENT_FONT_SIZE = 72;
+  public static final int MIN_FONT_SIZE_SPINNER_STEP = 1;
 
   private static final AppearanceSettings instance;
 
@@ -61,9 +67,11 @@ public class AppearanceSettings implements Serializable {
 
   private volatile float contentFontScale = DEFAULT_FONT_SCALE;
   private volatile float uiFontScale = DEFAULT_FONT_SCALE;
+  private volatile int minContentFontSize = DEFAULT_MIN_CONTENT_FONT_SIZE;
 
   private transient CopyOnWriteArrayList<Runnable> contentFontScaleListeners = new CopyOnWriteArrayList<>();
   private transient CopyOnWriteArrayList<Runnable> uiFontScaleListeners = new CopyOnWriteArrayList<>();
+  private transient CopyOnWriteArrayList<Runnable> minContentFontSizeListeners = new CopyOnWriteArrayList<>();
 
   /**
    * Package-private constructor for isolated unit tests and default initialization.
@@ -71,6 +79,7 @@ public class AppearanceSettings implements Serializable {
   AppearanceSettings() {
     this.contentFontScale = DEFAULT_FONT_SCALE;
     this.uiFontScale = DEFAULT_FONT_SCALE;
+    this.minContentFontSize = DEFAULT_MIN_CONTENT_FONT_SIZE;
   }
 
   /**
@@ -85,11 +94,14 @@ public class AppearanceSettings implements Serializable {
   }
 
   private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
-    in.defaultReadObject();
-    this.contentFontScale = clampFontScale(this.contentFontScale);
-    this.uiFontScale = clampFontScale(this.uiFontScale);
+    final ObjectInputStream.GetField fields = in.readFields();
+    this.contentFontScale = clampFontScale(fields.get("contentFontScale", DEFAULT_FONT_SCALE));
+    this.uiFontScale = clampFontScale(fields.get("uiFontScale", DEFAULT_FONT_SCALE));
+    this.minContentFontSize = clampMinContentFontSize(
+        fields.get("minContentFontSize", DEFAULT_MIN_CONTENT_FONT_SIZE));
     this.contentFontScaleListeners = new CopyOnWriteArrayList<>();
     this.uiFontScaleListeners = new CopyOnWriteArrayList<>();
+    this.minContentFontSizeListeners = new CopyOnWriteArrayList<>();
   }
 
   /**
@@ -163,6 +175,29 @@ public class AppearanceSettings implements Serializable {
     return next;
   }
 
+  /**
+   * Clamps a minimum content font size in pixels into {@code [0, 72]}.
+   * A value of {@code 0} disables the minimum font size floor.
+   */
+  public static int clampMinContentFontSize(final int sizePx) {
+    return Math.max(MIN_CONTENT_FONT_SIZE, Math.min(MAX_CONTENT_FONT_SIZE, sizePx));
+  }
+
+  public int getMinContentFontSize() {
+    return this.minContentFontSize;
+  }
+
+  public void setMinContentFontSize(final int sizePx) {
+    final int next = clampMinContentFontSize(sizePx);
+    synchronized (this) {
+      if (this.minContentFontSize == next) {
+        return;
+      }
+      this.minContentFontSize = next;
+    }
+    notifyListeners(this.minContentFontSizeListeners);
+  }
+
   public float resetContentFontScale() {
     setContentFontScale(DEFAULT_FONT_SCALE);
     return DEFAULT_FONT_SCALE;
@@ -171,6 +206,7 @@ public class AppearanceSettings implements Serializable {
   public void restoreDefaults() {
     setContentFontScale(DEFAULT_FONT_SCALE);
     setUiFontScale(DEFAULT_FONT_SCALE);
+    setMinContentFontSize(DEFAULT_MIN_CONTENT_FONT_SIZE);
   }
 
   public void save() {
@@ -209,6 +245,18 @@ public class AppearanceSettings implements Serializable {
     }
   }
 
+  public void addMinContentFontSizeListener(final Runnable listener) {
+    if (listener != null) {
+      this.minContentFontSizeListeners.addIfAbsent(listener);
+    }
+  }
+
+  public void removeMinContentFontSizeListener(final Runnable listener) {
+    if (listener != null) {
+      this.minContentFontSizeListeners.remove(listener);
+    }
+  }
+
   private static void notifyListeners(final CopyOnWriteArrayList<Runnable> listeners) {
     if (listeners == null) {
       return;
@@ -217,7 +265,7 @@ public class AppearanceSettings implements Serializable {
       try {
         listener.run();
       } catch (final Exception err) {
-        logger.log(Level.WARNING, "Font scale listener threw an exception", err);
+        logger.log(Level.WARNING, "Appearance settings listener threw an exception", err);
       }
     }
   }

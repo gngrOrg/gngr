@@ -42,35 +42,52 @@ import org.lobobrowser.primary.gui.ValidationException;
 import org.lobobrowser.settings.AppearanceSettings;
 
 /**
- * Preferences panel for configuring web content and browser UI font scaling factors.
+ * Preferences panel for configuring web content and browser UI font scaling factors
+ * and the web content minimum rendered font size.
  */
 public class AppearanceSettingsUI extends AbstractSettingsUI {
   private static final long serialVersionUID = 1L;
 
   private final AppearanceSettings settings = AppearanceSettings.getInstance();
   private final JSpinner contentFontScaleSpinner;
+  private final JSpinner minContentFontSizeSpinner;
   private final JSpinner uiFontScaleSpinner;
 
   public AppearanceSettingsUI() {
-    this.contentFontScaleSpinner = createPercentSpinner(
+    this.contentFontScaleSpinner = createIntegerSpinner(
+        AppearanceSettings.DEFAULT_FONT_SCALE_PERCENT,
+        AppearanceSettings.MIN_FONT_SCALE_PERCENT,
+        AppearanceSettings.MAX_FONT_SCALE_PERCENT,
+        AppearanceSettings.SPINNER_STEP_PERCENT,
         "Scales text and form controls inside web pages (50% to 300%).");
-    this.uiFontScaleSpinner = createPercentSpinner(
+    this.minContentFontSizeSpinner = createIntegerSpinner(
+        AppearanceSettings.DEFAULT_MIN_CONTENT_FONT_SIZE,
+        AppearanceSettings.MIN_CONTENT_FONT_SIZE,
+        AppearanceSettings.MAX_CONTENT_FONT_SIZE,
+        AppearanceSettings.MIN_FONT_SIZE_SPINNER_STEP,
+        "Minimum rendered font size for web content (0px to 72px; 0 disables the minimum).");
+    this.uiFontScaleSpinner = createIntegerSpinner(
+        AppearanceSettings.DEFAULT_FONT_SCALE_PERCENT,
+        AppearanceSettings.MIN_FONT_SCALE_PERCENT,
+        AppearanceSettings.MAX_FONT_SCALE_PERCENT,
+        AppearanceSettings.SPINNER_STEP_PERCENT,
         "Scales menus, address bar, dialogs, and other browser interface text (50% to 300%).");
 
     this.setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
-    this.add(this.createFontScalingGroupBox());
+    this.add(this.createFontSettingsGroupBox());
     this.add(Box.createRigidArea(new Dimension(8, 8)));
     this.add(this.createInfoLabel());
     this.add(SwingTasks.createVerticalFill());
     this.loadSettings();
   }
 
-  private static JSpinner createPercentSpinner(final String tooltip) {
-    final SpinnerNumberModel model = new SpinnerNumberModel(
-        AppearanceSettings.DEFAULT_FONT_SCALE_PERCENT,
-        AppearanceSettings.MIN_FONT_SCALE_PERCENT,
-        AppearanceSettings.MAX_FONT_SCALE_PERCENT,
-        AppearanceSettings.SPINNER_STEP_PERCENT);
+  private static JSpinner createIntegerSpinner(
+      final int initialValue,
+      final int min,
+      final int max,
+      final int step,
+      final String tooltip) {
+    final SpinnerNumberModel model = new SpinnerNumberModel(initialValue, min, max, step);
     final JSpinner spinner = new JSpinner(model);
     final JSpinner.NumberEditor editor = new JSpinner.NumberEditor(spinner, "0");
     spinner.setEditor(editor);
@@ -85,9 +102,9 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
     return spinner;
   }
 
-  private JPanel createFontScalingGroupBox() {
+  private JPanel createFontSettingsGroupBox() {
     final JPanel groupBox = new JPanel(new GridBagLayout());
-    groupBox.setBorder(new TitledBorder(new EtchedBorder(), "Font Scaling"));
+    groupBox.setBorder(new TitledBorder(new EtchedBorder(), "Font Settings"));
     groupBox.setAlignmentX(LEFT_ALIGNMENT);
 
     final GridBagConstraints gbc = new GridBagConstraints();
@@ -104,18 +121,29 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
 
     gbc.gridx = 1;
     gbc.anchor = GridBagConstraints.WEST;
-    groupBox.add(wrapWithPercentSuffix(this.contentFontScaleSpinner), gbc);
+    groupBox.add(wrapWithSuffix(this.contentFontScaleSpinner, "%"), gbc);
+
+    final JLabel minSizeLabel = new JLabel("Web content minimum font size:");
+    minSizeLabel.setToolTipText(this.minContentFontSizeSpinner.getToolTipText());
+    gbc.gridx = 0;
+    gbc.gridy = 1;
+    gbc.anchor = GridBagConstraints.EAST;
+    groupBox.add(minSizeLabel, gbc);
+
+    gbc.gridx = 1;
+    gbc.anchor = GridBagConstraints.WEST;
+    groupBox.add(wrapWithSuffix(this.minContentFontSizeSpinner, "px"), gbc);
 
     final JLabel uiLabel = new JLabel("Browser UI font scale:");
     uiLabel.setToolTipText(this.uiFontScaleSpinner.getToolTipText());
     gbc.gridx = 0;
-    gbc.gridy = 1;
+    gbc.gridy = 2;
     gbc.anchor = GridBagConstraints.EAST;
     groupBox.add(uiLabel, gbc);
 
     gbc.gridx = 1;
     gbc.anchor = GridBagConstraints.WEST;
-    groupBox.add(wrapWithPercentSuffix(this.uiFontScaleSpinner), gbc);
+    groupBox.add(wrapWithSuffix(this.uiFontScaleSpinner, "%"), gbc);
 
     gbc.gridx = 2;
     gbc.weightx = 1.0;
@@ -124,12 +152,12 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
     return groupBox;
   }
 
-  private static JPanel wrapWithPercentSuffix(final JSpinner spinner) {
+  private static JPanel wrapWithSuffix(final JSpinner spinner, final String suffix) {
     final JPanel row = new JPanel();
     row.setLayout(new BoxLayout(row, BoxLayout.X_AXIS));
     row.add(spinner);
     row.add(Box.createRigidArea(new Dimension(4, 1)));
-    row.add(new JLabel("%"));
+    row.add(new JLabel(suffix));
     return row;
   }
 
@@ -140,12 +168,18 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
         "<html><p>Changes apply immediately when you click <b>Apply</b> or <b>OK</b>.</p>"
             + "<p>You can also adjust web content text size from the <b>View</b> menu "
             + "(<code>Ctrl/Cmd+=</code>, <code>Ctrl/Cmd+-</code>, <code>Ctrl/Cmd+0</code>).</p>"
-            + "<p>Web content keeps a minimum rendered font size of 14px.</p></html>");
+            + "<p>Web content text is clamped to at least the configured minimum font size "
+            + "(default 14px; set to 0px to disable).</p></html>");
     panel.add(info, BorderLayout.CENTER);
     return panel;
   }
 
-  private static int readPercent(final JSpinner spinner, final String label) throws ValidationException {
+  private static int readIntInRange(
+      final JSpinner spinner,
+      final String label,
+      final int min,
+      final int max,
+      final String unit) throws ValidationException {
     final JSpinner.DefaultEditor editor = (JSpinner.DefaultEditor) spinner.getEditor();
     final String rawText = editor.getTextField().getText();
     final int parsed;
@@ -153,14 +187,11 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
       parsed = Integer.parseInt(rawText == null ? "" : rawText.trim());
     } catch (final NumberFormatException nfe) {
       throw new ValidationException(label + " must be a whole number between "
-          + AppearanceSettings.MIN_FONT_SCALE_PERCENT + "% and "
-          + AppearanceSettings.MAX_FONT_SCALE_PERCENT + "%.");
+          + min + unit + " and " + max + unit + ".");
     }
-    if ((parsed < AppearanceSettings.MIN_FONT_SCALE_PERCENT)
-        || (parsed > AppearanceSettings.MAX_FONT_SCALE_PERCENT)) {
+    if ((parsed < min) || (parsed > max)) {
       throw new ValidationException(label + " must be between "
-          + AppearanceSettings.MIN_FONT_SCALE_PERCENT + "% and "
-          + AppearanceSettings.MAX_FONT_SCALE_PERCENT + "%.");
+          + min + unit + " and " + max + unit + ".");
     }
     try {
       spinner.commitEdit();
@@ -172,9 +203,26 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
 
   @Override
   public void save() throws ValidationException {
-    final int contentPercent = readPercent(this.contentFontScaleSpinner, "Web content font scale");
-    final int uiPercent = readPercent(this.uiFontScaleSpinner, "Browser UI font scale");
+    final int contentPercent = readIntInRange(
+        this.contentFontScaleSpinner,
+        "Web content font scale",
+        AppearanceSettings.MIN_FONT_SCALE_PERCENT,
+        AppearanceSettings.MAX_FONT_SCALE_PERCENT,
+        "%");
+    final int minFontSize = readIntInRange(
+        this.minContentFontSizeSpinner,
+        "Web content minimum font size",
+        AppearanceSettings.MIN_CONTENT_FONT_SIZE,
+        AppearanceSettings.MAX_CONTENT_FONT_SIZE,
+        "px");
+    final int uiPercent = readIntInRange(
+        this.uiFontScaleSpinner,
+        "Browser UI font scale",
+        AppearanceSettings.MIN_FONT_SCALE_PERCENT,
+        AppearanceSettings.MAX_FONT_SCALE_PERCENT,
+        "%");
     this.settings.setContentFontScale(AppearanceSettings.percentToScale(contentPercent));
+    this.settings.setMinContentFontSize(minFontSize);
     this.settings.setUiFontScale(AppearanceSettings.percentToScale(uiPercent));
     this.settings.save();
   }
@@ -189,6 +237,8 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
   private void loadSettings() {
     this.contentFontScaleSpinner.setValue(
         Integer.valueOf(AppearanceSettings.scaleToPercent(this.settings.getContentFontScale())));
+    this.minContentFontSizeSpinner.setValue(
+        Integer.valueOf(this.settings.getMinContentFontSize()));
     this.uiFontScaleSpinner.setValue(
         Integer.valueOf(AppearanceSettings.scaleToPercent(this.settings.getUiFontScale())));
   }
@@ -197,12 +247,20 @@ public class AppearanceSettingsUI extends AbstractSettingsUI {
     return ((Number) this.contentFontScaleSpinner.getValue()).intValue();
   }
 
+  int getDisplayedMinContentFontSize() {
+    return ((Number) this.minContentFontSizeSpinner.getValue()).intValue();
+  }
+
   int getDisplayedUiFontScalePercent() {
     return ((Number) this.uiFontScaleSpinner.getValue()).intValue();
   }
 
   void setContentFontScaleTextForTest(final String text) {
     ((JSpinner.DefaultEditor) this.contentFontScaleSpinner.getEditor()).getTextField().setText(text);
+  }
+
+  void setMinContentFontSizeTextForTest(final String text) {
+    ((JSpinner.DefaultEditor) this.minContentFontSizeSpinner.getEditor()).getTextField().setText(text);
   }
 
   void setUiFontScaleTextForTest(final String text) {
