@@ -11,18 +11,18 @@
     <text x="527.0" y="54" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#111827">firefox 2016</text>
   </g>
   <g class="gap-breaks">
-    <rect x="228.25" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2015-12-01 to 2016-06-02 (6mo)</title></rect>
-    <line x1="228.25" y1="74" x2="228.25" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <line x1="264.25" y1="74" x2="264.25" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <rect x="675.43" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2016-10-20 to 2017-06-18 (8mo)</title></rect>
-    <line x1="675.43" y1="74" x2="675.43" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <line x1="711.43" y1="74" x2="711.43" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <rect x="736.51" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2017-06-19 to 2019-02-12 (1.7y)</title></rect>
-    <line x1="736.51" y1="74" x2="736.51" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <line x1="772.51" y1="74" x2="772.51" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <rect x="796.51" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2019-02-12 to 2026-11-18 (7.8y)</title></rect>
-    <line x1="796.51" y1="74" x2="796.51" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
-    <line x1="832.51" y1="74" x2="832.51" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <rect x="221.49" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2015-12-01 to 2016-06-02 (6mo)</title></rect>
+    <line x1="221.49" y1="74" x2="221.49" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <line x1="257.49" y1="74" x2="257.49" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <rect x="648.25" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2016-10-20 to 2017-06-18 (8mo)</title></rect>
+    <line x1="648.25" y1="74" x2="648.25" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <line x1="684.25" y1="74" x2="684.25" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <rect x="709.28" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2017-06-19 to 2019-02-12 (1.7y)</title></rect>
+    <line x1="709.28" y1="74" x2="709.28" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <line x1="745.28" y1="74" x2="745.28" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <rect x="769.28" y="74" width="36.00" height="400" fill="#f3f4f6"><title>Compacted gap: 2019-02-12 to 2026-11-18 (7.8y)</title></rect>
+    <line x1="769.28" y1="74" x2="769.28" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
+    <line x1="805.28" y1="74" x2="805.28" y2="474" stroke="#d1d5db" stroke-width="1" stroke-dasharray="3,3"/>
   </g>
   <g class="y-axis">
     <line x1="76" y1="474.00" x2="928" y2="474.00" stroke="#e5e7eb" stroke-width="1"/>
@@ -45,132 +45,137 @@
     <text x="66" y="78.00" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">100%</text>
   </g>
   <g class="x-axis">
-    <line x1="172.85" y1="74" x2="172.85" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="172.85" y1="474" x2="172.85" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="172.85" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2015-11-16</text>
-    <line x1="355.98" y1="74" x2="355.98" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="355.98" y1="474" x2="355.98" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="355.98" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-07</text>
-    <line x1="441.47" y1="74" x2="441.47" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="441.47" y1="474" x2="441.47" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="441.47" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-08</text>
-    <line x1="526.95" y1="74" x2="526.95" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="526.95" y1="474" x2="526.95" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="526.95" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-09</text>
-    <line x1="609.67" y1="74" x2="609.67" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="609.67" y1="474" x2="609.67" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="609.67" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-10</text>
-    <line x1="723.97" y1="74" x2="723.97" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="723.97" y1="474" x2="723.97" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="723.97" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2017-06</text>
-    <line x1="784.51" y1="74" x2="784.51" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="784.51" y1="474" x2="784.51" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="784.51" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2019-02</text>
-    <line x1="880.25" y1="74" x2="880.25" y2="474" stroke="#f3f4f6" stroke-width="1"/>
-    <line x1="880.25" y1="474" x2="880.25" y2="479" stroke="#9ca3af" stroke-width="1"/>
-    <text x="880.25" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2026-12</text>
+    <line x1="148.74" y1="74" x2="148.74" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="148.74" y1="474" x2="148.74" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="148.74" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2015-11</text>
+    <line x1="345.02" y1="74" x2="345.02" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="345.02" y1="474" x2="345.02" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="345.02" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-07</text>
+    <line x1="425.99" y1="74" x2="425.99" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="425.99" y1="474" x2="425.99" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="425.99" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-08</text>
+    <line x1="506.97" y1="74" x2="506.97" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="506.97" y1="474" x2="506.97" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="506.97" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-09</text>
+    <line x1="585.33" y1="74" x2="585.33" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="585.33" y1="474" x2="585.33" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="585.33" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2016-10</text>
+    <line x1="696.76" y1="74" x2="696.76" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="696.76" y1="474" x2="696.76" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="696.76" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2017-06</text>
+    <line x1="757.28" y1="74" x2="757.28" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="757.28" y1="474" x2="757.28" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="757.28" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2019-02</text>
+    <line x1="866.64" y1="74" x2="866.64" y2="474" stroke="#f3f4f6" stroke-width="1"/>
+    <line x1="866.64" y1="474" x2="866.64" y2="479" stroke="#9ca3af" stroke-width="1"/>
+    <text x="866.64" y="494" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#4b5563">2026-12</text>
   </g>
   <rect x="76" y="74" width="852" height="400" fill="none" stroke="#9ca3af" stroke-width="1"/>
   <text x="502.0" y="524" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">Commit Date (gaps &gt; 90d compacted)</text>
   <text x="20" y="274.0" text-anchor="middle" transform="rotate(-90 20 274.0)" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="500" fill="#111827">Pass Rate (%)</text>
   <g class="axis-spine-breaks">
-    <rect x="240.25" y="470.00" width="12" height="8" fill="#ffffff"/>
-    <line x1="241.75" y1="479.00" x2="245.75" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <line x1="246.75" y1="479.00" x2="250.75" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <rect x="687.43" y="470.00" width="12" height="8" fill="#ffffff"/>
-    <line x1="688.93" y1="479.00" x2="692.93" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <line x1="693.93" y1="479.00" x2="697.93" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <rect x="748.51" y="470.00" width="12" height="8" fill="#ffffff"/>
-    <line x1="750.01" y1="479.00" x2="754.01" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <line x1="755.01" y1="479.00" x2="759.01" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <rect x="808.51" y="470.00" width="12" height="8" fill="#ffffff"/>
-    <line x1="810.01" y1="479.00" x2="814.01" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
-    <line x1="815.01" y1="479.00" x2="819.01" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <rect x="233.49" y="470.00" width="12" height="8" fill="#ffffff"/>
+    <line x1="234.99" y1="479.00" x2="238.99" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <line x1="239.99" y1="479.00" x2="243.99" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <rect x="660.25" y="470.00" width="12" height="8" fill="#ffffff"/>
+    <line x1="661.75" y1="479.00" x2="665.75" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <line x1="666.75" y1="479.00" x2="670.75" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <rect x="721.28" y="470.00" width="12" height="8" fill="#ffffff"/>
+    <line x1="722.78" y1="479.00" x2="726.78" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <line x1="727.78" y1="479.00" x2="731.78" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <rect x="781.28" y="470.00" width="12" height="8" fill="#ffffff"/>
+    <line x1="782.78" y1="479.00" x2="786.78" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
+    <line x1="787.78" y1="479.00" x2="791.78" y2="469.00" stroke="#9ca3af" stroke-width="1.3"/>
   </g>
   <g class="firefox-reference">
     <line x1="76" y1="138.46" x2="928" y2="138.46" stroke="#ea580c" stroke-width="2" stroke-dasharray="6,4" clip-path="url(#plot-clip)"><title>firefox 2016: 83.89% (5117/6100)</title></line>
     <text x="922" y="132.46" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#ea580c">firefox 2016: 83.89%</text>
   </g>
   <g class="gngr-series">
-    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="88.00,382.42 96.10,342.77 97.00,342.91 99.16,343.46 99.87,283.07 101.82,265.82 118.59,263.87 124.94,263.59 130.08,263.73 130.34,261.75 137.59,261.61 141.40,261.34 143.36,261.14 152.70,261.14 166.24,258.47 166.25,259.84 166.64,258.54 167.61,258.06 168.64,258.47 170.77,255.47 171.58,254.45 172.37,253.15 173.64,249.19 178.74,250.08 178.96,249.33 179.58,256.62 182.35,256.56 216.25,256.23"/>
-    <line x1="216.25" y1="256.23" x2="276.25" y2="255.64" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
-    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="276.25,255.64 276.39,255.51 276.82,253.21 277.01,250.66 277.99,250.20 278.09,250.00 279.08,249.61 280.18,248.95 288.38,246.59 290.29,246.85 290.94,264.08 291.06,263.85 316.62,263.31 384.40,252.19 385.77,250.88 407.59,250.47 409.39,250.35 410.56,250.00 413.33,248.10 414.94,247.92 415.20,247.57 416.05,242.77 564.24,241.65 597.95,239.81 600.80,239.81 603.08,239.04 603.27,238.81 605.60,238.81 609.10,237.56 610.30,237.50 633.04,235.85 663.43,234.01"/>
-    <line x1="663.43" y1="234.01" x2="723.43" y2="233.44" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
-    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="723.43,233.44 724.51,233.38"/>
-    <line x1="724.51" y1="233.38" x2="784.51" y2="230.74" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
-    <line x1="784.51" y1="230.74" x2="844.51" y2="230.03" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
-    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="844.51,230.03 867.76,229.85 884.41,228.79 911.95,227.66 913.42,227.07 915.43,224.05 915.79,214.34 916.00,210.43"/>
+    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="88.00,382.42 95.67,342.77 96.53,342.91 98.57,343.46 99.25,283.07 101.09,265.82 116.98,263.87 123.00,263.59 127.86,263.73 128.11,261.75 134.97,261.61 138.58,261.34 140.44,261.14 149.29,261.14 162.12,258.47 162.12,259.84 162.49,258.54 163.42,258.06 164.39,258.47 166.40,255.47 167.17,254.45 167.92,253.15 169.13,249.19 173.95,250.08 174.17,249.33 174.76,256.62 177.37,256.56 209.49,256.23"/>
+    <line x1="209.49" y1="256.23" x2="269.49" y2="255.64" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
+    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="269.49,255.64 269.62,255.51 270.03,253.21 270.21,250.66 271.13,250.20 271.23,250.00 272.17,249.61 273.21,248.95 280.98,246.59 282.79,246.85 283.40,264.08 283.52,263.85 307.73,263.31 371.94,252.19 373.23,250.88 393.90,250.47 395.61,250.35 396.72,250.00 399.34,248.10 400.87,247.92 401.11,247.57 401.92,242.77 542.30,241.65 574.23,239.81 576.93,239.81 579.09,239.04 579.27,238.81 581.48,238.81 584.79,237.56 585.92,237.50 607.46,235.85 636.25,234.01"/>
+    <line x1="636.25" y1="234.01" x2="696.25" y2="233.44" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
+    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="696.25,233.44 697.28,233.38"/>
+    <line x1="697.28" y1="233.38" x2="757.28" y2="230.74" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
+    <line x1="757.28" y1="230.74" x2="817.28" y2="230.03" stroke="#93c5fd" stroke-width="2" stroke-dasharray="4,4" clip-path="url(#plot-clip)"/>
+    <polyline fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#plot-clip)" points="817.28,230.03 839.30,229.85 855.08,228.79 881.16,227.66 882.56,227.07 884.46,224.05 884.80,214.34 885.00,210.43 886.25,210.43 887.12,210.25 887.62,209.96 887.78,209.66 916.00,202.02"/>
     <circle cx="88.00" cy="382.42" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-16 (f41c2c8): 22.90% (1333/5822)</title></circle>
-    <circle cx="96.10" cy="342.77" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-19 (46f3af1): 32.81% (1910/5822)</title></circle>
-    <circle cx="97.00" cy="342.91" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-19 (14ba1dc): 32.77% (1908/5822)</title></circle>
-    <circle cx="99.16" cy="343.46" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-20 (9ac3567): 32.63% (1900/5822)</title></circle>
-    <circle cx="99.87" cy="283.07" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-20 (cca181c): 47.73% (2779/5822)</title></circle>
-    <circle cx="101.82" cy="265.82" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-21 (5c878c9): 52.04% (3030/5822)</title></circle>
-    <circle cx="118.59" cy="263.87" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-27 (73f531a): 52.53% (3079/5861)</title></circle>
-    <circle cx="124.94" cy="263.59" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-29 (db094b5): 52.60% (3083/5861)</title></circle>
-    <circle cx="130.08" cy="263.73" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-31 (5d6d996): 52.57% (3081/5861)</title></circle>
-    <circle cx="130.34" cy="261.75" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-31 (98797b4): 53.06% (3110/5861)</title></circle>
-    <circle cx="137.59" cy="261.61" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-03 (a45c0e1): 53.10% (3112/5861)</title></circle>
-    <circle cx="141.40" cy="261.34" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-04 (8b5451e): 53.16% (3116/5861)</title></circle>
-    <circle cx="143.36" cy="261.14" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-05 (6295e22): 53.22% (3119/5861)</title></circle>
-    <circle cx="152.70" cy="261.14" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-08 (1c1d5ec): 53.22% (3119/5861)</title></circle>
-    <circle cx="166.24" cy="258.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-13 (0d92b08): 53.88% (3158/5861)</title></circle>
-    <circle cx="166.25" cy="259.84" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-13 (d615942): 53.54% (3138/5861)</title></circle>
-    <circle cx="166.64" cy="258.54" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-13 (a303407): 53.86% (3157/5861)</title></circle>
-    <circle cx="167.61" cy="258.06" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-14 (433e5ca): 53.98% (3164/5861)</title></circle>
-    <circle cx="168.64" cy="258.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-14 (8a5747e): 53.88% (3158/5861)</title></circle>
-    <circle cx="170.77" cy="255.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-15 (dd800f4): 54.63% (3202/5861)</title></circle>
-    <circle cx="171.58" cy="254.45" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-15 (a769926): 54.89% (3217/5861)</title></circle>
-    <circle cx="172.37" cy="253.15" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-16 (ca60322): 55.21% (3236/5861)</title></circle>
-    <circle cx="173.64" cy="249.19" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-16 (6d5db1f): 56.20% (3294/5861)</title></circle>
-    <circle cx="178.74" cy="250.08" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-18 (f23d780): 55.98% (3281/5861)</title></circle>
-    <circle cx="178.96" cy="249.33" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-18 (b1f0a6f): 56.17% (3292/5861)</title></circle>
-    <circle cx="179.58" cy="256.62" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-18 (951c825): 54.34% (3315/6100)</title></circle>
-    <circle cx="182.35" cy="256.56" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-19 (1586867): 54.36% (3316/6100)</title></circle>
-    <circle cx="216.25" cy="256.23" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-12-01 (e78e28f): 54.44% (3321/6100)</title></circle>
-    <circle cx="276.25" cy="255.64" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (36ffcac): 54.59% (3330/6100)</title></circle>
-    <circle cx="276.39" cy="255.51" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (5d807a3): 54.62% (3332/6100)</title></circle>
-    <circle cx="276.82" cy="253.21" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (c1bc145): 55.20% (3367/6100)</title></circle>
-    <circle cx="277.01" cy="250.66" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (ef93e83): 55.84% (3406/6100)</title></circle>
-    <circle cx="277.99" cy="250.20" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (443d1da): 55.95% (3413/6100)</title></circle>
-    <circle cx="278.09" cy="250.00" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (f2d6554): 56.00% (3416/6100)</title></circle>
-    <circle cx="279.08" cy="249.61" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-03 (6f3ab32): 56.10% (3422/6100)</title></circle>
-    <circle cx="280.18" cy="248.95" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-03 (874df3f): 56.26% (3432/6100)</title></circle>
-    <circle cx="288.38" cy="246.59" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-06 (a26e7d5): 56.85% (3468/6100)</title></circle>
-    <circle cx="290.29" cy="246.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-07 (f9dd015): 56.79% (3464/6100)</title></circle>
-    <circle cx="290.94" cy="264.08" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-07 (f6a0bf0): 52.48% (3546/6757)</title></circle>
-    <circle cx="291.06" cy="263.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-07 (f735875): 52.54% (3550/6757)</title></circle>
-    <circle cx="316.62" cy="263.31" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-16 (5bee74f): 52.67% (3559/6757)</title></circle>
-    <circle cx="384.40" cy="252.19" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-11 (fffcb45): 55.45% (3747/6757)</title></circle>
-    <circle cx="385.77" cy="250.88" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-12 (8a732c6): 55.78% (3769/6757)</title></circle>
-    <circle cx="407.59" cy="250.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-19 (0783ca0): 55.88% (3776/6757)</title></circle>
-    <circle cx="409.39" cy="250.35" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-20 (6c1d6e0): 55.91% (3778/6757)</title></circle>
-    <circle cx="410.56" cy="250.00" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-21 (d9dd469): 56.00% (3784/6757)</title></circle>
-    <circle cx="413.33" cy="248.10" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-22 (db834dd): 56.47% (3816/6757)</title></circle>
-    <circle cx="414.94" cy="247.92" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-22 (b90f2ca): 56.52% (3819/6757)</title></circle>
-    <circle cx="415.20" cy="247.57" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-22 (c3dc4d1): 56.61% (3825/6757)</title></circle>
-    <circle cx="416.05" cy="242.77" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-23 (3614bc5): 57.81% (3906/6757)</title></circle>
-    <circle cx="564.24" cy="241.65" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-14 (10921d9): 58.09% (3925/6757)</title></circle>
-    <circle cx="597.95" cy="239.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-26 (ad92f0e): 58.55% (3956/6757)</title></circle>
-    <circle cx="600.80" cy="239.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-28 (4b957b2): 58.55% (3956/6757)</title></circle>
-    <circle cx="603.08" cy="239.04" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-28 (a82734f): 58.74% (3969/6757)</title></circle>
-    <circle cx="603.27" cy="238.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-28 (7e24420): 58.80% (3973/6757)</title></circle>
-    <circle cx="605.60" cy="238.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-29 (7357dcd): 58.80% (3973/6757)</title></circle>
-    <circle cx="609.10" cy="237.56" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-01 (fd1088c): 59.11% (3994/6757)</title></circle>
-    <circle cx="610.30" cy="237.50" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-01 (52ed8be): 59.12% (3995/6757)</title></circle>
-    <circle cx="633.04" cy="235.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-09 (550882d): 59.54% (4023/6757)</title></circle>
-    <circle cx="663.43" cy="234.01" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-20 (b1742c1): 60.00% (4054/6757)</title></circle>
-    <circle cx="723.43" cy="233.44" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2017-06-18 (378a198): 60.14% (4042/6721)</title></circle>
-    <circle cx="724.51" cy="233.38" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2017-06-19 (9e4ecef): 60.15% (4043/6721)</title></circle>
-    <circle cx="784.51" cy="230.74" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2019-02-12 (1d2c7cd): 60.81% (4108/6755)</title></circle>
-    <circle cx="844.51" cy="230.03" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-11-18 (3555906): 60.99% (4120/6755)</title></circle>
-    <circle cx="867.76" cy="229.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-11-27 (ba7634a): 61.04% (4123/6755)</title></circle>
-    <circle cx="884.41" cy="228.79" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-03 (e752668): 61.30% (4141/6755)</title></circle>
-    <circle cx="911.95" cy="227.66" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-13 (3860d59): 61.58% (4160/6755)</title></circle>
-    <circle cx="913.42" cy="227.07" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-13 (311b4c7): 61.73% (4170/6755)</title></circle>
-    <circle cx="915.43" cy="224.05" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-14 (a62a800): 62.49% (4221/6755)</title></circle>
-    <circle cx="915.79" cy="214.34" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-14 (cfdddf5): 64.91% (4385/6755)</title></circle>
-    <circle cx="916.00" cy="210.43" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-14 (c1251c1): 65.89% (4451/6755)</title></circle>
-    <text x="916.00" y="200.43" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#2563eb">65.89%</text>
+    <circle cx="95.67" cy="342.77" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-19 (46f3af1): 32.81% (1910/5822)</title></circle>
+    <circle cx="96.53" cy="342.91" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-19 (14ba1dc): 32.77% (1908/5822)</title></circle>
+    <circle cx="98.57" cy="343.46" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-20 (9ac3567): 32.63% (1900/5822)</title></circle>
+    <circle cx="99.25" cy="283.07" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-20 (cca181c): 47.73% (2779/5822)</title></circle>
+    <circle cx="101.09" cy="265.82" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-21 (5c878c9): 52.04% (3030/5822)</title></circle>
+    <circle cx="116.98" cy="263.87" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-27 (73f531a): 52.53% (3079/5861)</title></circle>
+    <circle cx="123.00" cy="263.59" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-29 (db094b5): 52.60% (3083/5861)</title></circle>
+    <circle cx="127.86" cy="263.73" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-31 (5d6d996): 52.57% (3081/5861)</title></circle>
+    <circle cx="128.11" cy="261.75" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-10-31 (98797b4): 53.06% (3110/5861)</title></circle>
+    <circle cx="134.97" cy="261.61" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-03 (a45c0e1): 53.10% (3112/5861)</title></circle>
+    <circle cx="138.58" cy="261.34" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-04 (8b5451e): 53.16% (3116/5861)</title></circle>
+    <circle cx="140.44" cy="261.14" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-05 (6295e22): 53.22% (3119/5861)</title></circle>
+    <circle cx="149.29" cy="261.14" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-08 (1c1d5ec): 53.22% (3119/5861)</title></circle>
+    <circle cx="162.12" cy="258.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-13 (0d92b08): 53.88% (3158/5861)</title></circle>
+    <circle cx="162.12" cy="259.84" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-13 (d615942): 53.54% (3138/5861)</title></circle>
+    <circle cx="162.49" cy="258.54" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-13 (a303407): 53.86% (3157/5861)</title></circle>
+    <circle cx="163.42" cy="258.06" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-14 (433e5ca): 53.98% (3164/5861)</title></circle>
+    <circle cx="164.39" cy="258.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-14 (8a5747e): 53.88% (3158/5861)</title></circle>
+    <circle cx="166.40" cy="255.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-15 (dd800f4): 54.63% (3202/5861)</title></circle>
+    <circle cx="167.17" cy="254.45" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-15 (a769926): 54.89% (3217/5861)</title></circle>
+    <circle cx="167.92" cy="253.15" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-16 (ca60322): 55.21% (3236/5861)</title></circle>
+    <circle cx="169.13" cy="249.19" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-16 (6d5db1f): 56.20% (3294/5861)</title></circle>
+    <circle cx="173.95" cy="250.08" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-18 (f23d780): 55.98% (3281/5861)</title></circle>
+    <circle cx="174.17" cy="249.33" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-18 (b1f0a6f): 56.17% (3292/5861)</title></circle>
+    <circle cx="174.76" cy="256.62" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-18 (951c825): 54.34% (3315/6100)</title></circle>
+    <circle cx="177.37" cy="256.56" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-11-19 (1586867): 54.36% (3316/6100)</title></circle>
+    <circle cx="209.49" cy="256.23" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2015-12-01 (e78e28f): 54.44% (3321/6100)</title></circle>
+    <circle cx="269.49" cy="255.64" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (36ffcac): 54.59% (3330/6100)</title></circle>
+    <circle cx="269.62" cy="255.51" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (5d807a3): 54.62% (3332/6100)</title></circle>
+    <circle cx="270.03" cy="253.21" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (c1bc145): 55.20% (3367/6100)</title></circle>
+    <circle cx="270.21" cy="250.66" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (ef93e83): 55.84% (3406/6100)</title></circle>
+    <circle cx="271.13" cy="250.20" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (443d1da): 55.95% (3413/6100)</title></circle>
+    <circle cx="271.23" cy="250.00" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-02 (f2d6554): 56.00% (3416/6100)</title></circle>
+    <circle cx="272.17" cy="249.61" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-03 (6f3ab32): 56.10% (3422/6100)</title></circle>
+    <circle cx="273.21" cy="248.95" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-03 (874df3f): 56.26% (3432/6100)</title></circle>
+    <circle cx="280.98" cy="246.59" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-06 (a26e7d5): 56.85% (3468/6100)</title></circle>
+    <circle cx="282.79" cy="246.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-07 (f9dd015): 56.79% (3464/6100)</title></circle>
+    <circle cx="283.40" cy="264.08" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-07 (f6a0bf0): 52.48% (3546/6757)</title></circle>
+    <circle cx="283.52" cy="263.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-07 (f735875): 52.54% (3550/6757)</title></circle>
+    <circle cx="307.73" cy="263.31" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-06-16 (5bee74f): 52.67% (3559/6757)</title></circle>
+    <circle cx="371.94" cy="252.19" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-11 (fffcb45): 55.45% (3747/6757)</title></circle>
+    <circle cx="373.23" cy="250.88" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-12 (8a732c6): 55.78% (3769/6757)</title></circle>
+    <circle cx="393.90" cy="250.47" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-19 (0783ca0): 55.88% (3776/6757)</title></circle>
+    <circle cx="395.61" cy="250.35" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-20 (6c1d6e0): 55.91% (3778/6757)</title></circle>
+    <circle cx="396.72" cy="250.00" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-21 (d9dd469): 56.00% (3784/6757)</title></circle>
+    <circle cx="399.34" cy="248.10" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-22 (db834dd): 56.47% (3816/6757)</title></circle>
+    <circle cx="400.87" cy="247.92" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-22 (b90f2ca): 56.52% (3819/6757)</title></circle>
+    <circle cx="401.11" cy="247.57" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-22 (c3dc4d1): 56.61% (3825/6757)</title></circle>
+    <circle cx="401.92" cy="242.77" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-07-23 (3614bc5): 57.81% (3906/6757)</title></circle>
+    <circle cx="542.30" cy="241.65" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-14 (10921d9): 58.09% (3925/6757)</title></circle>
+    <circle cx="574.23" cy="239.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-26 (ad92f0e): 58.55% (3956/6757)</title></circle>
+    <circle cx="576.93" cy="239.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-28 (4b957b2): 58.55% (3956/6757)</title></circle>
+    <circle cx="579.09" cy="239.04" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-28 (a82734f): 58.74% (3969/6757)</title></circle>
+    <circle cx="579.27" cy="238.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-28 (7e24420): 58.80% (3973/6757)</title></circle>
+    <circle cx="581.48" cy="238.81" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-09-29 (7357dcd): 58.80% (3973/6757)</title></circle>
+    <circle cx="584.79" cy="237.56" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-01 (fd1088c): 59.11% (3994/6757)</title></circle>
+    <circle cx="585.92" cy="237.50" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-01 (52ed8be): 59.12% (3995/6757)</title></circle>
+    <circle cx="607.46" cy="235.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-09 (550882d): 59.54% (4023/6757)</title></circle>
+    <circle cx="636.25" cy="234.01" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2016-10-20 (b1742c1): 60.00% (4054/6757)</title></circle>
+    <circle cx="696.25" cy="233.44" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2017-06-18 (378a198): 60.14% (4042/6721)</title></circle>
+    <circle cx="697.28" cy="233.38" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2017-06-19 (9e4ecef): 60.15% (4043/6721)</title></circle>
+    <circle cx="757.28" cy="230.74" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2019-02-12 (1d2c7cd): 60.81% (4108/6755)</title></circle>
+    <circle cx="817.28" cy="230.03" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-11-18 (3555906): 60.99% (4120/6755)</title></circle>
+    <circle cx="839.30" cy="229.85" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-11-27 (ba7634a): 61.04% (4123/6755)</title></circle>
+    <circle cx="855.08" cy="228.79" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-03 (e752668): 61.30% (4141/6755)</title></circle>
+    <circle cx="881.16" cy="227.66" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-13 (3860d59): 61.58% (4160/6755)</title></circle>
+    <circle cx="882.56" cy="227.07" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-13 (311b4c7): 61.73% (4170/6755)</title></circle>
+    <circle cx="884.46" cy="224.05" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-14 (a62a800): 62.49% (4221/6755)</title></circle>
+    <circle cx="884.80" cy="214.34" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-14 (cfdddf5): 64.91% (4385/6755)</title></circle>
+    <circle cx="885.00" cy="210.43" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-14 (c1251c1): 65.89% (4451/6755)</title></circle>
+    <circle cx="886.25" cy="210.43" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-15 (81b6329): 65.89% (4451/6755)</title></circle>
+    <circle cx="887.12" cy="210.25" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-15 (bc3c432): 65.94% (4454/6755)</title></circle>
+    <circle cx="887.62" cy="209.96" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-15 (6895ee7): 66.01% (4459/6755)</title></circle>
+    <circle cx="887.78" cy="209.66" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-15 (14b116a): 66.08% (4464/6755)</title></circle>
+    <circle cx="916.00" cy="202.02" r="3.2" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"><title>gngr 2026-12-26 (a0e9d27): 67.99% (4593/6755)</title></circle>
+    <text x="916.00" y="192.02" text-anchor="end" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#2563eb">67.99%</text>
   </g>
 </svg>
