@@ -397,6 +397,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       this.collapsedMarginBottomPos = value.collapsedMarginBottomPos;
       this.collapsedMarginBottomNeg = value.collapsedMarginBottomNeg;
       this.selfCollapsed = value.selfCollapsed;
+      this.canCollapseBottomWithChild = value.canCollapseBottomWithChild;
+      this.collapsibleThrough = value.collapsibleThrough;
     }
     this.width = value.width;
     this.height = value.height;
@@ -482,7 +484,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
           copyInsets(this.marginInsets), this.borderInsets, this.paddingInsets,
           this.collapsedMarginTopPos, this.collapsedMarginTopNeg,
           this.collapsedMarginBottomPos, this.collapsedMarginBottomNeg,
-          this.selfCollapsed);
+          this.selfCollapsed, this.canCollapseBottomWithChild, this.collapsibleThrough);
     }
 
     Insets paddingInsets = this.paddingInsets;
@@ -632,6 +634,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     }
 
 
+    this.canCollapseBottomWithChild = (declaredHeight == -1);
+
     // Remove all GUI components previously added by descendents
     // The RBlockViewport.layout() method is expected to add all of them
     // back.
@@ -707,23 +711,26 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     int bodyWidth = bodyLayout.width;
     int bodyHeight = bodyLayout.height;
 
-    if (!suppressAutoMargins && (declaredHeight == -1)
-        && ((declaredMinHeight == null) || (declaredMinHeight.intValue() <= 0))
-        && (bodyHeight == 0) && !(collapseTopMargin || collapseBottomMargin)) {
-      if ((paddingInsets.top == 0) && (paddingInsets.bottom == 0) && (borderInsets.top == 0) && (borderInsets.bottom == 0)) {
-        final int mergedPos = Math.max(this.collapsedMarginTopPos, this.collapsedMarginBottomPos);
-        final int mergedNeg = Math.min(this.collapsedMarginTopNeg, this.collapsedMarginBottomNeg);
-        this.collapsedMarginTopPos = mergedPos;
-        this.collapsedMarginTopNeg = mergedNeg;
-        this.collapsedMarginBottomPos = mergedPos;
-        this.collapsedMarginBottomNeg = mergedNeg;
-        this.selfCollapsed = true;
-        final Insets mi = this.marginInsets;
-        if (mi != null) {
-          this.marginInsets = new Insets(mergedPos + mergedNeg, mi.left, 0, mi.right);
-          insets = this.getInsetsMarginBorder(hscroll, vscroll);
-          insetsTotalHeight = insets.top + insets.bottom;
-        }
+    final boolean zeroVerticalChrome = (paddingInsets.top == 0) && (paddingInsets.bottom == 0)
+        && (borderInsets.top == 0) && (borderInsets.bottom == 0);
+    final boolean noHeightConstraint = ((declaredHeight == -1) || (declaredHeight == 0))
+        && ((declaredMinHeight == null) || (declaredMinHeight.intValue() <= 0));
+    this.collapsibleThrough = !suppressAutoMargins && noHeightConstraint && zeroVerticalChrome
+        && (bodyHeight == 0) && bodyLayout.canCollapseThrough();
+
+    if (this.collapsibleThrough && (declaredHeight == -1) && !(collapseTopMargin || collapseBottomMargin)) {
+      final int mergedPos = Math.max(this.collapsedMarginTopPos, this.collapsedMarginBottomPos);
+      final int mergedNeg = Math.min(this.collapsedMarginTopNeg, this.collapsedMarginBottomNeg);
+      this.collapsedMarginTopPos = mergedPos;
+      this.collapsedMarginTopNeg = mergedNeg;
+      this.collapsedMarginBottomPos = mergedPos;
+      this.collapsedMarginBottomNeg = mergedNeg;
+      this.selfCollapsed = true;
+      final Insets mi = this.marginInsets;
+      if (mi != null) {
+        this.marginInsets = new Insets(mergedPos + mergedNeg, mi.left, 0, mi.right);
+        insets = this.getInsetsMarginBorder(hscroll, vscroll);
+        insetsTotalHeight = insets.top + insets.bottom;
       }
     }
 
@@ -948,7 +955,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
         copyInsets(this.marginInsets), this.borderInsets, this.paddingInsets,
         this.collapsedMarginTopPos, this.collapsedMarginTopNeg,
         this.collapsedMarginBottomPos, this.collapsedMarginBottomNeg,
-        this.selfCollapsed);
+        this.selfCollapsed, this.canCollapseBottomWithChild, this.collapsibleThrough);
   }
 
   /*
@@ -2093,12 +2100,15 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     public final int collapsedMarginBottomPos;
     public final int collapsedMarginBottomNeg;
     public final boolean selfCollapsed;
+    public final boolean canCollapseBottomWithChild;
+    public final boolean collapsibleThrough;
 
     public LayoutValue(final int width, final int height, final boolean hasHScrollBar, final boolean hasVScrollBar,
         final Insets marginInsets, final Insets borderInsets, final Insets paddingInsets,
         final int collapsedMarginTopPos, final int collapsedMarginTopNeg,
         final int collapsedMarginBottomPos, final int collapsedMarginBottomNeg,
-        final boolean selfCollapsed) {
+        final boolean selfCollapsed, final boolean canCollapseBottomWithChild,
+        final boolean collapsibleThrough) {
       this.width = width;
       this.height = height;
       this.hasHScrollBar = hasHScrollBar;
@@ -2111,6 +2121,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       this.collapsedMarginBottomPos = collapsedMarginBottomPos;
       this.collapsedMarginBottomNeg = collapsedMarginBottomNeg;
       this.selfCollapsed = selfCollapsed;
+      this.canCollapseBottomWithChild = canCollapseBottomWithChild;
+      this.collapsibleThrough = collapsibleThrough;
     }
   }
 
@@ -2188,6 +2200,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   private int collapsedMarginBottomPos = 0;
   private int collapsedMarginBottomNeg = 0;
   private boolean selfCollapsed = false;
+  private boolean canCollapseBottomWithChild = true;
+  private boolean collapsibleThrough = false;
 
   void setCollapseTop(final boolean set) {
     collapseTopMargin = set;
@@ -2207,6 +2221,22 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
   boolean isSelfCollapsed() {
     return selfCollapsed;
+  }
+
+  boolean canCollapseBottomWithChild() {
+    return canCollapseBottomWithChild;
+  }
+
+  boolean canCollapseThrough() {
+    return collapsibleThrough;
+  }
+
+  @Override
+  public int getCollapsibleMarginBottom() {
+    if (!this.canCollapseBottomWithChild) {
+      return 0;
+    }
+    return super.getCollapsibleMarginBottom();
   }
 
   int getCollapsedMarginTopPos() {
@@ -2232,6 +2262,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       return;
     }
     this.selfCollapsed = false;
+    this.collapsibleThrough = false;
+    this.canCollapseBottomWithChild = true;
     final Insets mi = this.marginInsets;
     final int origTop = mi == null ? 0 : mi.top;
     final int origBottom = mi == null ? 0 : mi.bottom;

@@ -1,6 +1,7 @@
 package org.lobobrowser.html.renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -525,5 +526,118 @@ class MarginCollapseAndPercentInsetsTest {
     final RBlock inner = rblock(doc, "inner");
     assertEquals(m24, inner.getMarginBottom());
     assertEquals(0, spanParent.getMarginBottom());
+  }
+
+  @Test
+  void trailingFloatAndStaticAbsoluteFollowBottomCollapsedMargin() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div id='fltWrap' style='overflow:hidden'><div id='fltParent'>"
+        + "  <p id='p' style='margin:16px 0; height:20px;'></p>"
+        + "  <div id='flt' style='float:left; width:20px; height:20px;'></div>"
+        + "</div></div>"
+        + "<div id='absWrap' style='overflow:hidden'><div id='absParent' style='position:relative;'>"
+        + "  <p id='pAbs' style='margin:16px 0; height:20px;'></p>"
+        + "  <div id='abs' style='position:absolute; width:20px; height:20px;'></div>"
+        + "</div></div>"
+        + "</body></html>",
+        800, 600);
+
+    final int m16 = px(16);
+    final int h20 = px(20);
+
+    final RBlock fltParent = rblock(doc, "fltParent");
+    final RBlock p = rblock(doc, "p");
+    final RBlock flt = rblock(doc, "flt");
+    assertEquals(0, p.getMarginBottom());
+    assertEquals(m16, fltParent.getMarginBottom());
+    assertEquals(m16 + h20 + m16, flt.getY());
+
+    final RBlock absParent = rblock(doc, "absParent");
+    final RBlock pAbs = rblock(doc, "pAbs");
+    final RBlock abs = rblock(doc, "abs");
+    assertEquals(0, pAbs.getMarginBottom());
+    assertEquals(m16, absParent.getMarginBottom());
+    assertEquals(h20 + m16, abs.getY());
+  }
+
+  @Test
+  void explicitHeightBlocksBottomMarginCollapse() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden'><div id='fixedH' style='height:80px; margin-bottom:0;'>"
+        + "  <div id='c' style='height:20px; margin-bottom:20px;'></div>"
+        + "  <div id='flt2' style='float:left; height:20px; width:20px; margin-top:20px;'></div>"
+        + "</div></div>"
+        + "</body></html>",
+        800, 600);
+
+    final int h20 = px(20);
+    final RBlock fixedH = rblock(doc, "fixedH");
+    final RBlock c = rblock(doc, "c");
+    final RBlock flt2 = rblock(doc, "flt2");
+
+    assertEquals(h20, c.getMarginBottom());
+    assertEquals(0, fixedH.getMarginBottom());
+    assertEquals(h20 + h20, flt2.getY());
+  }
+
+  @Test
+  void nonEmptyZeroHeightChildPreventsParentSelfCollapse() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden'>"
+        + "  <ul id='u1' style='margin:48px 0 16px 0; padding:0;'><li style='height:0px; margin:0; padding:0;'>PASS</li></ul>"
+        + "  <ul id='u2' style='margin:48px 0 0 0; padding:0;'><li style='height:0px; margin:0; padding:0;'>PASS</li></ul>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final RBlock u1 = rblock(doc, "u1");
+    final RBlock u2 = rblock(doc, "u2");
+
+    assertFalse(u1.isSelfCollapsed(), "ul with non-empty zero-height li should not self-collapse");
+    assertEquals(px(16), u1.getMarginBottom());
+    assertEquals(px(48), borderTop(u2) - borderTop(u1));
+  }
+
+  @Test
+  void minHeightDoesNotBlockParentChildBottomMarginCollapse() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden'>"
+        + "  <div id='parent' style='min-height:40px;'>"
+        + "    <div id='child' style='height:80px; margin-bottom:40px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final RBlock parent = rblock(doc, "parent");
+    final RBlock child = rblock(doc, "child");
+
+    assertEquals(0, child.getMarginBottom());
+    assertEquals(px(40), parent.getMarginBottom());
+    assertEquals(px(80), parent.getHeight() - parent.getMarginTop() - parent.getMarginBottom());
+  }
+
+  @Test
+  void zeroFontSizeTextPreventsSelfCollapse() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden'>"
+        + "  <p id='pBefore' style='margin:16px 0; height:20px;'></p>"
+        + "  <p id='pZero' style='font-size:0; margin:0;'>zero</p>"
+        + "  <p id='pAfter' style='margin:16px 0; height:20px;'></p>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final RBlock pBefore = rblock(doc, "pBefore");
+    final RBlock pZero = rblock(doc, "pZero");
+    final RBlock pAfter = rblock(doc, "pAfter");
+
+    assertFalse(pZero.isSelfCollapsed(), "p with font-size:0 text should not self-collapse");
+    assertEquals(px(16) + px(16), borderTop(pAfter) - borderBottom(pBefore));
   }
 }
