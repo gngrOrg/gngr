@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLStyleElementImpl;
+import org.lobobrowser.html.io.WritableLineReader;
 import org.lobobrowser.test.FakeUserAgentContext;
 import org.lobobrowser.ua.UserAgentContext;
 import org.w3c.dom.Comment;
@@ -605,6 +606,10 @@ class HtmlParserTest {
         Arguments.of(true, "<style><![CDATA</style><p>after</p>", "style", "<![CDATA"),
         Arguments.of(true, "<style><![CDAT</style><p>after</p>", "style", "<![CDAT"),
         Arguments.of(true, "<style><![x</style><p>after</p>", "style", "<![x"),
+        Arguments.of(true, "<style><!", "style", "<!"),
+        Arguments.of(true, "<style><![CD", "style", "<![CD"),
+        Arguments.of(true, "<style><![CDATA[]]></style><p>after</p>", "style", ""),
+        Arguments.of(true, "<style><![CDATA[", "style", ""),
         Arguments.of(true, "<style>a</div>b</style><p>after</p>", "style", "a</div>b"),
         Arguments.of(true, "<style>/*</x</style><p>after</p>", "style", "/*</x"),
         Arguments.of(true, "<style>a</</style><p>after</p>", "style", "a</"),
@@ -648,10 +653,42 @@ class HtmlParserTest {
         }
       };
       final UserAgentContext ucontext = new FakeUserAgentContext();
-      final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, "text/html");
+      final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI,
+          xml ? "application/xhtml+xml" : "text/html");
       final HtmlParser parser = new HtmlParser(ucontext, doc, null, null, null, xml, false);
       final IOException e = assertThrows(IOException.class, () -> parser.parse(failing, doc.createElement("DIV")));
       assertEquals("boom", e.getMessage());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "<style>a<", "<style>a</", "<style>a</x", "<style>a<!", "<style>a<![CD",
+      "<style><![CDATA[a", "<style><![CDATA[a]]" })
+  void rawTextDoesNotPerformRedundantReadAfterEof(final String input) throws Exception {
+    for (final boolean xml : new boolean[] { false, true }) {
+      final int[] eofReads = new int[1];
+      final Reader counting = new Reader() {
+        private final StringReader head = new StringReader(input);
+
+        @Override
+        public int read(final char[] buf, final int off, final int len) throws IOException {
+          final int n = head.read(buf, off, len);
+          if (n == -1) {
+            eofReads[0]++;
+          }
+          return n;
+        }
+
+        @Override
+        public void close() {
+        }
+      };
+      final UserAgentContext ucontext = new FakeUserAgentContext();
+      final HTMLDocumentImpl doc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI,
+          xml ? "application/xhtml+xml" : "text/html");
+      final HtmlParser parser = new HtmlParser(ucontext, doc, null, null, null, xml, false);
+      parser.parse(counting, doc.createElement("DIV"));
+      assertEquals(1, eofReads[0], "xml=" + xml + " input=" + input);
     }
   }
 
@@ -670,6 +707,177 @@ class HtmlParserTest {
   }
 
   @Test
+  void skippedNoscriptHandlesEdgeSequencesInHtmlAndXmlModes() throws Exception {
+    final UserAgentContext ucontext = new FakeUserAgentContext().withScriptingEnabled(true);
+
+    final HTMLDocumentImpl htmlDoc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, "text/html");
+    final Element c1 = htmlDoc.createElement("DIV");
+    new HtmlParser(ucontext, htmlDoc, null, null, null, false, false)
+        .parse(new StringReader("<noscript>a<<b</noscript><p>after</p>"), c1);
+    assertEquals(List.of("NOSCRIPT", "P"), childTagNames(c1));
+    assertEquals("", childElements(c1).get(0).getTextContent());
+    assertEquals("after", childElements(c1).get(1).getTextContent());
+
+    final Element c2 = htmlDoc.createElement("DIV");
+    new HtmlParser(ucontext, htmlDoc, null, null, null, false, false)
+        .parse(new StringReader("<noscript>a</x</noscript><p>after</p>"), c2);
+    assertEquals(List.of("NOSCRIPT", "P"), childTagNames(c2));
+    assertEquals("", childElements(c2).get(0).getTextContent());
+    assertEquals("after", childElements(c2).get(1).getTextContent());
+
+    final Element c3 = htmlDoc.createElement("DIV");
+    new HtmlParser(ucontext, htmlDoc, null, null, null, false, false)
+        .parse(new StringReader("<noscript>a</x"), c3);
+    assertEquals(List.of("NOSCRIPT"), childTagNames(c3));
+    assertEquals("", childElements(c3).get(0).getTextContent());
+
+    final HTMLDocumentImpl xmlDoc = new HTMLDocumentImpl(ucontext, null, null, TEST_URI, "application/xhtml+xml");
+    final Element c4 = xmlDoc.createElement("DIV");
+    new HtmlParser(ucontext, xmlDoc, null, null, null, true, false)
+        .parse(new StringReader("<noscript><![CDATA[</noscript>]]></noscript><p>after</p>"), c4);
+    assertEquals(List.of("NOSCRIPT", "P"), childTagNames(c4));
+    assertEquals("", childElements(c4).get(0).getTextContent());
+    assertEquals("after", childElements(c4).get(1).getTextContent());
+  }
+
+  @Test
+  void loadResetsXhtmlDoctypeAndUsesContentTypeOnReload() throws Exception {
+    final WritableLineReader reader = new WritableLineReader(new StringReader(
+        "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" "
+            + "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"
+            + "<html><body><p>first</p></body></html>"));
+    final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, reader, TEST_URI, "text/html");
+
+    doc.load(false);
+    assertNotNull(doc.getDoctype());
+    assertTrue(doc.isXML());
+    assertFalse(doc.isXMLContentType());
+
+    reader.write("<html><body><style><![CDATA[p { color: red }]]></style><p>second</p></body></html>");
+    doc.load(true);
+
+    assertNull(doc.getDoctype());
+    assertFalse(doc.isXML());
+    assertFalse(doc.isXMLContentType());
+    assertEquals("<![CDATA[p { color: red }]]>", doc.getElementsByTagName("style").item(0).getTextContent());
+    assertEquals("second", doc.getElementsByTagName("p").item(0).getTextContent());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "application/xhtml+xml",
+      "application/xhtml+xml; charset=utf-8",
+      " APPLICATION/XHTML+XML ; charset=UTF-8 ",
+      "application/xml",
+      "application/xml; charset=ISO-8859-1",
+      "TEXT/XML",
+      "text/xml; charset=utf-8",
+      "image/svg+xml",
+      "image/svg+xml; charset=utf-8",
+      "application/atom+xml; type=entry"
+  })
+  void isXMLContentTypeMatchesXmlMimeTypesIgnoringCaseAndParameters(final String contentType) {
+    assertTrue(HTMLDocumentImpl.isXMLContentType(contentType));
+    final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, contentType);
+    assertTrue(doc.isXMLContentType());
+    assertTrue(doc.isXML());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "",
+      "   ",
+      "text/html",
+      "text/html; charset=utf-8",
+      "text/plain",
+      "+xml",
+      "/+xml",
+      "application/+xml",
+      "application/a/b+xml",
+      "application/xhtml+xml-extra"
+  })
+  void isXMLContentTypeRejectsNonXmlMimeTypes(final String contentType) {
+    assertFalse(HTMLDocumentImpl.isXMLContentType(contentType));
+    final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, contentType);
+    assertFalse(doc.isXMLContentType());
+    assertFalse(doc.isXML());
+  }
+
+  @Test
+  void isXMLContentTypeRejectsNull() {
+    assertFalse(HTMLDocumentImpl.isXMLContentType(null));
+    final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, null);
+    assertFalse(doc.isXMLContentType());
+    assertFalse(doc.isXML());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "application/xhtml+xml; charset=utf-8",
+      "APPLICATION/XHTML+XML; charset=UTF-8",
+      "image/svg+xml; charset=utf-8",
+      "application/xml; charset=utf-8"
+  })
+  void documentBuilderLoadUsesXmlModeForParameterizedXmlContentTypes(final String contentType) throws Exception {
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(new FakeUserAgentContext());
+    final InputSourceImpl is = new InputSourceImpl(
+        new StringReader("<html><Body><style><![CDATA[p { color: red }]]></style><CustomTag>ok</CustomTag></Body></html>"),
+        TEST_URI);
+
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.createDocument(is, contentType);
+    assertTrue(doc.isXMLContentType());
+    assertTrue(doc.isXML());
+
+    doc.load();
+    final Element root = doc.getDocumentElement();
+    assertEquals("html", root.getNodeName());
+    final Element body = childElements(root).get(0);
+    assertEquals("Body", body.getNodeName());
+    assertEquals("p { color: red }", childElements(body).get(0).getTextContent());
+    assertEquals("CustomTag", childElements(body).get(1).getNodeName());
+  }
+
+  @Test
+  void documentWriteIgnoresXhtmlDoctypeInHtmlDocuments() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" "
+        + "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html><body></body></html>");
+    assertTrue(doc.isXML());
+    assertFalse(doc.isXMLContentType());
+
+    doc.open();
+    doc.write("<style><![CDATA[p { color: red }]]></style><p>after</p>");
+    doc.close();
+
+    assertEquals("<![CDATA[p { color: red }]]>", doc.getElementsByTagName("style").item(0).getTextContent());
+    assertEquals("after", doc.getElementsByTagName("p").item(0).getTextContent());
+  }
+
+  @Test
+  void documentWriteUnwrapsCdataOnlyForXmlContentType() {
+    final String markup = "<style><![CDATA[p { color: red }]]></style><p>after</p>";
+    for (final String[] c : new String[][] {
+        { "text/html", "<![CDATA[p { color: red }]]>" },
+        { "text/html; charset=utf-8", "<![CDATA[p { color: red }]]>" },
+        { "application/xhtml+xml", "p { color: red }" },
+        { "application/xhtml+xml; charset=utf-8", "p { color: red }" }
+    }) {
+      final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, c[0]);
+      doc.open();
+      doc.write(markup);
+      doc.close();
+
+      assertEquals(c[1], doc.getElementsByTagName("style").item(0).getTextContent(), c[0]);
+      assertEquals("after", doc.getElementsByTagName("p").item(0).getTextContent(), c[0]);
+    }
+
+    final HTMLDocumentImpl emptyDoc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, "text/html");
+    emptyDoc.open();
+    emptyDoc.write("");
+    emptyDoc.write(null);
+    emptyDoc.close();
+  }
+
+  @Test
   void setInnerHtmlIgnoresXhtmlDoctypeInHtmlDocuments() throws Exception {
     final HTMLDocumentImpl doc = parseHtml("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" "
         + "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\"><html><body><div id=\"t\"></div></body></html>");
@@ -684,8 +892,14 @@ class HtmlParserTest {
   @Test
   void setInnerHtmlUnwrapsCdataOnlyForXmlContentType() throws Exception {
     final String fragment = "<style><![CDATA[p { color: red }]]></style><p>after</p>";
-    for (final String[] c : new String[][] { { "text/html", "<![CDATA[p { color: red }]]>" },
-        { "application/xhtml+xml", "p { color: red }" } }) {
+    for (final String[] c : new String[][] {
+        { "text/html", "<![CDATA[p { color: red }]]>" },
+        { "text/html; charset=utf-8", "<![CDATA[p { color: red }]]>" },
+        { "application/xhtml+xml", "p { color: red }" },
+        { "application/xhtml+xml; charset=utf-8", "p { color: red }" },
+        { "APPLICATION/XHTML+XML; charset=UTF-8", "p { color: red }" },
+        { "image/svg+xml; charset=utf-8", "p { color: red }" }
+    }) {
       final HTMLDocumentImpl doc = new HTMLDocumentImpl(new FakeUserAgentContext(), null, null, TEST_URI, c[0]);
       final HTMLElementImpl target = (HTMLElementImpl) doc.createElement("div");
       target.setInnerHTML(fragment);

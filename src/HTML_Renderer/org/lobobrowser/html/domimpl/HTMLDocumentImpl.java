@@ -488,6 +488,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
       this.setTitle(null);
       this.setBaseURI(null);
       this.setDefaultTarget(null);
+      this.setDoctype(null);
       this.styleSheetManager.invalidateStyles();
       reader = this.reader;
     }
@@ -496,7 +497,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
         final ErrorHandler errorHandler = new LocalErrorHandler();
         final String systemId = this.documentURI;
         final String publicId = systemId;
-        final HtmlParser parser = new HtmlParser(this.ucontext, this, errorHandler, publicId, systemId, isXML(), true);
+        final HtmlParser parser = new HtmlParser(this.ucontext, this, errorHandler, publicId, systemId, isXMLContentType(), true);
         parser.parse(reader);
       } finally {
         if (closeReader) {
@@ -519,12 +520,35 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   }
 
   /**
-   * Whether the document was served as XML. Unlike {@link #isXML()}, this does not change when an XHTML DOCTYPE is read, so it matches
-   * what the parser sees when the document is loaded.
+   * Whether the document was served with an XML MIME type (<code>application/xml</code>,
+   * <code>text/xml</code>, or <code>*+xml</code> such as <code>application/xhtml+xml</code> and
+   * <code>image/svg+xml</code>). Unlike {@link #isXML()}, this does not change when an XHTML
+   * DOCTYPE is read, so it matches what the parser sees when the document is loaded.
    */
   @HideFromJS
   public boolean isXMLContentType() {
-    return "application/xhtml+xml".equals(contentType);
+    return isXMLContentType(contentType);
+  }
+
+  /**
+   * Whether the given HTTP Content-Type or MIME type identifies an XML document, ignoring
+   * parameters and ASCII case.
+   */
+  @HideFromJS
+  public static boolean isXMLContentType(final String contentType) {
+    if (contentType == null) {
+      return false;
+    }
+    final int semi = contentType.indexOf(';');
+    final String essence = (semi == -1 ? contentType : contentType.substring(0, semi)).trim().toLowerCase(Locale.ROOT);
+    if ("application/xml".equals(essence) || "text/xml".equals(essence)) {
+      return true;
+    }
+    final int slash = essence.indexOf('/');
+    return (slash > 0)
+        && (essence.indexOf('/', slash + 1) == -1)
+        && essence.endsWith("+xml")
+        && (essence.length() - slash - 1 > "+xml".length());
   }
 
   public void close() {
@@ -1405,7 +1429,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     @Override
     public void write(final String text) throws IOException {
       super.write(text);
-      if ("".equals(text)) {
+      if ((text != null) && !text.isEmpty()) {
         openBufferChanged(text);
       }
     }

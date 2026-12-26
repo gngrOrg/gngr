@@ -1026,8 +1026,8 @@ public class HtmlParser {
       throws IOException, SAXException {
     int intCh;
     int pendingCh = NO_PENDING_CHAR;
-    final StringBuffer text = new StringBuffer();
-    final StringBuffer sb = new StringBuffer();
+    final StringBuffer text = addTextNode ? new StringBuffer() : null;
+    final StringBuffer sb = addTextNode ? new StringBuffer() : null;
     while ((intCh = (pendingCh != NO_PENDING_CHAR) ? pendingCh : reader.read()) != -1) {
       pendingCh = NO_PENDING_CHAR;
       char ch = (char) intCh;
@@ -1051,7 +1051,9 @@ public class HtmlParser {
                   }
                   return TOKEN_END_ELEMENT;
                 } else {
-                  tempBuffer.append(ch);
+                  if (addTextNode) {
+                    tempBuffer.append(ch);
+                  }
                   break INNER;
                 }
               } else if (ch == '<') {
@@ -1061,8 +1063,13 @@ public class HtmlParser {
                 tempBuffer.append(ch);
               }
             }
-            sb.append("</");
-            sb.append(tempBuffer);
+            if (addTextNode) {
+              sb.append("</");
+              sb.append(tempBuffer);
+            }
+            if (intCh == -1) {
+              pendingCh = -1;
+            }
           } else if (ch == '!' && isXML) {
             int matched = 0;
             int next = -1;
@@ -1076,23 +1083,34 @@ public class HtmlParser {
             if (matched == CDATA_START.length()) {
               if (addTextNode) {
                 text.append(decodeEntities ? entityDecode(sb) : sb);
+                sb.setLength(0);
               }
-              sb.setLength(0);
-              readCData(reader, text);
+              if (!readCData(reader, text)) {
+                pendingCh = -1;
+              }
             } else {
-              sb.append("<!");
-              sb.append(CDATA_START, 0, matched);
+              if (addTextNode) {
+                sb.append("<!");
+                sb.append(CDATA_START, 0, matched);
+              }
               pendingCh = next;
             }
           } else {
-            sb.append('<');
+            if (addTextNode) {
+              sb.append('<');
+            }
             pendingCh = intCh;
           }
         } else {
-          sb.append('<');
+          if (addTextNode) {
+            sb.append('<');
+          }
+          pendingCh = -1;
         }
       } else {
-        sb.append(ch);
+        if (addTextNode) {
+          sb.append(ch);
+        }
       }
     }
     this.justReadTagBegin = false;
@@ -1112,7 +1130,7 @@ public class HtmlParser {
     }
   }
 
-  private static void readCData(LineNumberReader reader, StringBuffer sb) throws IOException {
+  private static boolean readCData(final LineNumberReader reader, final StringBuffer sb) throws IOException {
     int pendingBrackets = 0;
     int intCh;
     while ((intCh = reader.read()) != -1) {
@@ -1121,17 +1139,23 @@ public class HtmlParser {
         pendingBrackets++;
       } else if (ch == '>' && pendingBrackets >= 2) {
         appendBrackets(sb, pendingBrackets - 2);
-        return;
+        return true;
       } else {
         appendBrackets(sb, pendingBrackets);
         pendingBrackets = 0;
-        sb.append(ch);
+        if (sb != null) {
+          sb.append(ch);
+        }
       }
     }
     appendBrackets(sb, pendingBrackets);
+    return false;
   }
 
-  private static void appendBrackets(StringBuffer sb, int count) {
+  private static void appendBrackets(final StringBuffer sb, final int count) {
+    if (sb == null) {
+      return;
+    }
     for (int i = 0; i < count; i++) {
       sb.append(']');
     }

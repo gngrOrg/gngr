@@ -156,7 +156,8 @@ public final class HtmlClientlet implements Clientlet {
       final HtmlPanel panel = rcontext.getHtmlPanel();
       // Create a listener that will switch to rendering when appropriate.
       final HtmlContent content = new HtmlContent(document, panel, rin, charset);
-      final boolean detectHttpEquivCharset = (httpEquivData == null) && !charsetProvided && !isXmlMimeType(response.getMimeType());
+      final boolean detectHttpEquivCharset = (httpEquivData == null) && !charsetProvided
+          && !HTMLDocumentImpl.isXMLContentType(response.getMimeType());
       final LocalDocumentNotificationListener listener = new LocalDocumentNotificationListener(document, panel, rcontext, cc, content,
           detectHttpEquivCharset, charset, charsetProvided, responseURL, rin);
       document.addDocumentNotificationListener(listener);
@@ -250,17 +251,6 @@ public final class HtmlClientlet implements Clientlet {
     } catch (final Exception err) {
       throw new ClientletException(err);
     }
-  }
-
-  private static boolean isXmlMimeType(final String mimeType) {
-    if (mimeType == null) {
-      return false;
-    }
-    final String lower = mimeType.toLowerCase(Locale.ROOT);
-    return "application/xhtml+xml".equals(lower)
-        || "application/xml".equals(lower)
-        || "text/xml".equals(lower)
-        || lower.endsWith("+xml");
   }
 
   private static String extractCharset(final java.net.URL responseURL, final String contentType) {
