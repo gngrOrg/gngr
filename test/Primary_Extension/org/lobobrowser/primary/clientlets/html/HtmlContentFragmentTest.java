@@ -113,9 +113,11 @@ class HtmlContentFragmentTest {
     assertEquals(fragmentUrl, doc.getDocumentURL());
     assertEquals("https://example.com/page.html#target", doc.getDocumentURI());
 
+    final RBlock rootBlock = assertInstanceOf(RBlock.class, panel.getBlockRenderable());
     final RBlock htmlBlock = assertInstanceOf(RBlock.class,
         ((HTMLElementImpl) doc.getDocumentElement()).getUINode());
     final int expectedScroll = HtmlValues.getPixelSize("900px", null, 0);
-    assertTrue(Math.abs(-htmlBlock.getRBlockViewport().getY() - expectedScroll) <= 2);
+    assertTrue(Math.abs(-rootBlock.getRBlockViewport().getY() - expectedScroll) <= 2);
+    assertFalse(htmlBlock.hasVScrollBar());
   }
 }

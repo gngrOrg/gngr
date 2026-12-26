@@ -45,6 +45,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.style.BlockRenderState;
@@ -52,6 +53,8 @@ import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.RenderThreadState;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.CollectionUtilities;
+import org.w3c.dom.Element;
+import org.w3c.dom.html.HTMLBodyElement;
 import org.w3c.dom.html.HTMLDocument;
 import org.w3c.dom.html.HTMLHtmlElement;
 
@@ -495,18 +498,60 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     final int paddingTotalWidth = paddingInsets.left + paddingInsets.right;
     final int paddingTotalHeight = paddingInsets.top + paddingInsets.bottom;
 
+    final boolean isHtmlElem = getModelNode() instanceof HTMLHtmlElement;
+    final boolean rootHandlesH = this.rootHandlesViewportOverflow(true);
+    final boolean rootHandlesV = this.rootHandlesViewportOverflow(false);
+
     int overflowX = this.overflowX;
-    if (overflowX == RenderState.OVERFLOW_NONE) {
-      overflowX = defaultOverflowX;
-    }
     int overflowY = this.overflowY;
-    if (overflowY == RenderState.OVERFLOW_NONE) {
-      overflowY = defaultOverflowY;
+    if (this.modelNode instanceof HTMLDocument) {
+      if (overflowX == RenderState.OVERFLOW_NONE) {
+        overflowX = this.resolveDocumentViewportOverflow(defaultOverflowX, true);
+      }
+      if (overflowY == RenderState.OVERFLOW_NONE) {
+        overflowY = this.resolveDocumentViewportOverflow(defaultOverflowY, false);
+      }
+      this.overflowX = overflowX;
+      this.overflowY = overflowY;
+    } else if (isHtmlElem) {
+      if (rootHandlesH) {
+        overflowX = RenderState.OVERFLOW_VISIBLE;
+        this.overflowX = overflowX;
+      } else if (overflowX == RenderState.OVERFLOW_NONE) {
+        overflowX = defaultOverflowX;
+      }
+      if (rootHandlesV) {
+        overflowY = RenderState.OVERFLOW_VISIBLE;
+        this.overflowY = overflowY;
+      } else if (overflowY == RenderState.OVERFLOW_NONE) {
+        overflowY = defaultOverflowY;
+      }
+    } else if (this.modelNode instanceof HTMLBodyElement) {
+      if (this.bodyOverflowPropagatedToViewport(true)) {
+        overflowX = RenderState.OVERFLOW_VISIBLE;
+        this.overflowX = overflowX;
+      } else if (overflowX == RenderState.OVERFLOW_NONE) {
+        overflowX = defaultOverflowX;
+      }
+      if (this.bodyOverflowPropagatedToViewport(false)) {
+        overflowY = RenderState.OVERFLOW_VISIBLE;
+        this.overflowY = overflowY;
+      } else if (overflowY == RenderState.OVERFLOW_NONE) {
+        overflowY = defaultOverflowY;
+      }
+    } else {
+      if (overflowX == RenderState.OVERFLOW_NONE) {
+        overflowX = defaultOverflowX;
+      }
+      if (overflowY == RenderState.OVERFLOW_NONE) {
+        overflowY = defaultOverflowY;
+      }
     }
     final boolean vauto = overflowY == RenderState.OVERFLOW_AUTO;
     boolean hscroll = overflowX == RenderState.OVERFLOW_SCROLL;
     final boolean hauto = overflowX == RenderState.OVERFLOW_AUTO;
     final boolean hhidden = overflowX == RenderState.OVERFLOW_HIDDEN;
+    final boolean vhidden = overflowY == RenderState.OVERFLOW_HIDDEN;
     boolean vscroll = overflowY == RenderState.OVERFLOW_SCROLL;
 
     Insets insets = this.getInsetsMarginBorder(hscroll, vscroll);
@@ -526,7 +571,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     final Integer rawMaxHeight = (forcedH != null || ignoreH) ? null : getDeclaredMaxHeight(renderState, percentBaseHeight);
     final Integer declaredMaxHeight = rawMaxHeight == null ? null : Integer.valueOf(adjustHeightForBoxSizing(rs, rawMaxHeight));
 
-    final boolean isHtmlElem = getModelNode() instanceof HTMLHtmlElement;
     final Integer dw;
     final Integer dh;
     int declaredWidth;
@@ -655,8 +699,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       insetsTotalHeight = insets.top + insets.bottom;
     }
 
-    final int bodyWidth = bodyLayout.width;
-    final int bodyHeight = bodyLayout.height;
+    int bodyWidth = bodyLayout.width;
+    int bodyHeight = bodyLayout.height;
 
     if (!suppressAutoMargins && (declaredHeight == -1) && (bodyHeight == 0) && !(collapseTopMargin || collapseBottomMargin)) {
       if ((paddingInsets.top == 0) && (paddingInsets.bottom == 0) && (borderInsets.top == 0) && (borderInsets.bottom == 0)) {
@@ -704,9 +748,22 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       if (isHtmlElem) {
         prelimBlockHeight = bodyLayout.getVisualHeight() + insetsTotalHeight;
       } else {
+        final boolean wasVScroll = vscroll;
         vscroll = true;
         insets = this.getInsetsMarginBorder(hscroll, vscroll);
         insetsTotalWidth = insets.left + insets.right;
+        if (!wasVScroll) {
+          desiredViewportWidth = tentativeWidth - insetsTotalWidth;
+          if (blockFloatBounds != null) {
+            viewportFloatBounds = new ShiftedFloatingBounds(blockFloatBounds, -insets.left, -insets.right, -insets.top);
+          }
+          this.clearGUIComponents();
+          bodyLayout.layout(desiredViewportWidth, desiredViewportHeight, paddingInsets, -1, viewportFloatBounds, sizeOnly);
+          bodyWidth = bodyLayout.width;
+          bodyHeight = bodyLayout.height;
+          prelimBlockWidth = bodyWidth + insetsTotalWidth;
+          prelimBlockHeight = bodyHeight + insetsTotalHeight;
+        }
       }
     }
 
@@ -738,8 +795,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
     if (adjDeclaredHeight == -1) {
       resultingHeight = expandHeight ? Math.max(prelimBlockHeight, tentativeHeight) : prelimBlockHeight;
-      if (vscroll && (resultingHeight > tentativeHeight)) {
-        resultingHeight = Math.max(tentativeHeight, SCROLL_BAR_THICKNESS);
+      if ((tentativeHeight > 0) && (vscroll || (vhidden && expandHeight)) && (resultingHeight > tentativeHeight)) {
+        resultingHeight = vscroll ? Math.max(tentativeHeight, SCROLL_BAR_THICKNESS) : tentativeHeight;
       }
     } else {
       // resultingHeight = visibleY ? Math.max(prelimBlockHeight, adjDeclaredHeight) : adjDeclaredHeight;
@@ -815,12 +872,6 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
         final int checkH = isHtmlElem
             ? Math.max(curInnerH, Math.max(0, availHeight - insets.top - insets.bottom))
             : curInnerH;
-        final boolean rootHandlesH = isHtmlElem && (this.container instanceof RBlock)
-            && ((((RBlock) this.container).defaultOverflowX == RenderState.OVERFLOW_AUTO)
-                || (((RBlock) this.container).defaultOverflowX == RenderState.OVERFLOW_SCROLL));
-        final boolean rootHandlesV = isHtmlElem && (this.container instanceof RBlock)
-            && ((((RBlock) this.container).defaultOverflowY == RenderState.OVERFLOW_AUTO)
-                || (((RBlock) this.container).defaultOverflowY == RenderState.OVERFLOW_SCROLL));
         final boolean needH = hauto && !hscroll && !rootHandlesH && (bodyLayout.getVisualWidth() > checkW);
         final boolean needV = vauto && !vscroll && !rootHandlesV && (bodyLayout.getVisualHeight() > checkH);
         if ((!needH && !needV) || (delayedPass >= 2)) {
@@ -1808,6 +1859,70 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     }
   }*/
 
+  private static int getElementOverflow(final Element el, final boolean horizontal) {
+    if (el instanceof HTMLElementImpl) {
+      final RenderState rs = ((HTMLElementImpl) el).getRenderState();
+      if (rs != null) {
+        return horizontal ? rs.getOverflowX() : rs.getOverflowY();
+      }
+    }
+    return RenderState.OVERFLOW_NONE;
+  }
+
+  private int resolveDocumentViewportOverflow(final int defaultOverflow, final boolean horizontal) {
+    if (defaultOverflow != RenderState.OVERFLOW_AUTO) {
+      return defaultOverflow;
+    }
+    if (!(this.modelNode instanceof HTMLDocumentImpl)) {
+      return defaultOverflow;
+    }
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.modelNode;
+    int propagated = getElementOverflow(doc.getDocumentElement(), horizontal);
+    if ((propagated == RenderState.OVERFLOW_NONE) || (propagated == RenderState.OVERFLOW_VISIBLE)) {
+      propagated = getElementOverflow(doc.getBody(), horizontal);
+    }
+    if ((propagated == RenderState.OVERFLOW_HIDDEN) || (propagated == RenderState.OVERFLOW_SCROLL)) {
+      return propagated;
+    }
+    return defaultOverflow;
+  }
+
+  private boolean rootHandlesViewportOverflow(final boolean horizontal) {
+    if (!(this.modelNode instanceof HTMLHtmlElement) || !(this.container instanceof RBlock)) {
+      return false;
+    }
+    final RBlock parentBlock = (RBlock) this.container;
+    if (!(parentBlock.getModelNode() instanceof HTMLDocument)) {
+      return false;
+    }
+    final int parentDefault = horizontal ? parentBlock.defaultOverflowX : parentBlock.defaultOverflowY;
+    return parentDefault != RenderState.OVERFLOW_NONE;
+  }
+
+  private boolean bodyOverflowPropagatedToViewport(final boolean horizontal) {
+    if (!(this.modelNode instanceof HTMLBodyElement) || !(this.container instanceof RBlock)) {
+      return false;
+    }
+    final RBlock htmlBlock = (RBlock) this.container;
+    if (!(htmlBlock.getModelNode() instanceof HTMLHtmlElement) || !(htmlBlock.container instanceof RBlock)) {
+      return false;
+    }
+    final RBlock rootBlock = (RBlock) htmlBlock.container;
+    if (!(rootBlock.getModelNode() instanceof HTMLDocument)) {
+      return false;
+    }
+    final int rootDefault = horizontal ? rootBlock.defaultOverflowX : rootBlock.defaultOverflowY;
+    if (rootDefault != RenderState.OVERFLOW_AUTO) {
+      return false;
+    }
+    final int htmlOverflow = getElementOverflow((Element) htmlBlock.getModelNode(), horizontal);
+    if ((htmlOverflow != RenderState.OVERFLOW_NONE) && (htmlOverflow != RenderState.OVERFLOW_VISIBLE)) {
+      return false;
+    }
+    final int bodyOverflow = getElementOverflow((Element) this.modelNode, horizontal);
+    return (bodyOverflow == RenderState.OVERFLOW_HIDDEN) || (bodyOverflow == RenderState.OVERFLOW_SCROLL);
+  }
+
   public int getDefaultOverflowX() {
     return defaultOverflowX;
   }
@@ -1817,11 +1932,25 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
   }
 
   public void setDefaultOverflowX(final int defaultOverflowX) {
-    this.defaultOverflowX = defaultOverflowX;
+    if (this.defaultOverflowX != defaultOverflowX) {
+      this.defaultOverflowX = defaultOverflowX;
+      this.clearLayoutCache();
+      final RBlock htmlBlock = this.findRootHtmlBlock();
+      if (htmlBlock != null) {
+        htmlBlock.clearLayoutCache();
+      }
+    }
   }
 
   public void setDefaultOverflowY(final int defaultOverflowY) {
-    this.defaultOverflowY = defaultOverflowY;
+    if (this.defaultOverflowY != defaultOverflowY) {
+      this.defaultOverflowY = defaultOverflowY;
+      this.clearLayoutCache();
+      final RBlock htmlBlock = this.findRootHtmlBlock();
+      if (htmlBlock != null) {
+        htmlBlock.clearLayoutCache();
+      }
+    }
   }
 
   IntrinsicWidths getContentIntrinsicWidths() {

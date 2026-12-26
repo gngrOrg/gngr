@@ -1,6 +1,7 @@
 package org.lobobrowser.html.gui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -181,13 +182,15 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:600px'>bottom</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
-    assertTrue(htmlBlock.isScrollable());
-    assertEquals(0, scrollOffsetY(htmlBlock));
+    assertTrue(rootBlock.isScrollable());
+    assertFalse(htmlBlock.isScrollable());
+    assertEquals(0, scrollOffsetY(rootBlock));
 
     // Scroll down to #s2
     scrollToFragmentOnEdt(lp.panel, "s2");
-    final int s2Scroll = scrollOffsetY(htmlBlock);
+    final int s2Scroll = scrollOffsetY(rootBlock);
     assertTrue(Math.abs(s2Scroll - px(1050)) <= 2,
         "Expected scroll near " + px(1050) + " for #s2, was " + s2Scroll);
     SwingUtilities.invokeAndWait(() -> {
@@ -198,23 +201,23 @@ class HtmlBlockPanelScrollTest {
 
     // Missing fragment must preserve current scroll offset
     scrollToFragmentOnEdt(lp.panel, "does-not-exist");
-    assertEquals(s2Scroll, scrollOffsetY(htmlBlock));
+    assertEquals(s2Scroll, scrollOffsetY(rootBlock));
 
     // Scroll back up to #s1
     scrollToFragmentOnEdt(lp.panel, "s1");
-    final int s1Scroll = scrollOffsetY(htmlBlock);
+    final int s1Scroll = scrollOffsetY(rootBlock);
     assertTrue(Math.abs(s1Scroll - px(400)) <= 2 && s1Scroll < s2Scroll,
         "Expected scroll near " + px(400) + " for #s1, was " + s1Scroll);
 
     // Empty fragment scrolls to top
     scrollToFragmentOnEdt(lp.panel, "");
-    assertEquals(0, scrollOffsetY(htmlBlock));
+    assertEquals(0, scrollOffsetY(rootBlock));
 
     // Scroll down again then #TOP scrolls back to top
     scrollToFragmentOnEdt(lp.panel, "s2");
-    assertTrue(scrollOffsetY(htmlBlock) > 0);
+    assertTrue(scrollOffsetY(rootBlock) > 0);
     scrollToFragmentOnEdt(lp.panel, "TOP");
-    assertEquals(0, scrollOffsetY(htmlBlock));
+    assertEquals(0, scrollOffsetY(rootBlock));
   }
 
   @Test
@@ -243,13 +246,16 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:500px'>outer tail</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
     final RBlock scrollerBlock = rblockFor(lp.doc.getElementById("scroller"));
+    assertTrue(rootBlock.isScrollable());
+    assertFalse(htmlBlock.isScrollable());
     assertTrue(scrollerBlock.isScrollable());
 
     scrollToFragmentOnEdt(lp.panel, "nested");
     assertTrue(scrollOffsetY(scrollerBlock) >= px(200), "Inner scroller should scroll to #nested");
-    assertTrue(scrollOffsetY(htmlBlock) >= px(300), "Outer document should scroll #scroller into view");
+    assertTrue(scrollOffsetY(rootBlock) >= px(300), "Outer document should scroll #scroller into view");
   }
 
   @Test
@@ -268,22 +274,24 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:800px'>tail</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/page.html", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    assertFalse(htmlBlock.isScrollable());
 
     scrollToFragmentOnEdt(lp.panel, "empty-anchor");
-    final int anchorScroll = scrollOffsetY(htmlBlock);
+    final int anchorScroll = scrollOffsetY(rootBlock);
     assertTrue(anchorScroll >= px(350));
 
     scrollToFragmentOnEdt(lp.panel, "inline");
-    final int inlineScroll = scrollOffsetY(htmlBlock);
+    final int inlineScroll = scrollOffsetY(rootBlock);
     assertTrue(inlineScroll > anchorScroll);
 
     scrollToFragmentOnEdt(lp.panel, "rel");
-    final int relScroll = scrollOffsetY(htmlBlock);
+    final int relScroll = scrollOffsetY(rootBlock);
     assertTrue(relScroll > inlineScroll);
 
     scrollToFragmentOnEdt(lp.panel, "abs");
-    final int absScroll = scrollOffsetY(htmlBlock);
+    final int absScroll = scrollOffsetY(rootBlock);
     assertTrue(absScroll > relScroll);
     SwingUtilities.invokeAndWait(() -> {
       final Rectangle bounds = lp.panel.getNodeBounds(lp.doc.getElementById("abs"), false);
@@ -292,7 +300,7 @@ class HtmlBlockPanelScrollTest {
     });
 
     scrollToFragmentOnEdt(lp.panel, "hidden");
-    assertEquals(absScroll, scrollOffsetY(htmlBlock));
+    assertEquals(absScroll, scrollOffsetY(rootBlock));
   }
 
   @Test
@@ -303,8 +311,10 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:500px'>tail</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/page.html#s2", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
-    assertTrue(Math.abs(scrollOffsetY(htmlBlock) - px(900)) <= 2);
+    assertFalse(htmlBlock.isScrollable());
+    assertTrue(Math.abs(scrollOffsetY(rootBlock) - px(900)) <= 2);
   }
 
   @Test
@@ -337,42 +347,44 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:600px'>tail</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/table.html", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
+    assertFalse(htmlBlock.isScrollable());
     final Element textRow = lp.doc.getElementById("text-row");
     final Element emptyRow = lp.doc.getElementById("empty-row");
     final Element tbody = lp.doc.getElementById("body-rows");
 
     // START alignment on text row
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(textRow, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
-    final int textStartScroll = scrollOffsetY(htmlBlock);
+    final int textStartScroll = scrollOffsetY(rootBlock);
     assertTrue(Math.abs(textStartScroll - px(500)) <= 4,
         "Expected scroll near " + px(500) + " for #text-row, was " + textStartScroll);
 
     // START alignment on empty-cell row
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
-    final int emptyStartScroll = scrollOffsetY(htmlBlock);
+    final int emptyStartScroll = scrollOffsetY(rootBlock);
     assertTrue(emptyStartScroll > textStartScroll,
         "Empty-cell <tr> should scroll past #text-row, was " + emptyStartScroll);
 
     // END alignment puts bottom of #empty-row at bottom of viewport (differs from START)
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.END, ScrollLogicalPosition.NEAREST));
-    final int emptyEndScroll = scrollOffsetY(htmlBlock);
+    final int emptyEndScroll = scrollOffsetY(rootBlock);
     assertTrue(emptyEndScroll < emptyStartScroll,
         "END alignment should scroll less than START for a short row, was " + emptyEndScroll);
 
     // CENTER alignment places it between END and START
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.CENTER, ScrollLogicalPosition.NEAREST));
-    final int emptyCenterScroll = scrollOffsetY(htmlBlock);
+    final int emptyCenterScroll = scrollOffsetY(rootBlock);
     assertTrue(emptyCenterScroll > emptyEndScroll && emptyCenterScroll < emptyStartScroll,
         "CENTER alignment should be between END and START, was " + emptyCenterScroll);
 
     // NEAREST when #empty-row is already visible preserves current scroll
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(emptyRow, ScrollLogicalPosition.NEAREST, ScrollLogicalPosition.NEAREST));
-    assertEquals(emptyCenterScroll, scrollOffsetY(htmlBlock));
+    assertEquals(emptyCenterScroll, scrollOffsetY(rootBlock));
 
     // tbody target scrolls cleanly to top of tbody
     SwingUtilities.invokeAndWait(() -> lp.panel.scrollTo(tbody, ScrollLogicalPosition.START, ScrollLogicalPosition.NEAREST));
-    assertTrue(Math.abs(scrollOffsetY(htmlBlock) - textStartScroll) <= 4);
+    assertTrue(Math.abs(scrollOffsetY(rootBlock) - textStartScroll) <= 4);
   }
 
   @Test
@@ -387,16 +399,19 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:400px'>outer tail</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/flex-frag.html", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
     final ScrollableRenderable flexScroller = assertInstanceOf(ScrollableRenderable.class,
         ((HTMLElementImpl) lp.doc.getElementById("flexScroller")).getUINode());
+    assertTrue(rootBlock.isScrollable());
+    assertFalse(htmlBlock.isScrollable());
     assertTrue(flexScroller.isScrollable());
 
     scrollToFragmentOnEdt(lp.panel, "flexTarget");
     assertTrue(-flexScroller.getScrollContentOrigin().y >= px(200),
         "Inner RFlex should scroll to #flexTarget, originY=" + flexScroller.getScrollContentOrigin().y);
-    assertTrue(scrollOffsetY(htmlBlock) >= px(200),
-        "Outer document should scroll #flexScroller into view, offset=" + scrollOffsetY(htmlBlock));
+    assertTrue(scrollOffsetY(rootBlock) >= px(200),
+        "Outer document should scroll #flexScroller into view, offset=" + scrollOffsetY(rootBlock));
   }
 
   @Test
@@ -409,19 +424,22 @@ class HtmlBlockPanelScrollTest {
         + "<div style='height:500px'>outer tail</div>"
         + "</body></html>";
     final LaidOutPanel lp = createAndLayout("https://example.com/flex-wheel.html", html);
+    final RBlock rootBlock = lp.panel.rblock;
     final RBlock htmlBlock = rblockFor(lp.doc.getDocumentElement());
     final ScrollableRenderable flexScroller = assertInstanceOf(ScrollableRenderable.class,
         ((HTMLElementImpl) lp.doc.getElementById("flexScroller")).getUINode());
+    assertTrue(rootBlock.isScrollable());
+    assertFalse(htmlBlock.isScrollable());
     assertTrue(flexScroller.isScrollable());
     assertEquals(0, flexScroller.getScrollContentOrigin().y);
-    assertEquals(0, scrollOffsetY(htmlBlock));
+    assertEquals(0, scrollOffsetY(rootBlock));
 
     // Wheel down inside RFlex scrolls RFlex without scrolling outer document
     SwingUtilities.invokeAndWait(() -> lp.panel.dispatchEvent(new MouseWheelEvent(
         lp.panel, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0,
         50, 50, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 2, 1)));
     assertTrue(flexScroller.getScrollContentOrigin().y < 0, "Expected RFlex to scroll on wheel down");
-    assertEquals(0, scrollOffsetY(htmlBlock));
+    assertEquals(0, scrollOffsetY(rootBlock));
 
     // Scroll RFlex to bottom, then wheel down must bubble to outer document
     SwingUtilities.invokeAndWait(() -> {
@@ -430,7 +448,7 @@ class HtmlBlockPanelScrollTest {
           lp.panel, MouseEvent.MOUSE_WHEEL, System.currentTimeMillis(), 0,
           50, 50, 0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 3, 1));
     });
-    assertTrue(scrollOffsetY(htmlBlock) > 0, "Expected wheel to bubble to outer document at RFlex bottom");
+    assertTrue(scrollOffsetY(rootBlock) > 0, "Expected wheel to bubble to outer document at RFlex bottom");
   }
 
   @Test

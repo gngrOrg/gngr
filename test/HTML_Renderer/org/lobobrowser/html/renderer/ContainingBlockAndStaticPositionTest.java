@@ -444,10 +444,11 @@ class ContainingBlockAndStaticPositionTest {
         "Static position inside scrolled intermediate container should shift by scroll offset");
 
     final RBlock htmlBlock = assertInstanceOf(RBlock.class, ((HTMLElementImpl) doc.getDocumentElement()).getUINode());
-    assertTrue(htmlBlock.hasVScrollBar(), "HTML viewport should have vertical scrollbar");
+    assertTrue(root.hasVScrollBar(), "Root viewport should have vertical scrollbar");
+    assertFalse(htmlBlock.hasVScrollBar(), "HTML element should not duplicate root vertical scrollbar");
     final int fixedUnscrolledY = renderable(doc, "fixedStatic").getY();
-    assertTrue(htmlBlock.scrollVerticalTo(htmlBlock.bodyLayout.getY() - 100));
-    htmlBlock.invalidateLayoutUpTree();
+    assertTrue(root.scrollVerticalTo(root.bodyLayout.getY() - 100));
+    root.invalidateLayoutUpTree();
     root.layout(500, 400, true, true, null, false);
     final int fixedScrolledY = renderable(doc, "fixedStatic").getY();
     assertEquals(fixedUnscrolledY - 100, fixedScrolledY,
@@ -516,8 +517,10 @@ class ContainingBlockAndStaticPositionTest {
     assertEquals(cbFlex.getHeight() - flexMB.bottom - px(14), absInFlex.getY());
 
     final RBlock htmlBlock = assertInstanceOf(RBlock.class, ((HTMLElementImpl) doc.getDocumentElement()).getUINode());
-    assertTrue(htmlBlock.hasHScrollBar(), "Root HTML block should have horizontal scrollbar");
-    assertTrue(htmlBlock.hasVScrollBar(), "Root HTML block should have vertical scrollbar");
+    assertTrue(root.hasHScrollBar(), "Root viewport should have horizontal scrollbar");
+    assertTrue(root.hasVScrollBar(), "Root viewport should have vertical scrollbar");
+    assertFalse(htmlBlock.hasHScrollBar(), "HTML element should not duplicate root horizontal scrollbar");
+    assertFalse(htmlBlock.hasVScrollBar(), "HTML element should not duplicate root vertical scrollbar");
     final BaseElementRenderable fixedCorner = renderable(doc, "fixedCorner");
     assertEquals(500 - sb - px(24), fixedCorner.getX());
     assertEquals(400 - sb - px(16), fixedCorner.getY());
