@@ -318,6 +318,42 @@ public class PlatformInit {
     return releaseDatePlusTimeout.before(new Date(currentTimeMillis));
   }
 
+  public String getReleaseMajorVersion() {
+    String versionString;
+    synchronized (this.relProps) {
+      versionString = this.relProps.getProperty(RELEASE_VERSION_STRING);
+      if (versionString == null) {
+        try (final InputStream relStream = getClass().getResourceAsStream("/properties/release.properties")) {
+          if (relStream != null) {
+            this.relProps.load(relStream);
+            versionString = this.relProps.getProperty(RELEASE_VERSION_STRING);
+          } else {
+            Logger.getLogger(PlatformInit.class.getName()).warning("Unable to locate /properties/release.properties.");
+          }
+        } catch (final IOException ioe) {
+          Logger.getLogger(PlatformInit.class.getName()).log(Level.WARNING, "Unable to read /properties/release.properties.", ioe);
+        }
+      }
+    }
+    return extractMajorVersion(versionString);
+  }
+
+  static String extractMajorVersion(final @Nullable String versionString) {
+    if (versionString == null) {
+      return "0";
+    }
+    final String trimmed = versionString.trim();
+    int end = 0;
+    while (end < trimmed.length()) {
+      final char c = trimmed.charAt(end);
+      if ((c < '0') || (c > '9')) {
+        break;
+      }
+      end++;
+    }
+    return end > 0 ? trimmed.substring(0, end) : "0";
+  }
+
   private void checkReleaseDate() {
     checkReleaseDate(System.currentTimeMillis());
   }

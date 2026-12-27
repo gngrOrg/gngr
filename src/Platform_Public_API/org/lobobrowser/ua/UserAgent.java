@@ -22,6 +22,8 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 package org.lobobrowser.ua;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 /**
  * Represents the user agent, browser or clientlet engine.
  *
@@ -56,9 +58,10 @@ public interface UserAgent {
   public String getInfoUrl();
 
   /**
-   * Gets the value the User-Agent header should be set to.
+   * Gets the value the User-Agent header should be set to, or {@code null} if
+   * the User-Agent header should be omitted.
    */
-  public String getUserAgentString();
+  public @Nullable String getUserAgentString();
 
   // (unavalilable for now)
   // /**

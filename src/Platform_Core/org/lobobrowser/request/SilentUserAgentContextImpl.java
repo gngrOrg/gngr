@@ -90,7 +90,8 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
    * @see org.xamjwg.html.HtmlParserContext#getUserAgent()
    */
   public String getUserAgent() {
-    return "";
+    final String ua = UserAgentImpl.getInstance().getUserAgentString();
+    return ua != null ? ua : "";
   }
 
   /*

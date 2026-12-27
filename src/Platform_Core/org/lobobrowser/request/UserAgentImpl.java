@@ -23,7 +23,12 @@
  */
 package org.lobobrowser.request;
 
+import org.eclipse.jdt.annotation.Nullable;
+import org.lobobrowser.main.PlatformInit;
+import org.lobobrowser.settings.GeneralSettings;
+import org.lobobrowser.settings.UserAgentMode;
 import org.lobobrowser.ua.UserAgent;
+import org.lobobrowser.util.SecurityUtil;
 
 /**
  * @author J. H. S.
@@ -42,16 +47,14 @@ public class UserAgentImpl implements UserAgent {
   }
 
   private static final String UAName = "";
-  private static final String UAMajorVersion = "";
   private static final String UAMinorVersion = "";
-  private static final String UAString = ""; // TODO: Update to UAName + "/" + UAMajorVersion
 
   public String getName() {
     return UAName;
   }
 
   public String getMajorVersion() {
-    return UAMajorVersion;
+    return PlatformInit.getInstance().getReleaseMajorVersion();
   }
 
   public String getMinorVersion() {
@@ -62,15 +65,44 @@ public class UserAgentImpl implements UserAgent {
     return this.getMajorVersion() + "." + this.getMinorVersion();
   }
 
-  // private volatile String textValue = null;
+  public String getGngrVersionUserAgent() {
+    return "gngr.info/" + this.getMajorVersion();
+  }
 
-  public String getUserAgentString() {
-    return UAString;
+  static @Nullable String resolveUserAgentString(
+      final @Nullable UserAgentMode mode,
+      final @Nullable String customUserAgent,
+      final String gngrVersionUserAgent) {
+    if (mode == null) {
+      return "";
+    }
+    switch (mode) {
+    case NONE:
+      return null;
+    case EMPTY:
+      return "";
+    case GNGR_VERSION:
+      return gngrVersionUserAgent;
+    case CUSTOM:
+      return customUserAgent != null ? customUserAgent : "";
+    default:
+      return "";
+    }
+  }
+
+  @Override
+  public @Nullable String getUserAgentString() {
+    final GeneralSettings settings = SecurityUtil.doPrivileged(GeneralSettings::getInstance);
+    return resolveUserAgentString(
+        settings.getUserAgentMode(),
+        settings.getCustomUserAgent(),
+        this.getGngrVersionUserAgent());
   }
 
   @Override
   public String toString() {
-    return this.getUserAgentString();
+    final String ua = this.getUserAgentString();
+    return ua != null ? ua : "";
   }
 
   /**

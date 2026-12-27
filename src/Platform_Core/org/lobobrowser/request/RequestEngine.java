@@ -513,7 +513,10 @@ public final class RequestEngine {
       final String requestMethod,
       final URL lastRequestURL, final RequestHandler rhandler) throws ProtocolException {
     final UserAgent userAgent = request.getUserAgent();
-    connection.addRequestProperty("User-Agent", userAgent.toString());
+    final String userAgentString = userAgent != null ? userAgent.getUserAgentString() : null;
+    if (userAgentString != null) {
+      connection.addRequestProperty("User-Agent", userAgentString);
+    }
     connection.addRequestProperty("Accept-Encoding", getAcceptEncoding(connection.getURL()));
 
     // The following two headers are for GH #174
@@ -858,7 +861,10 @@ public final class RequestEngine {
     final boolean isPost = "POST".equalsIgnoreCase(requestMethod);
     final List<NameValuePair> reqHeaders = new ArrayList<>();
     final UserAgent userAgent = request.getUserAgent();
-    reqHeaders.add(new NameValuePair("User-Agent", userAgent.toString()));
+    final String userAgentString = userAgent != null ? userAgent.getUserAgentString() : null;
+    if (userAgentString != null) {
+      reqHeaders.add(new NameValuePair("User-Agent", userAgentString));
+    }
     // Explicitly set Accept-Encoding so OkHttp does not transparently decompress,
     // keeping ClientletResponseImpl / IORoutines.getDecodedStream (gzip, deflate, br) intact.
     reqHeaders.add(new NameValuePair("Accept-Encoding", getAcceptEncoding(connectionUrl)));
@@ -915,8 +921,15 @@ public final class RequestEngine {
     }
 
     final okhttp3.Request.Builder reqBuilder = new okhttp3.Request.Builder().url(connectionUrl);
+    boolean hasUserAgentHeader = false;
     for (final NameValuePair pair : reqHeaders) {
+      if ("User-Agent".equalsIgnoreCase(pair.name)) {
+        hasUserAgentHeader = true;
+      }
       reqBuilder.addHeader(pair.name, pair.value);
+    }
+    if (!hasUserAgentHeader) {
+      reqBuilder.tag(OkHttpClientManager.OmitUserAgentTag.class, OkHttpClientManager.OmitUserAgentTag.INSTANCE);
     }
     if (logger.isLoggable(Level.FINE)) {
       final StringBuilder buffer = new StringBuilder();

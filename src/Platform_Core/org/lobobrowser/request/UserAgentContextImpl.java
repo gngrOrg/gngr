@@ -105,7 +105,8 @@ public class UserAgentContextImpl implements UserAgentContext {
    * @see org.xamjwg.html.HtmlParserContext#getUserAgent()
    */
   public String getUserAgent() {
-    return UserAgentImpl.getInstance().getUserAgentString();
+    final String ua = UserAgentImpl.getInstance().getUserAgentString();
+    return ua != null ? ua : "";
   }
 
   /*

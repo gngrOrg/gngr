@@ -28,6 +28,7 @@ import javax.net.ssl.X509TrustManager;
 import org.lobobrowser.main.TrustManager;
 import org.lobobrowser.main.TrustManager.SSLInfo;
 
+import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
 
@@ -38,20 +39,41 @@ public final class OkHttpClientManager {
   static final long DEFAULT_CONNECT_TIMEOUT_SECONDS = 60L;
   static final long DEFAULT_READ_TIMEOUT_SECONDS = 90L;
   private static final List<Protocol> DEFAULT_PROTOCOLS = List.of(Protocol.HTTP_2, Protocol.HTTP_1_1);
+
+  static final class OmitUserAgentTag {
+    static final OmitUserAgentTag INSTANCE = new OmitUserAgentTag();
+
+    private OmitUserAgentTag() {
+    }
+  }
+
+  private static final Interceptor OMIT_USER_AGENT_INTERCEPTOR = chain -> {
+    final okhttp3.Request req = chain.request();
+    if (req.tag(OmitUserAgentTag.class) != null) {
+      return chain.proceed(req.newBuilder().removeHeader("User-Agent").build());
+    }
+    return chain.proceed(req);
+  };
+
   private static volatile OkHttpClient client;
   private static volatile X509TrustManager trustManager;
 
   private OkHttpClientManager() {
   }
 
-  public static void init(final SSLInfo sslInfo) {
-    final OkHttpClient.Builder builder = new OkHttpClient.Builder()
+  private static OkHttpClient.Builder createBaseBuilder() {
+    return new OkHttpClient.Builder()
         .connectTimeout(DEFAULT_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(DEFAULT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .proxy(Proxy.NO_PROXY)
         .protocols(DEFAULT_PROTOCOLS)
         .followRedirects(false)
-        .followSslRedirects(false);
+        .followSslRedirects(false)
+        .addNetworkInterceptor(OMIT_USER_AGENT_INTERCEPTOR);
+  }
+
+  public static void init(final SSLInfo sslInfo) {
+    final OkHttpClient.Builder builder = createBaseBuilder();
     trustManager = sslInfo != null ? sslInfo.trustManager : null;
     if (sslInfo != null) {
       builder.sslSocketFactory(sslInfo.socketFactory, sslInfo.trustManager);
@@ -65,14 +87,7 @@ public final class OkHttpClientManager {
       synchronized (OkHttpClientManager.class) {
         current = client;
         if (current == null) {
-          current = new OkHttpClient.Builder()
-              .connectTimeout(DEFAULT_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-              .readTimeout(DEFAULT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-              .proxy(Proxy.NO_PROXY)
-              .protocols(DEFAULT_PROTOCOLS)
-              .followRedirects(false)
-              .followSslRedirects(false)
-              .build();
+          current = createBaseBuilder().build();
           client = current;
         }
       }

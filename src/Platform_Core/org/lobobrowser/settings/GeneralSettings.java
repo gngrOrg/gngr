@@ -20,6 +20,8 @@
  */
 package org.lobobrowser.settings;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -36,11 +38,15 @@ import org.lobobrowser.store.StorageManager;
 public class GeneralSettings implements java.io.Serializable {
   private static final Logger logger = Logger.getLogger(GeneralSettings.class.getName());
   private static final String DEFAULT_STARTUP = "https://gngr.info";
+  public static final UserAgentMode DEFAULT_USER_AGENT_MODE = UserAgentMode.EMPTY;
+  public static final String DEFAULT_CUSTOM_USER_AGENT = "";
   private static final long serialVersionUID = 22574500070000402L;
   private static final GeneralSettings instance;
 
   private volatile Collection<String> startupURLs;
   private volatile java.awt.Rectangle initialWindowBounds;
+  private volatile UserAgentMode userAgentMode = DEFAULT_USER_AGENT_MODE;
+  private volatile String customUserAgent = DEFAULT_CUSTOM_USER_AGENT;
 
   static {
     GeneralSettings ins = null;
@@ -66,9 +72,34 @@ public class GeneralSettings implements java.io.Serializable {
     return instance;
   }
 
-  private GeneralSettings() {
-    // Only called if not persisted
+  GeneralSettings() {
+    // Only called if not persisted or from package-private unit tests
     this.restoreDefaults();
+  }
+
+  @SuppressWarnings("unchecked")
+  private void readObject(final ObjectInputStream in) throws IOException, ClassNotFoundException {
+    final ObjectInputStream.GetField fields = in.readFields();
+    final Object rawStartupURLs = fields.get("startupURLs", null);
+    if (rawStartupURLs instanceof Collection) {
+      this.startupURLs = (Collection<String>) rawStartupURLs;
+    } else {
+      this.startupURLs = Collections.singletonList(DEFAULT_STARTUP);
+    }
+    final Object rawBounds = fields.get("initialWindowBounds", null);
+    this.initialWindowBounds = (rawBounds instanceof java.awt.Rectangle)
+        ? (java.awt.Rectangle) rawBounds
+        : null;
+    final Object rawMode = fields.get("userAgentMode", null);
+    this.userAgentMode = (rawMode instanceof UserAgentMode)
+        ? (UserAgentMode) rawMode
+        : DEFAULT_USER_AGENT_MODE;
+    final Object rawCustom = fields.get("customUserAgent", null);
+    if ((rawCustom instanceof String) && isValidUserAgentHeaderValue((String) rawCustom)) {
+      this.customUserAgent = (String) rawCustom;
+    } else {
+      this.customUserAgent = DEFAULT_CUSTOM_USER_AGENT;
+    }
   }
 
   public void save() {
@@ -81,6 +112,43 @@ public class GeneralSettings implements java.io.Serializable {
 
   public void restoreDefaults() {
     this.startupURLs = Collections.singletonList(DEFAULT_STARTUP);
+    this.userAgentMode = DEFAULT_USER_AGENT_MODE;
+    this.customUserAgent = DEFAULT_CUSTOM_USER_AGENT;
+  }
+
+  public static boolean isValidUserAgentHeaderValue(final String value) {
+    if (value == null) {
+      return false;
+    }
+    for (int i = 0; i < value.length(); i++) {
+      final char c = value.charAt(i);
+      if ((c != '\t') && ((c < 0x20) || (c > 0x7E))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  public UserAgentMode getUserAgentMode() {
+    final UserAgentMode mode = this.userAgentMode;
+    return mode != null ? mode : DEFAULT_USER_AGENT_MODE;
+  }
+
+  public void setUserAgentMode(final UserAgentMode mode) {
+    this.userAgentMode = mode != null ? mode : DEFAULT_USER_AGENT_MODE;
+  }
+
+  public String getCustomUserAgent() {
+    final String custom = this.customUserAgent;
+    return custom != null ? custom : DEFAULT_CUSTOM_USER_AGENT;
+  }
+
+  public void setCustomUserAgent(final String customUserAgent) {
+    final String normalized = customUserAgent != null ? customUserAgent : DEFAULT_CUSTOM_USER_AGENT;
+    if (!isValidUserAgentHeaderValue(normalized)) {
+      throw new IllegalArgumentException("User-Agent value contains invalid HTTP header characters.");
+    }
+    this.customUserAgent = normalized;
   }
 
   public void saveChecked() throws java.io.IOException {

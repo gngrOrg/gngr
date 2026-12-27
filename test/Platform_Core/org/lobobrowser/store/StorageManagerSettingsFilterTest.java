@@ -59,6 +59,7 @@ import org.lobobrowser.settings.BooleanSettings;
 import org.lobobrowser.settings.CacheSettings;
 import org.lobobrowser.settings.ConnectionSettings;
 import org.lobobrowser.settings.GeneralSettings;
+import org.lobobrowser.settings.UserAgentMode;
 import org.lobobrowser.util.LRUCache;
 
 class StorageManagerSettingsFilterTest {
@@ -231,6 +232,39 @@ class StorageManagerSettingsFilterTest {
         new String[] { "https://example.com", "https://example.org" },
         restoredCustom.getStartupURLs());
     assertEquals(new Rectangle(0, 0, 1024, 768), restoredCustom.getInitialWindowBounds());
+  }
+
+  @Test
+  void roundTripGeneralSettingsUserAgentModesAndLegacyNullFields() throws Exception {
+    for (final UserAgentMode mode : UserAgentMode.values()) {
+      final GeneralSettings original = newInstance(GeneralSettings.class);
+      original.setUserAgentMode(mode);
+      original.setCustomUserAgent("CustomAgent/" + mode.name());
+      final String name = "test-GeneralSettings-ua-" + mode.name();
+      save(name, original);
+
+      final GeneralSettings restored = StorageManager.getInstance().retrieveSettings(
+          name, GeneralSettings.class.getClassLoader(), GeneralSettings.class);
+      assertNotNull(restored);
+      assertEquals(mode, restored.getUserAgentMode());
+      assertEquals("CustomAgent/" + mode.name(), restored.getCustomUserAgent());
+    }
+
+    final GeneralSettings legacy = newInstance(GeneralSettings.class);
+    final Field modeField = GeneralSettings.class.getDeclaredField("userAgentMode");
+    modeField.setAccessible(true);
+    modeField.set(legacy, null);
+    final Field customField = GeneralSettings.class.getDeclaredField("customUserAgent");
+    customField.setAccessible(true);
+    customField.set(legacy, null);
+    final String legacyName = "test-GeneralSettings-ua-legacy-null";
+    save(legacyName, legacy);
+
+    final GeneralSettings restoredLegacy = StorageManager.getInstance().retrieveSettings(
+        legacyName, GeneralSettings.class.getClassLoader(), GeneralSettings.class);
+    assertNotNull(restoredLegacy);
+    assertEquals(UserAgentMode.EMPTY, restoredLegacy.getUserAgentMode());
+    assertEquals("", restoredLegacy.getCustomUserAgent());
   }
 
   @Test
