@@ -1,23 +1,15 @@
 package org.lobobrowser.security;
 
-import java.security.AccessController;
-import java.security.PrivilegedAction;
 import java.util.HashSet;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import org.javatuples.Pair;
-import org.jooq.Condition;
-import org.jooq.DSLContext;
-import org.jooq.Result;
 import org.lobobrowser.security.PermissionSystem.Permission;
 import org.lobobrowser.store.StorageManager;
+import org.lobobrowser.store.UserDataStore;
 import org.lobobrowser.ua.UserAgentContext.RequestKind;
-
-import info.gngr.db.tables.Globals;
-import info.gngr.db.tables.Permissions;
-import info.gngr.db.tables.records.GlobalsRecord;
-import info.gngr.db.tables.records.PermissionsRecord;
 
 public class DBRequestRuleStore implements RequestRuleStore {
   private static final int BITS_PER_KIND = 2;
@@ -34,7 +26,7 @@ public class DBRequestRuleStore implements RequestRuleStore {
     validateSlots(slots);
   }
 
-  private final DSLContext userDB;
+  private final UserDataStore dataStore;
   private static final Permission[] defaultPermissions = new Permission[RequestKind.numKinds()];
   static {
     for (int i = 0; i < defaultPermissions.length; i++) {
@@ -52,18 +44,16 @@ public class DBRequestRuleStore implements RequestRuleStore {
   }
 
   public DBRequestRuleStore() {
-    this(StorageManager.getInstance().getDB());
+    this(StorageManager.getInstance().getUserDataStore());
   }
 
-  DBRequestRuleStore(final DSLContext userDB) {
-    this.userDB = userDB;
-    final GlobalsRecord globals = userDB.fetchOne(Globals.GLOBALS);
-    if ((globals != null) && !Boolean.TRUE.equals(globals.getPermissionsinitialized())) {
+  DBRequestRuleStore(final UserDataStore dataStore) {
+    this.dataStore = dataStore;
+    if (!dataStore.isPermissionsInitialized()) {
       if (!getPermissions("*", "").getValue0().isDecided()) {
         HelperPrivate.initStore(this);
       }
-      globals.setPermissionsinitialized(true);
-      globals.store();
+      dataStore.setPermissionsInitialized(true);
     }
   }
 
@@ -89,22 +79,12 @@ public class DBRequestRuleStore implements RequestRuleStore {
     return kindOpt.map(k -> validateKindSlot(k.persistenceId)).orElse(HOST_SLOT) * BITS_PER_KIND;
   }
 
-  private static Condition matchHostsCondition(final String frameHost, final String requestHost) {
-    return Permissions.PERMISSIONS.FRAMEHOST.equal(frameHost).and(Permissions.PERMISSIONS.REQUESTHOST.equal(requestHost));
-  }
-
   public Pair<Permission, Permission[]> getPermissions(final String frameHostPattern, final String requestHost) {
-    final Result<PermissionsRecord> permissionRecords = AccessController.doPrivileged((PrivilegedAction<Result<PermissionsRecord>>) () -> {
-      return userDB.fetch(Permissions.PERMISSIONS, matchHostsCondition(frameHostPattern, requestHost));
-    });
-
-    if (permissionRecords.isEmpty()) {
+    final OptionalInt maskOpt = dataStore.getPermissionMask(frameHostPattern, requestHost);
+    if (maskOpt.isEmpty()) {
       return defaultPermissionPair;
     } else {
-      final PermissionsRecord existingRecord = permissionRecords.get(0);
-      final Integer existingPermissions = existingRecord.getPermissions();
-      final var permissions = decodeBitMask(existingPermissions);
-      return permissions;
+      return decodeBitMask(maskOpt.getAsInt());
     }
   }
 
@@ -127,25 +107,11 @@ public class DBRequestRuleStore implements RequestRuleStore {
     }
   }
 
-  public void storePermissions(final String frameHost, final String requestHost, final Optional<RequestKind> kindOpt,
+  public synchronized void storePermissions(final String frameHost, final String requestHost, final Optional<RequestKind> kindOpt,
       final Permission permission) {
-    final Result<PermissionsRecord> permissionRecords = AccessController.doPrivileged((PrivilegedAction<Result<PermissionsRecord>>) () -> {
-      return userDB.fetch(Permissions.PERMISSIONS, matchHostsCondition(frameHost, requestHost));
-    });
-
-    final int permissionMask = makeBitSetMask(kindOpt, permission);
-
-    if (permissionRecords.isEmpty()) {
-      final PermissionsRecord newPermissionRecord = new PermissionsRecord(frameHost, requestHost, permissionMask);
-      newPermissionRecord.attach(userDB.configuration());
-      newPermissionRecord.store();
-    } else {
-      final PermissionsRecord existingRecord = permissionRecords.get(0);
-      final int existingPermissions = existingRecord.getPermissions() != null ? existingRecord.getPermissions() : 0;
-      final int newPermissions = (existingPermissions & makeBitBlockMask(kindOpt)) | permissionMask;
-      existingRecord.setPermissions(newPermissions);
-      existingRecord.store();
-    }
+    final int existingPermissions = dataStore.getPermissionMask(frameHost, requestHost).orElse(0);
+    final int newPermissions = (existingPermissions & makeBitBlockMask(kindOpt)) | makeBitSetMask(kindOpt, permission);
+    dataStore.putPermissionMask(frameHost, requestHost, newPermissions);
   }
 
   static int makeBitSetMask(final Optional<RequestKind> kindOpt, final Permission permission) {

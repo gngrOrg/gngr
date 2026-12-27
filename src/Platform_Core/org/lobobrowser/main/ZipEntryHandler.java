@@ -50,9 +50,6 @@ final class ZipEntryHandler extends URLStreamHandler {
         };
       }
       final byte[] entry = entryBufMap.get(requestName);
-      if (requestName.contains("jooq")) {
-        System.out.println("req: " + requestName + " entry: " + entry);
-      }
       return entry == null ? null : new URLConnection(u) {
 
         @Override

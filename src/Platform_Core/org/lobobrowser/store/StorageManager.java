@@ -23,8 +23,6 @@
  */
 package org.lobobrowser.store;
 
-import static org.jooq.impl.DSL.using;
-
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -38,18 +36,13 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
-import java.nio.charset.StandardCharsets;
 import java.security.AccessController;
 import java.security.PrivilegedAction;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import org.jooq.DSLContext;
 import org.lobobrowser.security.LocalSecurityPolicy;
 import org.lobobrowser.security.StoreHostPermission;
 
@@ -139,47 +132,13 @@ public class StorageManager implements Runnable {
 
   }
 
-  private DSLContext userDB;
-  private Connection dbConnection;
+  private UserDataStore userDataStore;
 
-  public synchronized DSLContext getDB() {
-    if (userDB == null) {
-      try {
-        Class.forName("org.h2.Driver");
-        dbConnection = DriverManager.getConnection("jdbc:h2:" + userDBPath, "sa", "");
-        userDB = using(dbConnection);
-        initDB(userDB);
-      } catch (SQLException | ClassNotFoundException | IOException e) {
-        throw new RuntimeException(e);
-      }
+  public synchronized UserDataStore getUserDataStore() {
+    if (userDataStore == null) {
+      userDataStore = JdbcUserDataStore.openH2(userDBPath);
     }
-    return userDB;
-  }
-
-  private void initDB(final DSLContext userDB) throws IOException {
-    final int tableCount = getTableCount(userDB);
-
-    if (tableCount == 0) {
-      try (final InputStream schemaStream = getClass().getResourceAsStream("/info/gngr/schema.sql")) {
-        if (schemaStream == null) {
-          throw new IOException("Resource /info/gngr/schema.sql not found");
-        }
-        final String text = new String(schemaStream.readAllBytes(), StandardCharsets.UTF_8);
-        userDB.execute(text);
-      }
-    }
-
-  }
-
-  private static int getTableCount(final DSLContext userDB) {
-    // TODO: https://stackoverflow.com/questions/24741761/how-to-check-if-a-table-exists-in-jooq
-    final int tableCount =
-        userDB
-            .selectCount()
-            .from("INFORMATION_SCHEMA.TABLES")
-            .where("TABLE_SCHEMA = 'PUBLIC'")
-            .fetchOne().value1();
-    return tableCount;
+    return userDataStore;
   }
 
   private boolean threadStarted = false;
@@ -377,13 +336,9 @@ public class StorageManager implements Runnable {
   }
 
   public synchronized void shutdown() {
-    if (dbConnection != null) {
-      try {
-        dbConnection.close();
-      } catch (final SQLException e) {
-        // Since we are shutting down, we shouldn't bubble any exception, to let other modules shutdown gracefully
-        e.printStackTrace();
-      }
+    if (userDataStore != null) {
+      userDataStore.close();
+      userDataStore = null;
     }
   }
 }

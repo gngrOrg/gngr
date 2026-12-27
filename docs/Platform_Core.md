@@ -1,6 +1,6 @@
 # Platform_Core Design Overview
 
-Scope: src/Platform_Core/ (126 Java files, ~20.4k LOC; browser runtime, networking/OkHttp, extension loader, per-origin request firewall + Java security sandbox, Swing window/frame shell, H2/jOOQ + disk/RAM storage, Grinder test server).
+Scope: src/Platform_Core/ (120 Java files, ~20k LOC; browser runtime, networking/OkHttp, extension loader, per-origin request firewall + Java security sandbox, Swing window/frame shell, H2/JDBC + disk/RAM storage, Grinder test server).
 Prefix shorthand: o.l. = org.lobobrowser..
 
 ## 1. Package & Resource Map
@@ -12,12 +12,11 @@ Prefix shorthand: o.l. = org.lobobrowser..
 | o.l.request | 30 | HTTP/caching/cookies/UA: RequestEngine, OkHttpClientManager, OkHttpResponseConnection, ClientletRequestHandler, ClientletRequestImpl, ClientletResponseImpl, RedirectRequestHandler, CookieStore, CookieHandlerImpl, CookieParsing, DomainValidation, VerifiedHostsStore, SilentUserAgentContextImpl, UserAgentContextImpl, UserAgentImpl, CacheInfo, MemoryCacheEntry |
 | o.l.context | 7 | Clientlet & XHR/subresource runtime: NetworkRequestImpl, AlgorithmDigest (SRI), ClientletContextImpl, ClientletFactory, CoreClientletSelector, VolatileContentImpl, ClientletThreadGroupImpl |
 | o.l.security | 12 | Privacy firewall & JVM sandbox: RequestManager, PermissionSystem, PermissionTable/PermissionCellButton, RequestRuleStore (DBRequestRuleStore, InMemoryRequestRuleStore), LocalSecurityPolicy, LocalSecurityManager, custom Permissions (GenericLocalPermission, StoreHostPermission, HistoryPermission) |
-| o.l.store | 10 | Persistence & caches: StorageManager (H2 DB, settings, host stores), CacheManager (RAM LRU + disk cache sweeper), RestrictedStore (per-host quota), TempFileManager, ClassLoaderObjectInputStream |
+| o.l.store | 13 | Persistence & caches: StorageManager, UserDataStore / JdbcUserDataStore / StoredCookie (H2 JDBC DAL), CacheManager (RAM LRU + disk cache sweeper), RestrictedStore (per-host quota), TempFileManager, ClassLoaderObjectInputStream |
 | o.l.settings | 7 | Serializable settings singletons persisted via StorageManager: GeneralSettings, ConnectionSettings, CacheSettings, BooleanSettings, CookieSettings, AssociatedSettings, ManagedStoreSettings |
 | o.l.protocol.{res,vc} | 4 | Custom URL schemes: res: (classpath resources) and vc: (VolatileContentImpl in-memory buffers) |
 | o.l.async | 5 | Generic async callback primitives (AsyncResult, AsyncResultImpl, AsyncResultWrapper, AsyncResultListener, AsyncResultEvent) |
-| info.gngr.db[.*] | 9 | jOOQ-generated schema classes (Tables, Keys, Public, Cookies, Globals, Permissions, *Record) from info/gngr/schema.sql |
-| Resources / lib/ | — | info/gngr/schema.sql, org/lobobrowser/request/public_suffix_list.dat, trustStore.certs, properties/{logging,logging-debug,release}.properties, images/gngrLogo*.png; jars: okhttp-jvm-5.5.1, okio-jvm-3.18.1, kotlin-stdlib-2.1.21, annotations-13.0, h2-1.4.196, jooq-3.4.2, javatuples-1.2 |
+| Resources / lib/ | — | info/gngr/schema.sql, org/lobobrowser/request/public_suffix_list.dat, trustStore.certs, properties/{logging,logging-debug,release}.properties, images/gngrLogo*.png; jars: okhttp-jvm-5.5.1, okio-jvm-3.18.1, kotlin-stdlib-2.1.21, annotations-13.0, h2-1.4.196, javatuples-1.2 |
 
 **Internal module dependencies:** Platform_Public_API (o.l.ua.*, o.l.clientlet.*, o.l.io.*), Common (o.l.util.*). Platform_Core does **not** directly depend on HTML_Renderer or Primary_Extension; it discovers and invokes them via ExtensionManager and Clientlet.
 
@@ -122,7 +121,7 @@ Two distinct layers:
 - **TLS:** TrustManager.CompositeX509TrustManager checks system trust store then falls back to /trustStore.certs. `NetworkContext`'s thread-safe, value-equal `ContextHostnameVerifier` (replacing the former per-request `LocalHostnameVerifier` classes in `AbstractRequestHandler` and `SimpleRequestHandler`) delegates to OkHttp 5.5.1's default HostnameVerifier (`OkHttpClientManager.getDefaultHostnameVerifier()`) before consulting `VerifiedHostsStore` for user-approved overrides (and optionally prompting when interactive).
 - **Cookies:** Global CookieHandler is set to NOPCookieHandlerImpl so OkHttp/JDK don't bypass the request firewall; RequestEngine explicitly invokes CookieHandlerImpl → CookieStore gated by RequestKind.Cookie.
   - CookieParsing parses Set-Cookie; DomainValidation validates cookie domains using the bundled plain-text `public_suffix_list.dat` (`PublicSuffixList`, updated via `ant update-psl` / `java misc/UpdatePublicSuffixList.java`).
-  - CookieStore keeps all cookies in RAM (transientMapByHost) and persists cookies with expiration dates into H2 COOKIES table via jOOQ.
+  - CookieStore keeps all cookies in RAM (transientMapByHost) and persists cookies with expiration dates via `UserDataStore` (backed by H2 `COOKIES` table).
 - **UserAgentContext variants:**
   - SilentUserAgentContextImpl delegates isRequestPermitted() to frame.isRequestPermitted() (RequestManager).
   - UserAgentContextImpl returns false from isRequestPermitted() by default.
@@ -130,9 +129,9 @@ Two distinct layers:
   - Two-tier cache: RAM LRU (CacheManager.transientCache, default 1 MB, stores MemoryCacheEntry with altObject like CacheableResponse) + disk files under <appHome>/cache/<host>/content/<prefix>_<md5> (max 100 MB, swept every 5 min by daemon thread).
   - HISTORY requests never expire from cache; ADDRESS_BAR always revalidates (If-Modified-Since); SOFT_RELOAD/HARD_RELOAD/DOWNLOAD bypass cache lookup.
 
-### 3.5 Storage, DB & Settings (o.l.store, o.l.settings, info.gngr.db)
+### 3.5 Storage, DB & Settings (o.l.store, o.l.settings)
 - Profile root <appHome> = LocalSecurityPolicy.STORE_DIRECTORY (~/.gngr/default or -Dgngr.profile=...).
-  - user.h2 (H2 embedded DB, lazy-opened via StorageManager.getDB() returning jOOQ DSLContext; auto-runs /info/gngr/schema.sql if PUBLIC has 0 tables). Tables: PERMISSIONS, COOKIES, GLOBALS.
+  - user.h2 (H2 embedded DB, lazy-opened via StorageManager.getUserDataStore() returning `UserDataStore` backed by `JdbcUserDataStore`; auto-runs /info/gngr/schema.sql if PUBLIC has 0 tables). Tables: PERMISSIONS, COOKIES, GLOBALS.
   - settings/<ClassName>: Java-serialized settings singletons (GeneralSettings, ConnectionSettings, CacheSettings, BooleanSettings, CookieSettings, AssociatedSettings, ManagedStoreSettings, AppearanceSettings, plus Primary_Extension's ToolsSettings, BookmarksHistory, NavigationHistory), deserialized through ClassLoaderObjectInputStream with a strict JEP 290 ObjectInputFilter class allowlist, resource bounds, and dynamic proxy rejection.
   - cache/<host>/content/: persistent HTTP cache managed by CacheManager (per-file canonical-path interned lock).
   - HostStore/<host>/: RestrictedStore (ManagedStore with 200 KB quota via RestrictedOutputStream, gated by StoreHostPermission, periodic size sync on StorageManager daemon thread).

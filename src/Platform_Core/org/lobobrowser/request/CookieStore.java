@@ -37,14 +37,11 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import org.javatuples.Pair;
-import org.jooq.DSLContext;
-import org.jooq.Result;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.security.StoreHostPermission;
 import org.lobobrowser.store.StorageManager;
-
-import info.gngr.db.tables.Cookies;
-import info.gngr.db.tables.records.CookiesRecord;
+import org.lobobrowser.store.StoredCookie;
+import org.lobobrowser.store.UserDataStore;
 
 /**
  * @author J. H. S.
@@ -57,18 +54,18 @@ public class CookieStore {
   private static final Logger logger = Logger.getLogger(CookieStore.class.getName());
 
   private final Map<String, Map<Pair<String, String>, CookieValue>> transientMapByHost = new HashMap<>();
-  private final Supplier<DSLContext> dbSupplier;
+  private final Supplier<UserDataStore> dataStoreSupplier;
 
   private CookieStore() {
-    this(() -> StorageManager.getInstance().getDB());
+    this(() -> StorageManager.getInstance().getUserDataStore());
   }
 
-  CookieStore(final DSLContext userDB) {
-    this(() -> userDB);
+  CookieStore(final UserDataStore dataStore) {
+    this(() -> dataStore);
   }
 
-  private CookieStore(final Supplier<DSLContext> dbSupplier) {
-    this.dbSupplier = dbSupplier;
+  private CookieStore(final Supplier<UserDataStore> dataStoreSupplier) {
+    this.dataStoreSupplier = dataStoreSupplier;
   }
 
   public static CookieStore getInstance() {
@@ -120,12 +117,16 @@ public class CookieStore {
       hostMap.put(new Pair<>(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
     }
     expiresLongOpt.ifPresent(expiresLong -> {
-      final DSLContext userDB = this.dbSupplier.get();
-      userDB
-          .mergeInto(Cookies.COOKIES)
-          .values(domainTL, name, cookieValue.getValue(), cookieValue.getPath(), cookieValue.isSecure(),
-              cookieValue.isHttpOnly(), cookieValue.getCreationTime(), expiresLong)
-          .execute();
+      final UserDataStore dataStore = this.dataStoreSupplier.get();
+      dataStore.putCookie(new StoredCookie(
+          domainTL,
+          name,
+          cookieValue.getValue(),
+          cookieValue.getPath(),
+          cookieValue.isSecure(),
+          cookieValue.isHttpOnly(),
+          cookieValue.getCreationTime(),
+          Optional.of(expiresLong)));
     });
   }
 
@@ -213,27 +214,25 @@ public class CookieStore {
     if (sm != null) {
       sm.checkPermission(StoreHostPermission.forHost(hostNameTL));
     }
-    final DSLContext userDB = this.dbSupplier.get();
-    final Result<CookiesRecord> cookieResult = userDB.selectFrom(Cookies.COOKIES)
-        .where(Cookies.COOKIES.HOSTNAME.eq(hostNameTL))
-        .fetch();
+    final UserDataStore dataStore = this.dataStoreSupplier.get();
+    final List<StoredCookie> storedCookies = dataStore.getCookiesForHost(hostNameTL);
 
-    for (final CookiesRecord cookiesRecord : cookieResult) {
-      final String cookieName = cookiesRecord.getName();
+    for (final StoredCookie storedCookie : storedCookies) {
+      final String cookieName = storedCookie.getName();
       final CookieValue cookieValue = new CookieValue(
-          cookiesRecord.getName(),
-          cookiesRecord.getValue(),
-          cookiesRecord.getPath(),
-          Optional.ofNullable(cookiesRecord.getExpirationtime()),
-          Boolean.TRUE.equals(cookiesRecord.getSecure()),
-          Boolean.TRUE.equals(cookiesRecord.getHttponly()),
-          cookiesRecord.getCreationtime() != null ? cookiesRecord.getCreationtime() : 0L);
+          storedCookie.getName(),
+          storedCookie.getValue(),
+          storedCookie.getPath(),
+          storedCookie.getExpirationTime(),
+          storedCookie.isSecure(),
+          storedCookie.isHttpOnly(),
+          storedCookie.getCreationTime());
       if (!transientCookieNames.contains(new Pair<>(cookieName, cookieValue.getPath()))) {
         if (cookieValue.isExpired()) {
           if (logger.isLoggable(Level.INFO)) {
             logger.info("getCookiesStrict(): Cookie " + cookieName + " from " + hostNameTL + " expired: " + cookieValue.getExpires());
           }
-          cookiesRecord.delete();
+          dataStore.deleteCookie(hostNameTL, cookieName);
         } else {
           // Found one that is not in main memory. Cache it under the canonical lower-case host.
           synchronized (this) {

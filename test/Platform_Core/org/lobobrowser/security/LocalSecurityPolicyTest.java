@@ -96,15 +96,6 @@ class LocalSecurityPolicyTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "jooq-3.4.2.jar", "jooq-3.19.0.jar" })
-  void jooqMatchesVersionAgnostically(final String jarName) throws Exception {
-    final PermissionCollection perms = permissionsForFile(jarName);
-
-    assertTrue(perms.implies(new PropertyPermission("org.jooq.settings", "read")));
-    assertFalse(perms.implies(new PropertyPermission("*", "read,write")));
-  }
-
-  @ParameterizedTest
   @ValueSource(strings = {
       "slf4j-api-1.7.25.jar",
       "slf4j-api-2.0.16.jar",

@@ -384,9 +384,6 @@ public class LocalSecurityPolicy extends Policy {
         permissions.add(new PropertyPermission("user.home", "read"));
         break;
       }
-      case JOOQ:
-        permissions.add(new PropertyPermission("org.jooq.settings", "read"));
-        break;
       case SAC:
         permissions.add(new PropertyPermission("org.w3c.css.sac.parser", "read"));
         break;

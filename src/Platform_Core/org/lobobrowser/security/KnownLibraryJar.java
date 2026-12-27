@@ -40,7 +40,6 @@ public enum KnownLibraryJar {
 
   // Core runtime libraries (src/Platform_Core/lib/)
   H2(Scope.CORE_LIB, "h2"),
-  JOOQ(Scope.CORE_LIB, "jooq"),
   OKHTTP(Scope.CORE_LIB, "okhttp-jvm", "okhttp"),
   OKIO(Scope.CORE_LIB, "okio-jvm", "okio"),
   KOTLIN_STDLIB(Scope.CORE_LIB, "kotlin-stdlib"),
