@@ -40,6 +40,12 @@
     </exec>
   </target>
 
+  <target name="update-psl" description="Download and update bundled Public Suffix List">
+    <exec executable="java" failonerror="true">
+      <arg value="misc/UpdatePublicSuffixList.java"/>
+    </exec>
+  </target>
+
   <target name="run" description="Build and run gngr browser">
     <ant antfile="build.xml" dir="src" inheritAll="false" target="run">
       <property name="gngr.grinder.key" value="${gngr.grinder.key}" if:set="gngr.grinder.key"/>

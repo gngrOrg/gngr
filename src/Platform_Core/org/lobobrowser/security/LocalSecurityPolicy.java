@@ -443,9 +443,6 @@ public class LocalSecurityPolicy extends Policy {
       case JAVATUPLES:
         // Pure immutable value tuples; no runtime permissions needed.
         break;
-      case PUBLIC_SUFFIX_LIST:
-        // Pure domain/public-suffix parsing over bundled resource; no extra runtime permissions needed.
-        break;
       case JDT_ANNOTATIONS:
         // Compile-time annotations only; no runtime permissions needed.
         break;

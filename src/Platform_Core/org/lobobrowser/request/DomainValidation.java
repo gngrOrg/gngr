@@ -9,9 +9,6 @@ import java.util.Locale;
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.util.Urls;
 
-import de.malkusch.whoisServerList.publicSuffixList.PublicSuffixList;
-import de.malkusch.whoisServerList.publicSuffixList.PublicSuffixListFactory;
-
 public final class DomainValidation {
 
   public static boolean isValidCookieDomain(String domain, final String requestHostName) {
@@ -50,7 +47,7 @@ public final class DomainValidation {
     return !isPublicSuffix(plainDomain);
   }
 
-  private static final PublicSuffixList suffixList = new PublicSuffixListFactory().build();
+  private static final PublicSuffixList suffixList = PublicSuffixList.loadDefault();
 
   /**
    * Returns true if the given domain is a public suffix.

@@ -17,7 +17,7 @@ Prefix shorthand: o.l. = org.lobobrowser..
 | o.l.protocol.{res,vc} | 4 | Custom URL schemes: res: (classpath resources) and vc: (VolatileContentImpl in-memory buffers) |
 | o.l.async | 5 | Generic async callback primitives (AsyncResult, AsyncResultImpl, AsyncResultWrapper, AsyncResultListener, AsyncResultEvent) |
 | info.gngr.db[.*] | 9 | jOOQ-generated schema classes (Tables, Keys, Public, Cookies, Globals, Permissions, *Record) from info/gngr/schema.sql |
-| Resources / lib/ | — | info/gngr/schema.sql, trustStore.certs, properties/{logging,logging-debug,release}.properties, images/gngrLogo*.png; jars: okhttp-jvm-5.5.1, okio-jvm-3.18.1, kotlin-stdlib-2.1.21, annotations-13.0, h2-1.4.196, jooq-3.4.2, javatuples-1.2, public-suffix-list |
+| Resources / lib/ | — | info/gngr/schema.sql, org/lobobrowser/request/public_suffix_list.dat, trustStore.certs, properties/{logging,logging-debug,release}.properties, images/gngrLogo*.png; jars: okhttp-jvm-5.5.1, okio-jvm-3.18.1, kotlin-stdlib-2.1.21, annotations-13.0, h2-1.4.196, jooq-3.4.2, javatuples-1.2 |
 
 **Internal module dependencies:** Platform_Public_API (o.l.ua.*, o.l.clientlet.*, o.l.io.*), Common (o.l.util.*). Platform_Core does **not** directly depend on HTML_Renderer or Primary_Extension; it discovers and invokes them via ExtensionManager and Clientlet.
 
@@ -121,7 +121,7 @@ Two distinct layers:
   - *Trade-off vs. JDK 11+ `java.net.http.HttpClient`:* Switching to `java.net.http.HttpClient` would remove 4 runtime JARs (`okhttp-jvm`, `okio-jvm`, `kotlin-stdlib`, `annotations`) and simplify `LocalSecurityPolicy`, but OkHttp remains preferable for real-world server/CDN HTTP/2 compatibility, shared connection pooling across per-request proxy and `VerifiedHostsStore` `HostnameVerifier` overrides, Happy Eyeballs resilience, and synchronous streaming/cancellation.
 - **TLS:** TrustManager.CompositeX509TrustManager checks system trust store then falls back to /trustStore.certs. `NetworkContext`'s thread-safe, value-equal `ContextHostnameVerifier` (replacing the former per-request `LocalHostnameVerifier` classes in `AbstractRequestHandler` and `SimpleRequestHandler`) delegates to OkHttp 5.5.1's default HostnameVerifier (`OkHttpClientManager.getDefaultHostnameVerifier()`) before consulting `VerifiedHostsStore` for user-approved overrides (and optionally prompting when interactive).
 - **Cookies:** Global CookieHandler is set to NOPCookieHandlerImpl so OkHttp/JDK don't bypass the request firewall; RequestEngine explicitly invokes CookieHandlerImpl → CookieStore gated by RequestKind.Cookie.
-  - CookieParsing parses Set-Cookie; DomainValidation validates cookie domains using public-suffix-list (de.malkusch.whoisServerList).
+  - CookieParsing parses Set-Cookie; DomainValidation validates cookie domains using the bundled plain-text `public_suffix_list.dat` (`PublicSuffixList`, updated via `ant update-psl` / `java misc/UpdatePublicSuffixList.java`).
   - CookieStore keeps all cookies in RAM (transientMapByHost) and persists cookies with expiration dates into H2 COOKIES table via jOOQ.
 - **UserAgentContext variants:**
   - SilentUserAgentContextImpl delegates isRequestPermitted() to frame.isRequestPermitted() (RequestManager).

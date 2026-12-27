@@ -46,7 +46,6 @@ public enum KnownLibraryJar {
   KOTLIN_STDLIB(Scope.CORE_LIB, "kotlin-stdlib"),
   JETBRAINS_ANNOTATIONS(Scope.CORE_LIB, "annotations"),
   JAVATUPLES(Scope.CORE_LIB, "javatuples"),
-  PUBLIC_SUFFIX_LIST(Scope.CORE_LIB, "public-suffix-list"),
 
   // Compile-time only annotations (src/XAMJ_Build/)
   JDT_ANNOTATIONS(Scope.BUILD_ONLY, "org.eclipse.jdt.annotation");
