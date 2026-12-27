@@ -48,18 +48,25 @@ ExtensionImpl.windowClosing(NavigatorWindow)
 ### 2.2 Clientlet Selection (PrimaryClientletSelector)
 ```
 Pass 1 — select(req, resp) [non-overridable priority-10 matches]:
-  ├─ MIME text/html | image/svg+xml | application/xhtml+xml | application/xml ─► HtmlClientlet
-  ├─ MIME image/{jpeg,jpg,gif,png,bmp,x-ms-bmp}                               ─► ImageClientlet
-  └─ MIME null | application/octet-stream | content/unknown:
-       ├─ ext .html | .htm | <none> ─► HtmlClientlet
-       ├─ ext .gif | .jpg | .png    ─► ImageClientlet
-       └─ otherwise                 ─► null (allow other extensions)
+  ├─ RequestType.DOWNLOAD or Content-Disposition: attachment                   ─► DownloadClientlet
+  ├─ MIME text/html | image/svg+xml | application/xhtml+xml | application/xml  ─► HtmlClientlet
+  ├─ MIME image/{jpeg,jpg,gif,png,bmp,x-ms-bmp}                                ─► ImageClientlet
+  ├─ MIME null | blank | content/unknown (last path segment extension):
+  │    ├─ ext .html | .htm | .xhtml | .xht         ─► HtmlClientlet
+  │    ├─ ext .gif | .jpg | .jpeg | .png | .bmp    ─► ImageClientlet
+  │    └─ otherwise                                ─► null (allow other extensions)
+  └─ otherwise (incl. application/octet-stream)    ─► null
 
 Pass 2 — lastResortSelect(req, resp) [fallback after all selectors return null]:
+  ├─ RequestType.DOWNLOAD or Content-Disposition: attachment ─► DownloadClientlet
   ├─ MIME text/* | application/json                          ─► TextClientlet
-  ├─ MIME application/xhtml+xml | ext .xhtml | MIME == null  ─► HtmlClientlet
-  ├─ ext .txt | .xml | .svg | .rss | .xaml                   ─► TextClientlet
-  └─ otherwise                                               ─► DownloadClientlet
+  ├─ MIME application/xhtml+xml                              ─► HtmlClientlet
+  ├─ MIME null | blank | content/unknown (last path segment extension):
+  │    ├─ ext .html | .htm | .xhtml | .xht                   ─► HtmlClientlet
+  │    ├─ ext .txt | .xml | .svg | .rss | .xaml              ─► TextClientlet
+  │    ├─ MIME null/blank and no extension                   ─► HtmlClientlet
+  │    └─ otherwise                                          ─► DownloadClientlet
+  └─ otherwise (explicit binary/unknown MIME types)          ─► DownloadClientlet
 ```
 
 ### 2.3 HTML Clientlet & <meta http-equiv> Retry Pipeline

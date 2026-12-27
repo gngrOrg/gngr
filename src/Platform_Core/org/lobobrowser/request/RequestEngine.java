@@ -1156,7 +1156,7 @@ public final class RequestEngine {
 
             if (responseCode == HttpURLConnection.HTTP_OK) {
               logInfo("run(): FROM-HTTP: " + connectionUrl);
-              if (isGet && mayBeCached(hconnection)) {
+              if (isGet && (rhandler.getRequestType() != RequestType.DOWNLOAD) && mayBeCached(hconnection)) {
                 isCacheable = true;
               } else {
                 logInfo("run(): NOT CACHEABLE: " + connectionUrl);
@@ -1192,7 +1192,7 @@ public final class RequestEngine {
                 final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection,
                     isMethodPreservingRedirect(responseCode));
                 final RequestHandler rootHandler = unwrapRedirectHandler(rhandler);
-                if (rootHandler instanceof ClientletRequestHandler) {
+                if ((rhandler.getRequestType() != RequestType.DOWNLOAD) && (rootHandler instanceof ClientletRequestHandler)) {
                   final FramePanel frame = ((ClientletRequestHandler) rootHandler).getFrame();
                   if ((frame != null) && (frame.getTopFrame() == frame)) {
                     frame.updateNetworkContextForNavigation(newHandler.getLatestRequestURL());

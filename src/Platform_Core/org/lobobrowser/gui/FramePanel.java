@@ -738,7 +738,8 @@ public class FramePanel extends JPanel implements NavigatorFrame {
   protected boolean isOKToAddReferrer(final RequestType requestType) {
     return (requestType == RequestType.CLICK) || (requestType == RequestType.PROGRAMMATIC)
         || (requestType == RequestType.PROGRAMMATIC_FROM_CLICK) || (requestType == RequestType.OPEN_WINDOW)
-        || (requestType == RequestType.OPEN_WINDOW_FROM_CLICK) || (requestType == RequestType.FORM);
+        || (requestType == RequestType.OPEN_WINDOW_FROM_CLICK) || (requestType == RequestType.FORM)
+        || (requestType == RequestType.DOWNLOAD);
   }
 
   private void navigateLocal(final @NonNull URL url, final String method, final RequestType requestType, final FramePanel originatingFrame) {
@@ -811,8 +812,10 @@ public class FramePanel extends JPanel implements NavigatorFrame {
         && handleSameDocumentFragmentNavigation(event, currentContent)) {
       return;
     }
-    requestManager.reset(event.getURL());
-    this.updateNetworkContextForNavigation(event.getURL());
+    if (event.getRequestType() != RequestType.DOWNLOAD) {
+      requestManager.reset(event.getURL());
+      this.updateNetworkContextForNavigation(event.getURL());
+    }
     String referrer = null;
     final RequestType requestType = event.getRequestType();
     final URL url = event.getURL();

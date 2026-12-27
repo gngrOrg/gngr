@@ -150,7 +150,19 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
     return this.htmlPanel;
   }
 
+  static boolean isDownloadLink(final HTMLElement linkNode) {
+    if (linkNode == null) {
+      return false;
+    }
+    final String tagName = linkNode.getTagName();
+    return ("a".equalsIgnoreCase(tagName) || "area".equalsIgnoreCase(tagName)) && linkNode.hasAttribute("download");
+  }
+
   public void linkClicked(final HTMLElement linkNode, final @NonNull URL url, final String target) {
+    if (isDownloadLink(linkNode)) {
+      this.clientletFrame.navigate(url, "GET", null, TargetType.SELF, RequestType.DOWNLOAD);
+      return;
+    }
     this.navigateImpl(url, target, RequestType.CLICK, linkNode);
   }
 
