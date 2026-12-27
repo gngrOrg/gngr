@@ -1,11 +1,43 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <project basedir="." default="build" name="gngr" xmlns:if="ant:if" xmlns:unless="ant:unless">
+  <property name="dist.dir" location="dist"/>
+  <property name="package.build.dir" location="build"/>
+  <property name="src.dir" location="src"/>
+
   <target name="build" description="Compile all source modules">
     <ant antfile="build.xml" dir="src" inheritAll="false" target="build"/>
   </target>
 
   <target name="clean" description="Clean compiled source and test outputs">
     <ant antfile="build.xml" dir="src" inheritAll="false" target="clean"/>
+    <delete dir="${dist.dir}"/>
+    <delete dir="${package.build.dir}"/>
+  </target>
+
+  <target name="dist" depends="build" description="Build standalone Uno fat JAR">
+    <delete dir="${package.build.dir}/libs"/>
+    <mkdir dir="${package.build.dir}/libs"/>
+    <mkdir dir="${dist.dir}"/>
+
+    <jar jarfile="${package.build.dir}/core.jar" duplicate="preserve">
+      <fileset dir="${src.dir}/Common/bin"/>
+      <fileset dir="${src.dir}/Platform_Core/bin"/>
+      <fileset dir="${src.dir}/Platform_Public_API/bin"/>
+    </jar>
+
+    <jar jarfile="${package.build.dir}/libs/Primary_Extension.jar">
+      <fileset dir="${src.dir}/Primary_Extension/bin"/>
+      <fileset dir="${src.dir}/HTML_Renderer/bin"/>
+    </jar>
+
+    <copy todir="${package.build.dir}/libs">
+      <fileset dir="${src.dir}/XAMJ_Build/ext" includes="*.jar"/>
+      <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
+    </copy>
+
+    <exec executable="./build_resources/makeUno.sh" vmlauncher="false" resolveexecutable="true" failonerror="true">
+      <arg line="build_resources/ ${package.build.dir} ${dist.dir}"/>
+    </exec>
   </target>
 
   <target name="run" description="Build and run gngr browser">

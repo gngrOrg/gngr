@@ -5,3 +5,5 @@
 test/bin/
 test/reports/
 test/tmp-profile/
+build/
+dist/
