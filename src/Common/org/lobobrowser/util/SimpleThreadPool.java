@@ -1,8 +1,9 @@
 package org.lobobrowser.util;
 
+import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -20,7 +21,6 @@ public class SimpleThreadPool {
   private final String name;
   private final int idleAliveMillis;
   private final Object taskMonitor = new Object();
-  private final ThreadGroup threadGroup;
 
   private int numThreads = 0;
   private int numIdleThreads = 0;
@@ -31,11 +31,6 @@ public class SimpleThreadPool {
     this.maxThreads = maxThreads;
     this.idleAliveMillis = idleAliveMillis;
     this.name = name;
-    // Thread group needed so item requests
-    // don't get assigned sub-thread groups.
-    // TODO: Thread group needs to be thought through. It's retained in
-    // memory, and we need to return the right one in the GUI thread as well.
-    this.threadGroup = null; // new ThreadGroup(name);
   }
 
   public void schedule(final SimpleThreadPoolTask task) {
@@ -61,7 +56,7 @@ public class SimpleThreadPool {
 
   private void addThreadImpl() {
     if (this.numThreads < this.maxThreads) {
-      final Thread t = new Thread(this.threadGroup, new ThreadRunnable(), this.name + this.threadNumber++);
+      final Thread t = new Thread(new ThreadRunnable(), this.name + this.threadNumber++);
       t.setDaemon(true);
       t.start();
       this.numThreads++;
@@ -72,12 +67,15 @@ public class SimpleThreadPool {
    * Cancels all waiting tasks and any currently running task.
    */
   public void cancelAll() {
+    final List<SimpleThreadPoolTask> toCancel;
     synchronized (this.taskMonitor) {
+      toCancel = new ArrayList<>(this.taskList.size() + this.runningSet.size());
+      toCancel.addAll(this.taskList);
       this.taskList.clear();
-      final Iterator<SimpleThreadPoolTask> i = this.runningSet.iterator();
-      while (i.hasNext()) {
-        i.next().cancel();
-      }
+      toCancel.addAll(this.runningSet);
+    }
+    for (final SimpleThreadPoolTask task : toCancel) {
+      task.cancel();
     }
   }
 
