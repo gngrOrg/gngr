@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.ListIterator;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.logging.Level;
 
@@ -45,6 +46,8 @@ import javax.swing.SwingUtilities;
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
+import org.lobobrowser.html.domimpl.ImageEvent;
+import org.lobobrowser.html.domimpl.ImageListener;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.domimpl.UINode;
@@ -63,6 +66,7 @@ import org.lobobrowser.ua.UserAgentContext.RequestKind;
 import org.lobobrowser.util.SecurityUtil;
 import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.gui.GUITasks;
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.css.CSS2Properties;
@@ -772,7 +776,65 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     return changes;
   }
 
+  private HTMLDocumentImpl getOwnerDocument() {
+    final ModelNode node = this.modelNode;
+    if (node instanceof HTMLDocumentImpl) {
+      return (HTMLDocumentImpl) node;
+    }
+    if (node instanceof NodeImpl) {
+      final Document ownerDoc = ((NodeImpl) node).getOwnerDocument();
+      if (ownerDoc instanceof HTMLDocumentImpl) {
+        return (HTMLDocumentImpl) ownerDoc;
+      }
+    }
+    return null;
+  }
+
   protected void loadBackgroundImage(final @NonNull URL imageURL) {
+    final HTMLDocumentImpl doc = getOwnerDocument();
+    if (doc != null) {
+      final Thread callerThread = Thread.currentThread();
+      final AtomicBoolean inSyncCall = new AtomicBoolean(true);
+      try {
+        doc.loadImage(imageURL, this.userAgentContext, new ImageListener() {
+          @Override
+          public void imageLoaded(final ImageEvent event) {
+            if (!imageURL.equals(BaseElementRenderable.this.lastBackgroundImageUri)) {
+              return;
+            }
+            final ImageResponse imgResp = event.imageResponse;
+            if ((imgResp.state == State.loaded) && (imgResp.img != null)) {
+              final @NonNull Image img = imgResp.img;
+              BaseElementRenderable.this.backgroundImage = img;
+              backgroundImageError = false;
+              // Cause observer to be called
+              final int w = img.getWidth(BaseElementRenderable.this);
+              final int h = img.getHeight(BaseElementRenderable.this);
+              // Maybe image already done...
+              if (!(inSyncCall.get() && (Thread.currentThread() == callerThread)) && (w != -1) && (h != -1)) {
+                SwingUtilities.invokeLater(() -> {
+                  BaseElementRenderable.this.repaint();
+                });
+              }
+            } else {
+              backgroundImageError = true;
+            }
+          }
+
+          @Override
+          public void imageAborted() {
+            if (!imageURL.equals(BaseElementRenderable.this.lastBackgroundImageUri)) {
+              return;
+            }
+            backgroundImageError = true;
+          }
+        });
+      } finally {
+        inSyncCall.set(false);
+      }
+      return;
+    }
+
     final UserAgentContext ctx = this.userAgentContext;
     if (ctx != null) {
       final NetworkRequest request = ctx.createHttpRequest();

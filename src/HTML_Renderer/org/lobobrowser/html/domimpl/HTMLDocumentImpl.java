@@ -26,12 +26,14 @@ import java.awt.DisplayMode;
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
+import java.awt.Image;
 import java.awt.Toolkit;
 import java.io.IOException;
 import java.io.LineNumberReader;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
+import java.lang.ref.SoftReference;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.util.ArrayDeque;
@@ -1250,97 +1252,112 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     }
     try {
       final URL url = this.getFullURL(relativeUri);
-      final String urlText = url.toExternalForm();
-      final Map<String, ImageInfo> map = this.imageInfos;
-      ImageEvent event = null;
-      synchronized (map) {
-        final ImageInfo info = map.get(urlText);
-        if (info != null) {
-          if (info.loaded) {
-            // TODO: This can't really happen because ImageInfo
-            // is removed right after image is loaded.
-            event = info.imageEvent;
-          } else {
-            info.addListener(imageListener);
-          }
-        } else {
-          final UserAgentContext uac = rcontext.getUserAgentContext();
-          final NetworkRequest httpRequest = uac.createHttpRequest();
-          final ImageInfo newInfo = new ImageInfo();
-          map.put(urlText, newInfo);
-          newInfo.addListener(imageListener);
-          httpRequest.addNetworkRequestListener(netEvent -> {
-            if (httpRequest.getReadyState() == NetworkRequest.STATE_COMPLETE) {
-              final ImageResponse imageResponse = httpRequest.getResponseImage();
-              final ImageEvent newEvent = new ImageEvent(HTMLDocumentImpl.this, imageResponse);
-              ImageListener[] listeners;
-              synchronized (map) {
-                newInfo.imageEvent = newEvent;
-                newInfo.loaded = true;
-                listeners = newInfo.getListeners();
-                // Must remove from map in the locked block
-                // that got the listeners. Otherwise a new
-                // listener might miss the event??
-                map.remove(urlText);
-              }
-              if (listeners != null) {
-                final int llength = listeners.length;
-                for (int i = 0; i < llength; i++) {
-                  // Call holding no locks
-                  listeners[i].imageLoaded(newEvent);
-                }
-              }
-            } else if (httpRequest.getReadyState() == NetworkRequest.STATE_ABORTED) {
-              ImageListener[] listeners;
-              synchronized (map) {
-                newInfo.loaded = true;
-                listeners = newInfo.getListeners();
-                // Must remove from map in the locked block
-                // that got the listeners. Otherwise a new
-                // listener might miss the event??
-                map.remove(urlText);
-              }
-              if (listeners != null) {
-                final int llength = listeners.length;
-                for (int i = 0; i < llength; i++) {
-                  // Call holding no locks
-                  listeners[i].imageAborted();
-                }
-              }
-            }
-          });
-
-          SecurityUtil.doPrivileged(() -> {
-            try {
-              httpRequest.open("GET", url);
-              httpRequest.send(null, new Request(url, RequestKind.Image));
-            } catch (final java.io.IOException thrown) {
-              logger.log(Level.WARNING, "loadImage()", thrown);
-              ImageListener[] listeners = null;
-              synchronized (map) {
-                if (map.get(urlText) == newInfo) {
-                  newInfo.loaded = true;
-                  listeners = newInfo.getListeners();
-                  map.remove(urlText);
-                }
-              }
-              if (listeners != null) {
-                for (final ImageListener listener : listeners) {
-                  listener.imageAborted();
-                }
-              }
-            }
-            return null;
-          });
-        }
-      }
-      if (event != null) {
-        // Call holding no locks.
-        imageListener.imageLoaded(event);
-      }
+      this.loadImage(url, null, imageListener);
     } catch (final MalformedURLException mfe) {
       imageListener.imageLoaded(BLANK_IMAGE_EVENT);
+    }
+  }
+
+  /**
+   * Loads an image by resolved URL, deduplicating both in-flight and completed
+   * loads (including errors and aborts) for the lifetime of this document.
+   */
+  @HideFromJS
+  public void loadImage(final @NonNull URL url, final UserAgentContext fallbackUac, final ImageListener imageListener) {
+    final HtmlRendererContext rcontext = this.getHtmlRendererContext();
+    if ((rcontext != null) && !rcontext.isImageLoadingEnabled()) {
+      imageListener.imageLoaded(BLANK_IMAGE_EVENT);
       return;
+    }
+    UserAgentContext uac = rcontext != null ? rcontext.getUserAgentContext() : null;
+    if (uac == null) {
+      uac = this.ucontext != null ? this.ucontext : fallbackUac;
+    }
+    if (uac == null) {
+      imageListener.imageLoaded(BLANK_IMAGE_EVENT);
+      return;
+    }
+
+    final String urlText = url.toExternalForm();
+    final Map<String, ImageInfo> map = this.imageInfos;
+    boolean notifyAborted = false;
+    ImageResponse cachedResponse = null;
+    NetworkRequest httpRequest = null;
+    ImageInfo createdInfo = null;
+
+    synchronized (map) {
+      final ImageInfo info = map.get(urlText);
+      if (info != null) {
+        if (!info.loaded) {
+          info.addListener(imageListener);
+          return;
+        } else if (info.aborted) {
+          notifyAborted = true;
+        } else {
+          cachedResponse = info.getCachedResponse();
+        }
+      }
+      if (!notifyAborted && (cachedResponse == null)) {
+        final ImageInfo newInfo = new ImageInfo();
+        newInfo.addListener(imageListener);
+        map.put(urlText, newInfo);
+        createdInfo = newInfo;
+        httpRequest = uac.createHttpRequest();
+        final NetworkRequest requestRef = httpRequest;
+        requestRef.addNetworkRequestListener(netEvent -> {
+          if (requestRef.getReadyState() == NetworkRequest.STATE_COMPLETE) {
+            final int status = requestRef.getStatus();
+            final ImageResponse imageResponse = ((status == 200) || (status == 0))
+                ? requestRef.getResponseImage()
+                : new ImageResponse(ImageResponse.State.error, null);
+            final ImageListener[] listeners;
+            synchronized (map) {
+              listeners = newInfo.completeLoaded(imageResponse);
+            }
+            if (listeners.length > 0) {
+              final ImageEvent newEvent = new ImageEvent(HTMLDocumentImpl.this, imageResponse);
+              for (int i = 0; i < listeners.length; i++) {
+                // Call holding no locks
+                listeners[i].imageLoaded(newEvent);
+              }
+            }
+          } else if (requestRef.getReadyState() == NetworkRequest.STATE_ABORTED) {
+            final ImageListener[] listeners;
+            synchronized (map) {
+              listeners = newInfo.completeAborted();
+            }
+            for (int i = 0; i < listeners.length; i++) {
+              // Call holding no locks
+              listeners[i].imageAborted();
+            }
+          }
+        });
+      }
+    }
+
+    if (notifyAborted) {
+      imageListener.imageAborted();
+    } else if (cachedResponse != null) {
+      imageListener.imageLoaded(new ImageEvent(HTMLDocumentImpl.this, cachedResponse));
+    } else if (httpRequest != null) {
+      final NetworkRequest requestToSend = httpRequest;
+      final ImageInfo infoToComplete = createdInfo;
+      SecurityUtil.doPrivileged(() -> {
+        try {
+          requestToSend.open("GET", url);
+          requestToSend.send(null, new Request(url, RequestKind.Image));
+        } catch (final java.io.IOException thrown) {
+          logger.log(Level.WARNING, "loadImage()", thrown);
+          final ImageListener[] listeners;
+          synchronized (map) {
+            listeners = infoToComplete.completeAborted();
+          }
+          for (int i = 0; i < listeners.length; i++) {
+            listeners[i].imageAborted();
+          }
+        }
+        return null;
+      });
     }
   }
 
@@ -1390,18 +1407,58 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     return new HTMLDocumentImpl(this.ucontext, this.rcontext, this.reader, this.documentURI, this.contentType);
   }
 
-  private static class ImageInfo {
+  private static final class ImageInfo {
     // Access to this class is synchronized on imageInfos.
-    public ImageEvent imageEvent;
-    public boolean loaded;
+    private SoftReference<Image> imageRef;
+    private boolean loaded;
+    private boolean failed;
+    private boolean aborted;
     private final ArrayList<ImageListener> listeners = new ArrayList<>(1);
 
     void addListener(final ImageListener listener) {
       this.listeners.add(listener);
     }
 
-    ImageListener[] getListeners() {
-      return this.listeners.toArray(ImageListener.EMPTY_ARRAY);
+    private ImageListener[] drainListeners() {
+      if (this.listeners.isEmpty()) {
+        return ImageListener.EMPTY_ARRAY;
+      }
+      final ImageListener[] result = this.listeners.toArray(ImageListener.EMPTY_ARRAY);
+      this.listeners.clear();
+      return result;
+    }
+
+    ImageListener[] completeLoaded(final @NonNull ImageResponse response) {
+      if (this.loaded) {
+        return ImageListener.EMPTY_ARRAY;
+      }
+      this.loaded = true;
+      if ((response.state == ImageResponse.State.loaded) && (response.img != null)) {
+        this.imageRef = new SoftReference<>(response.img);
+        this.failed = false;
+      } else {
+        this.imageRef = null;
+        this.failed = true;
+      }
+      return drainListeners();
+    }
+
+    ImageListener[] completeAborted() {
+      if (this.loaded) {
+        return ImageListener.EMPTY_ARRAY;
+      }
+      this.loaded = true;
+      this.aborted = true;
+      this.imageRef = null;
+      return drainListeners();
+    }
+
+    ImageResponse getCachedResponse() {
+      if (this.failed) {
+        return new ImageResponse(ImageResponse.State.error, null);
+      }
+      final Image img = (this.imageRef == null) ? null : this.imageRef.get();
+      return img != null ? new ImageResponse(ImageResponse.State.loaded, img) : null;
     }
   }
 
