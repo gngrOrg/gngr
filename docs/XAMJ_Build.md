@@ -29,10 +29,11 @@ Compile time (Ant & Eclipse):
 Runtime (Browser — Platform_Core/build.xml EntryPoint & misc/gngrDev.launch):
   java -Dext.dirs=../XAMJ_Build/ext -Dext.files=../HTML_Renderer/bin,../Primary_Extension/bin ...
     └─ ExtensionManager scans XAMJ_Build/ext/*.jar:
-         • JARs lacking gngr-extension.properties join shared librariesCL (URLClassLoader)
+         • Only JARs matching KnownLibraryJar Scope.EXT_LIB (deduplicated to highest version) join shared librariesCL (URLClassLoader)
+         • Stray/unrecognized JARs or non-extension directories in ext/ are skipped with a warning
          • librariesCL is parent ClassLoader of HTML_Renderer & Primary_Extension
     └─ LocalSecurityPolicy.getPermissions(CodeSource):
-         • Grants per-JAR least-privilege permissions matched by exact filename suffix
+         • Grants per-JAR least-privilege permissions matched version-agnostically via KnownLibraryJar
 
 Runtime (Render_Harness — Render_Harness/build.xml run):
   • Places all 8 XAMJ_Build JARs directly on JVM classpath (no ExtensionManager or SecurityManager)
@@ -52,9 +53,9 @@ Runtime (Render_Harness — Render_Harness/build.xml run):
 
 1. **Multi-file sync required when upgrading any JAR in XAMJ_Build/:**
    - Update src/HTML_Renderer/build.xml + .classpath, src/Primary_Extension/build.xml + .classpath, src/Render_Harness/build.xml + .classpath (and all 6 modules if updating org.eclipse.jdt.annotation_*.jar).
-   - Update src/Platform_Core/org/lobobrowser/security/LocalSecurityPolicy.java (getPermissions()): hardcodes exact filename matches for slf4j-api-1.7.25.jar (line 375), jstyleparser-xxx.jar (line 378), sac.jar (line 433), and js.jar (line 435). A version bump without updating LocalSecurityPolicy silently strips permissions under a SecurityManager.
-2. **ext/ is auto-loaded at browser runtime:** Any .jar placed in src/XAMJ_Build/ext/ is automatically scanned by ExtensionManager via -Dext.dirs=../XAMJ_Build/ext and added to librariesCL (or loaded as a NavigatorExtension if it contains gngr-extension.properties). Do not leave backup or duplicate version JARs in ext/.
-3. **Permissions for unlisted ext/ JARs:** antlr4-runtime-4.13.2.jar, unbescape-1.1.5.RELEASE.jar, and jstyleDomBridge.jar have no dedicated branch in LocalSecurityPolicy.getPermissions(), so they receive no extra permissions under a SecurityManager.
+   - `LocalSecurityPolicy.getPermissions()` matches JARs version-agnostically via `src/Platform_Core/org/lobobrowser/security/KnownLibraryJar.java` (`<baseName>.jar` or `<baseName>[-_]<digit>...jar`). Routine version bumps no longer require editing `LocalSecurityPolicy`; adding a brand-new JAR requires registering it in `KnownLibraryJar` and adding a case in `LocalSecurityPolicy.addLibraryPermissions()`.
+2. **`ext/` auto-loading is guarded:** `ExtensionManager` only auto-loads valid extensions (`gngr-extension.properties`) and `KnownLibraryJar` entries with `Scope.EXT_LIB` from `-Dext.dirs`. Stray JARs or non-extension directories are skipped with a `WARNING`, and duplicate versions of the same artifact log `SEVERE` and keep only the higher/versioned JAR. Still, keep `src/XAMJ_Build/ext/` free of backup or duplicate JARs.
+3. **Audited permissions for all `ext/` JARs:** Every JAR in `src/XAMJ_Build/ext/` has an explicit entry in `KnownLibraryJar` and `LocalSecurityPolicy.addLibraryPermissions()`: `antlr4-runtime` receives read-only `line.separator` (its `getSafeEnv()` catches `SecurityException` and unused file helpers receive no `FilePermission`), while `unbescape` and `jstyleDomBridge` explicitly receive no extra runtime permissions.
 4. **Do not rename build.xml.disabled to build.xml:** Root src/build.xml globs */build.xml and would attempt to run the broken legacy Lobo script.
 
 ## 5. Task-to-File Quick Index

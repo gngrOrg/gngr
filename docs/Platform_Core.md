@@ -83,6 +83,7 @@ FramePanel.navigate(url, method, paramInfo, targetType, requestType)
   2. ext.dirs system property (or <appDir>/ext), including nested jars via zipentry:// (ZipEntryHandler).
   3. ext.files / jnlp.ext.files system property.
 - Non-extension jars are grouped into a shared URLClassLoader (librariesCL); each Extension gets an ExtensionClassLoader with librariesCL as parent and initializes in parallel via PlatformInit.scheduleTask() (MainThreadPool, 2..3 threads).
+- Auto-loading guard (`ExtensionManager.discoverExtensionsAndLibraries()`): directories scanned via `ext.dirs` only admit valid extensions (containing `gngr-extension.properties`) and `KnownLibraryJar` entries with `Scope.EXT_LIB`; stray JARs/directories are skipped with a `WARNING`, and duplicate extension IDs or multiple versions of the same `EXT_LIB` artifact are deduplicated (keeping the newer/versioned JAR and logging `SEVERE`). Explicitly configured `ext.files` entries still accept non-extension directories (e.g. `../HTML_Renderer/bin`) and custom JARs while deduplicating `EXT_LIB` JARs against `ext.dirs`.
 - Extension implements NavigatorExtensionContext: extensions register ClientletSelectors, NavigationListeners, ConnectionProcessors (pre/post), NavigatorErrorListeners, and URLStreamHandlerFactorys.
 
 ### 3.2 Grinder Test Control (ReuseServer + GrinderServer)
@@ -108,7 +109,7 @@ Two distinct layers:
    - UI: RequestManager.manageRequests() opens ManageDialog containing PermissionTable/PermissionCellButton; closing after any change triggers frame.reload().
 2. **JVM Sandbox (LocalSecurityPolicy + LocalSecurityManager):**
    - LocalSecurityPolicy defines STORE_DIRECTORY (~/.gngr/default or -Dgngr.profile=...). Files under STORE_DIRECTORY are treated as untrusted (isLocal() == false).
-   - getPermissions(CodeSource) rejects null CodeSource/location and grants tailored least-privilege sets by jar/path (core.jar/Common/Primary_Extension/HTML_Renderer, h2, jooq, okhttp, js.jar, jstyleparser, JDK jrt:). Remote code only gets StoreHostPermission for its valid domains + rhino.stack.style read.
+   - getPermissions(CodeSource) rejects null CodeSource/location and grants tailored least-privilege sets by `KnownLibraryJar` artifact registry (version-agnostic matching for all `EXT_LIB` and `CORE_LIB` JARs, including audited grants for `antlr4-runtime`, `unbescape`, and `jstyleDomBridge`), core/extension paths (`core.jar`, `Common`, `Primary_Extension`, `HTML_Renderer`), and JDK `jrt:`. Third-party JAR matches run before module-name substring checks. Remote code only gets StoreHostPermission for its valid domains + rhino.stack.style read.
    - PlatformInit.initSecurity() catches UnsupportedOperationException on Java 17+ where SecurityManager is disabled/removed.
 
 ### 3.4 Networking, TLS, Cookies & Caching (o.l.request)
@@ -156,7 +157,7 @@ Two distinct layers:
   2. CookieHandler.setDefault() is intentionally NOPCookieHandlerImpl; cookies flow through RequestEngine + RequestKind.Cookie permission checks instead.
   3. UserAgentContextImpl.isRequestPermitted() hardcodes false; real frame-backed requests use SilentUserAgentContextImpl (which delegates to FramePanel → RequestManager).
   4. EntryPoint.main() aborts if Thread.currentThread().getStackTrace().length > 11.
-  5. LocalSecurityPolicy hardcodes third-party jar filenames/versions for several jars (e.g., h2-1.4.196.jar, jstyleparser-xxx.jar), while OkHttp/Okio/Kotlin JARs use prefix matching (okhttp-jvm-*, okio-jvm-*, kotlin-stdlib-*); upgrading hardcoded jars requires updating LocalSecurityPolicy.getPermissions().
+  5. `LocalSecurityPolicy` delegates third-party JAR matching to `KnownLibraryJar` (version-agnostic artifact base names and `Scope`); adding a new runtime JAR requires adding an entry to `KnownLibraryJar` and an explicit case in `LocalSecurityPolicy.addLibraryPermissions()` (enforced by `LocalSecurityPolicyTest`).
   6. DefferedLayoutSupport is spelled with one r and two fs (used across Platform_Core, HTML_Renderer, and GrinderServer).
 
 ## 5. Task-to-File Quick Index
@@ -171,7 +172,7 @@ Two distinct layers:
 | Subresource/XHR requests & SRI (integrity=) | org/lobobrowser/context/NetworkRequestImpl.java, AlgorithmDigest.java |
 | Clientlet selection & response context | org/lobobrowser/request/ClientletRequestHandler.java, ClientletResponseImpl.java, org/lobobrowser/context/ClientletFactory.java, ClientletContextImpl.java |
 | Per-origin request permissions / firewall UI / DB | org/lobobrowser/security/RequestManager.java, PermissionSystem.java, DBRequestRuleStore.java, RequestRuleStore.java, PermissionTable.java |
-| Java SecurityManager / jar permissions / profile path | org/lobobrowser/security/LocalSecurityPolicy.java, LocalSecurityManager.java |
+| Java SecurityManager / jar permissions / profile path | org/lobobrowser/security/LocalSecurityPolicy.java, KnownLibraryJar.java, LocalSecurityManager.java |
 | Cookies & public suffix validation | org/lobobrowser/request/CookieStore.java, CookieParsing.java, DomainValidation.java, CookieHandlerImpl.java |
 | RAM/disk HTTP cache, H2 DB, settings, host quotas | org/lobobrowser/store/StorageManager.java, CacheManager.java, RestrictedStore.java, info/gngr/schema.sql, org/lobobrowser/settings/*Settings.java |
 | Frame navigation, history, windows, embeddable panel | org/lobobrowser/gui/FramePanel.java, NavigationEngine.java, NavigatorWindowImpl.java, BrowserPanel.java, DefaultWindowFactory.java |

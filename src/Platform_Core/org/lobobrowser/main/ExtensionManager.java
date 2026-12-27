@@ -33,10 +33,14 @@ import java.net.URLConnection;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.SortedSet;
 import java.util.StringTokenizer;
@@ -52,6 +56,7 @@ import javax.swing.SwingUtilities;
 import org.lobobrowser.clientlet.Clientlet;
 import org.lobobrowser.clientlet.ClientletRequest;
 import org.lobobrowser.clientlet.ClientletResponse;
+import org.lobobrowser.security.KnownLibraryJar;
 import org.lobobrowser.ua.NavigationEvent;
 import org.lobobrowser.ua.NavigationVetoException;
 import org.lobobrowser.ua.NavigatorEventType;
@@ -60,6 +65,7 @@ import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.RequestType;
 import org.lobobrowser.util.JoinableTask;
+import org.lobobrowser.util.Strings;
 
 /**
  * Manages platform extensions.
@@ -128,39 +134,44 @@ public class ExtensionManager {
     return extFiles;
   }
 
-  private void addExtension(final File file) throws java.io.IOException {
-    if (!file.exists()) {
-      logger.warning("addExtension(): File " + file + " does not exist.");
-      return;
-    }
-    if (Extension.isExtension(file)) {
-      addExtension(new Extension(file));
-    } else {
-      libraryURLs.add(file.toURI().toURL());
+  static final class DiscoveryResult {
+    final List<Extension> extensions;
+    final List<URL> libraryURLs;
+    final List<File> skippedStrayFiles;
+    final List<File> skippedDuplicateFiles;
+
+    DiscoveryResult(
+        final List<Extension> extensions,
+        final List<URL> libraryURLs,
+        final List<File> skippedStrayFiles,
+        final List<File> skippedDuplicateFiles) {
+      this.extensions = Collections.unmodifiableList(extensions);
+      this.libraryURLs = Collections.unmodifiableList(libraryURLs);
+      this.skippedStrayFiles = Collections.unmodifiableList(skippedStrayFiles);
+      this.skippedDuplicateFiles = Collections.unmodifiableList(skippedDuplicateFiles);
     }
   }
 
-  private void addExtension(final Extension ei) {
-    this.extensionById.put(ei.getId(), ei);
-    if (logger.isLoggable(Level.FINE)) {
-      logger.fine("createExtensions(): Loaded extension: " + ei);
-    }
-    extensions.add(ei);
+  static DiscoveryResult discoverExtensionsAndLibraries(final File[] extDirs, final File[] extFiles) {
+    return discoverExtensionsAndLibraries(extDirs, extFiles, false);
   }
 
-  private void createExtensionsAndLibraries(final File[] extDirs, final File[] extFiles) {
-    final Collection<Extension> extensions = this.extensions;
-    final Map<String, Extension> extensionById = this.extensionById;
-    extensions.clear();
-    extensionById.clear();
+  private static DiscoveryResult discoverExtensionsAndLibraries(
+      final File[] extDirs,
+      final File[] extFiles,
+      final boolean warnIfCodeLocationDir) {
+    final Map<String, Extension> extensionById = new HashMap<>();
+    final SortedSet<Extension> extensions = new TreeSet<>();
+    final Map<KnownLibraryJar, File> extLibrariesByArtifact = new EnumMap<>(KnownLibraryJar.class);
+    final List<URL> extraLibraryURLs = new ArrayList<>();
+    final List<File> skippedStrayFiles = new ArrayList<>();
+    final List<File> skippedDuplicateFiles = new ArrayList<>();
     final List<URL> libraryEntryURLs = new LinkedList<>();
-
-    addFlatExtensions();
 
     for (final File extDir : extDirs) {
       if (!extDir.exists()) {
         logger.warning("createExtensions(): Directory '" + extDir + "' not found.");
-        if (PlatformInit.getInstance().isCodeLocationDirectory()) {
+        if (warnIfCodeLocationDir) {
           logger
               .warning("createExtensions(): The application code location is a directory, which means the application is probably being run from an IDE. Additional setup is required. Please refer to README.txt file.");
         }
@@ -189,10 +200,155 @@ public class ExtensionManager {
           logger.warning("createExtensions(): No potential extensions found in " + extDir + " directory.");
           continue;
         }
-        addAllFileExtensions(extRoots);
+        Arrays.sort(extRoots, Comparator.comparing(File::getName));
+        for (final File file : extRoots) {
+          try {
+            if (Extension.isExtension(file)) {
+              addDiscoveredExtension(file, extensionById, extensions, skippedDuplicateFiles);
+            } else if (file.isDirectory()) {
+              logger.warning("Skipping stray non-extension directory in ext directory: " + file);
+              skippedStrayFiles.add(file);
+            } else {
+              final Optional<KnownLibraryJar> extLib = KnownLibraryJar.matchExtLibrary(file.getName());
+              if (extLib.isPresent()) {
+                recordExtLibrary(extLib.get(), file, extLibrariesByArtifact, skippedDuplicateFiles);
+              } else {
+                logger.warning("Skipping unrecognized library JAR in ext directory: " + file);
+                skippedStrayFiles.add(file);
+              }
+            }
+          } catch (final IOException ioe) {
+            logger.log(Level.WARNING, "createExtensions(): Unable to load '" + file + "'.", ioe);
+          }
+        }
       }
     }
-    addAllFileExtensions(extFiles);
+
+    for (final File file : extFiles) {
+      if (!file.exists()) {
+        logger.warning("addExtension(): File " + file + " does not exist.");
+        continue;
+      }
+      try {
+        if (Extension.isExtension(file)) {
+          addDiscoveredExtension(file, extensionById, extensions, skippedDuplicateFiles);
+        } else if (file.isFile()) {
+          final Optional<KnownLibraryJar> extLib = KnownLibraryJar.matchExtLibrary(file.getName());
+          if (extLib.isPresent()) {
+            recordExtLibrary(extLib.get(), file, extLibrariesByArtifact, skippedDuplicateFiles);
+          } else {
+            extraLibraryURLs.add(file.toURI().toURL());
+          }
+        } else {
+          extraLibraryURLs.add(file.toURI().toURL());
+        }
+      } catch (final IOException ioe) {
+        logger.log(Level.WARNING, "createExtensions(): Unable to load '" + file + "'.", ioe);
+      }
+    }
+
+    final List<URL> resolvedLibraryURLs = new ArrayList<>(extLibrariesByArtifact.size() + extraLibraryURLs.size());
+    for (final File libFile : extLibrariesByArtifact.values()) {
+      try {
+        resolvedLibraryURLs.add(libFile.toURI().toURL());
+      } catch (final MalformedURLException mue) {
+        logger.log(Level.WARNING, "createExtensions(): Unable to resolve URL for '" + libFile + "'.", mue);
+      }
+    }
+    resolvedLibraryURLs.addAll(extraLibraryURLs);
+
+    return new DiscoveryResult(
+        new ArrayList<>(extensions),
+        resolvedLibraryURLs,
+        skippedStrayFiles,
+        skippedDuplicateFiles);
+  }
+
+  private static void addDiscoveredExtension(
+      final File file,
+      final Map<String, Extension> extensionById,
+      final SortedSet<Extension> extensions,
+      final List<File> skippedDuplicateFiles) throws IOException {
+    final Extension ext = new Extension(file);
+    final Extension existing = extensionById.get(ext.getId());
+    if (existing != null) {
+      logger.warning("Skipping duplicate extension '" + ext.getId() + "' at " + file
+          + " (already loaded from " + existing + ").");
+      skippedDuplicateFiles.add(file);
+      return;
+    }
+    extensionById.put(ext.getId(), ext);
+    if (logger.isLoggable(Level.FINE)) {
+      logger.fine("createExtensions(): Loaded extension: " + ext);
+    }
+    extensions.add(ext);
+  }
+
+  private static void recordExtLibrary(
+      final KnownLibraryJar library,
+      final File candidate,
+      final Map<KnownLibraryJar, File> extLibrariesByArtifact,
+      final List<File> skippedDuplicateFiles) {
+    final File existing = extLibrariesByArtifact.get(library);
+    if (existing == null) {
+      extLibrariesByArtifact.put(library, candidate);
+      return;
+    }
+    if (compareLibraryFiles(library, candidate, existing) > 0) {
+      logger.severe("Duplicate ext library JAR for " + library + ": keeping '" + candidate
+          + "' and skipping '" + existing + "'.");
+      extLibrariesByArtifact.put(library, candidate);
+      skippedDuplicateFiles.add(existing);
+    } else {
+      logger.severe("Duplicate ext library JAR for " + library + ": keeping '" + existing
+          + "' and skipping '" + candidate + "'.");
+      skippedDuplicateFiles.add(candidate);
+    }
+  }
+
+  private static int compareLibraryFiles(final KnownLibraryJar library, final File candidate, final File existing) {
+    final String candidateVersion = library.extractVersion(candidate.getName());
+    final String existingVersion = library.extractVersion(existing.getName());
+    if (!candidateVersion.isEmpty() && !existingVersion.isEmpty()) {
+      final int versionDiff = Strings.compareVersions(candidateVersion, existingVersion, true);
+      if (versionDiff != 0) {
+        return versionDiff;
+      }
+    } else if (!candidateVersion.isEmpty()) {
+      return 1;
+    } else if (!existingVersion.isEmpty()) {
+      return -1;
+    }
+    return candidate.getName().compareTo(existing.getName());
+  }
+
+  private void addExtension(final Extension ei) {
+    this.extensionById.put(ei.getId(), ei);
+    if (logger.isLoggable(Level.FINE)) {
+      logger.fine("createExtensions(): Loaded extension: " + ei);
+    }
+    extensions.add(ei);
+  }
+
+  private void createExtensionsAndLibraries(final File[] extDirs, final File[] extFiles) {
+    final Collection<Extension> extensions = this.extensions;
+    final Map<String, Extension> extensionById = this.extensionById;
+    extensions.clear();
+    extensionById.clear();
+    this.libraryURLs.clear();
+
+    addFlatExtensions();
+
+    final DiscoveryResult discovery = discoverExtensionsAndLibraries(
+        extDirs, extFiles, PlatformInit.getInstance().isCodeLocationDirectory());
+    for (final Extension ext : discovery.extensions) {
+      if (!extensionById.containsKey(ext.getId())) {
+        addExtension(ext);
+      } else {
+        logger.warning("Skipping extension '" + ext.getId() + "' because an extension with the same ID is already registered.");
+      }
+    }
+    this.libraryURLs.addAll(discovery.libraryURLs);
 
     if (this.extensionById.size() == 0) {
       logger.warning("createExtensions(): No extensions found. This is indicative of a setup error. Extension directories scanned are: "
@@ -300,16 +456,6 @@ public class ExtensionManager {
       } catch (final InterruptedException ie) {
         // TODO
         // ignore
-      }
-    }
-  }
-
-  private void addAllFileExtensions(final File[] extRoots) {
-    for (final File file : extRoots) {
-      try {
-        this.addExtension(file);
-      } catch (final IOException ioe) {
-        logger.log(Level.WARNING, "createExtensions(): Unable to load '" + file + "'.", ioe);
       }
     }
   }

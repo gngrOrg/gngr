@@ -45,6 +45,7 @@ import java.security.SecurityPermission;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedList;
+import java.util.Optional;
 import java.util.PropertyPermission;
 import java.util.StringTokenizer;
 
@@ -344,10 +345,103 @@ public class LocalSecurityPolicy extends Policy {
    *
    * @see java.security.Policy#getPermissions(java.security.CodeSource)
    */
-  private static boolean matchesJarPrefix(final String path, final String jarPrefix) {
-    final int lastSlash = path.lastIndexOf('/');
-    final String fileName = lastSlash == -1 ? path : path.substring(lastSlash + 1);
-    return fileName.startsWith(jarPrefix) && fileName.endsWith(".jar");
+  private static void addLibraryPermissions(final KnownLibraryJar library, final Permissions permissions) {
+    switch (library) {
+      case SLF4J_API:
+      case JSTYLEPARSER:
+        permissions.add(new PropertyPermission("slf4j.*", "read"));
+        permissions.add(new PropertyPermission("java.vendor.url", "read"));
+        break;
+      case H2: {
+        final String userDBPath = StorageManager.getInstance().userDBPath;
+        permissions.add(new FilePermission(STORE_DIRECTORY_CANONICAL, "read"));
+
+        // h2 accesses the the userDBPath on Windows
+        permissions.add(new FilePermission(userDBPath, "read, write, delete"));
+
+        // TODO: Request h2 to provide this list
+        final String[] h2Suffixes = new String[] {
+            Constants.SUFFIX_LOCK_FILE,
+            Constants.SUFFIX_PAGE_FILE,
+            Constants.SUFFIX_MV_FILE,
+            Constants.SUFFIX_TEMP_FILE,
+            Constants.SUFFIX_TRACE_FILE,
+            Constants.SUFFIX_MV_FILE + Constants.SUFFIX_MV_STORE_NEW_FILE,
+            Constants.SUFFIX_MV_FILE + Constants.SUFFIX_MV_STORE_TEMP_FILE,
+            Constants.SUFFIX_DB_FILE,
+            ".data.db",
+        };
+        for (final String suffix : h2Suffixes) {
+          permissions.add(new FilePermission(userDBPath + suffix, "read, write, delete"));
+        }
+        permissions.add(new PropertyPermission("line.separator", "read"));
+        permissions.add(new PropertyPermission("file.separator", "read"));
+        permissions.add(new PropertyPermission("file.encoding", "read"));
+        permissions.add(new PropertyPermission("java.specification.version", "read"));
+        permissions.add(new PropertyPermission("h2.*", "read"));
+        permissions.add(new RuntimePermission("shutdownHooks"));
+        // TODO: Questionable
+        permissions.add(new PropertyPermission("user.home", "read"));
+        break;
+      }
+      case JOOQ:
+        permissions.add(new PropertyPermission("org.jooq.settings", "read"));
+        break;
+      case SAC:
+        permissions.add(new PropertyPermission("org.w3c.css.sac.parser", "read"));
+        break;
+      case RHINO:
+        permissions.add(new PropertyPermission("java.vm.name", "read"));
+        permissions.add(new PropertyPermission("line.separator", "read"));
+        permissions.add(new PropertyPermission("rhino.stack.style", "read"));
+        permissions.add(new PropertyPermission("rhino.debugConfig", "read"));
+        permissions.add(new RuntimePermission("getClassLoader"));
+        // Allow ServiceLoader in RhinoProperties.init() to read META-INF/services/ from browser extensions/classpath
+        copyPermissions(EXTENSION_PERMISSIONS, permissions);
+        copyPermissions(CP_READ_PERMISSIONS, permissions);
+        break;
+      case ANTLR4_RUNTIME:
+        // Bytecode audit: LogManager.toString() reads line.separator.
+        // ParserATNSimulator.getSafeEnv() wraps System.getenv() in doPrivileged
+        // and catches SecurityException (getenv is intentionally not granted).
+        // Unused file helpers (CharStreams.fromPath, Utils.readFile/writeFile)
+        // intentionally receive no FilePermission.
+        permissions.add(new PropertyPermission("line.separator", "read"));
+        break;
+      case OKHTTP:
+        permissions.add(new NetPermission("getProxySelector"));
+        permissions.add(new PropertyPermission("okhttp.*", "read"));
+        permissions.add(new PropertyPermission("java.specification.version", "read"));
+        permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
+        permissions.add(new RuntimePermission("modifyThread"));
+        break;
+      case OKIO:
+        permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
+        permissions.add(new RuntimePermission("modifyThread"));
+        break;
+      case KOTLIN_STDLIB:
+        permissions.add(new PropertyPermission("java.specification.version", "read"));
+        permissions.add(new PropertyPermission("kotlin.*", "read"));
+        break;
+      case UNBESCAPE:
+        // Bytecode audit: pure string/character escaping and unescaping; no runtime permissions needed.
+        break;
+      case JSTYLE_DOM_BRIDGE:
+        // Bytecode audit: pure W3C DOM CSS wrapper over jStyleParser; no runtime permissions needed.
+        break;
+      case JETBRAINS_ANNOTATIONS:
+        // Compile-time annotations only; no runtime permissions needed.
+        break;
+      case JAVATUPLES:
+        // Pure immutable value tuples; no runtime permissions needed.
+        break;
+      case PUBLIC_SUFFIX_LIST:
+        // Pure domain/public-suffix parsing over bundled resource; no extra runtime permissions needed.
+        break;
+      case JDT_ANNOTATIONS:
+        // Compile-time annotations only; no runtime permissions needed.
+        break;
+    }
   }
 
   @Override
@@ -392,48 +486,14 @@ public class LocalSecurityPolicy extends Policy {
     final Permissions permissions = new Permissions();
     if (isLocal) {
       final String path = location.toExternalForm();
+      final Optional<KnownLibraryJar> knownLibrary = KnownLibraryJar.matchPath(path);
 
-      if (path.endsWith("slf4j-api-1.7.25.jar")) {
-        permissions.add(new PropertyPermission("slf4j.*", "read"));
-        permissions.add(new PropertyPermission("java.vendor.url", "read"));
-      } else if (path.endsWith("jstyleparser-4.0.3-SNAPSHOT.jar")) {
-        permissions.add(new PropertyPermission("slf4j.*", "read"));
-        permissions.add(new PropertyPermission("java.vendor.url", "read"));
-      } else if (path.endsWith("h2-1.4.196.jar")) {
-        final String userDBPath = StorageManager.getInstance().userDBPath;
-        permissions.add(new FilePermission(STORE_DIRECTORY_CANONICAL, "read"));
-
-        // h2 accesses the the userDBPath on Windows
-        permissions.add(new FilePermission(userDBPath, "read, write, delete"));
-
-        // TODO: Request h2 to provide this list
-        final String[] h2Suffixes = new String[] {
-            Constants.SUFFIX_LOCK_FILE,
-            Constants.SUFFIX_PAGE_FILE,
-            Constants.SUFFIX_MV_FILE,
-            Constants.SUFFIX_TEMP_FILE,
-            Constants.SUFFIX_TRACE_FILE,
-            Constants.SUFFIX_MV_FILE + Constants.SUFFIX_MV_STORE_NEW_FILE,
-            Constants.SUFFIX_MV_FILE + Constants.SUFFIX_MV_STORE_TEMP_FILE,
-            Constants.SUFFIX_DB_FILE,
-            ".data.db",
-        };
-        for (final String suffix : h2Suffixes) {
-          permissions.add(new FilePermission(userDBPath + suffix, "read, write, delete"));
-        }
-        permissions.add(new PropertyPermission("line.separator", "read"));
-        permissions.add(new PropertyPermission("file.separator", "read"));
-        permissions.add(new PropertyPermission("file.encoding", "read"));
-        permissions.add(new PropertyPermission("java.specification.version", "read"));
-        permissions.add(new PropertyPermission("h2.*", "read"));
-        permissions.add(new RuntimePermission("shutdownHooks"));
-        // TODO: Questionable
-        permissions.add(new PropertyPermission("user.home", "read"));
-      } else if (path.endsWith("jooq-3.4.2.jar")) {
-        permissions.add(new PropertyPermission("org.jooq.settings", "read"));
+      if (knownLibrary.isPresent()) {
+        addLibraryPermissions(knownLibrary.get(), permissions);
       } else if (unoMatch(location)) {
         permissions.add(new FilePermission(unoPath.getPath(), "read"));
-      } else if (path.endsWith("core.jar") || path.contains("Common") || path.contains("Primary_Extension")
+      } else if (KnownLibraryJar.matchesArtifactFileName(KnownLibraryJar.extractJarFileName(path), "core")
+          || path.contains("Common") || path.contains("Primary_Extension")
           || path.contains("HTML_Renderer")) {
 
         copyPermissions(CORE_PERMISSIONS, permissions);
@@ -451,32 +511,6 @@ public class LocalSecurityPolicy extends Policy {
         permissions.add(new NetPermission("getProxySelector"));
         permissions.add(new NetPermission("getCookieHandler"));
 
-      } else if (path.endsWith("sac.jar")) {
-        permissions.add(new PropertyPermission("org.w3c.css.sac.parser", "read"));
-      } else if (path.endsWith("js.jar")) {
-        permissions.add(new PropertyPermission("java.vm.name", "read"));
-        permissions.add(new PropertyPermission("line.separator", "read"));
-        permissions.add(new PropertyPermission("rhino.stack.style", "read"));
-        permissions.add(new PropertyPermission("rhino.debugConfig", "read"));
-        permissions.add(new RuntimePermission("getClassLoader"));
-        // Allow ServiceLoader in RhinoProperties.init() to read META-INF/services/ from browser extensions/classpath
-        copyPermissions(EXTENSION_PERMISSIONS, permissions);
-        copyPermissions(CP_READ_PERMISSIONS, permissions);
-
-      } else if (matchesJarPrefix(path, "okhttp-jvm-")) {
-        permissions.add(new NetPermission("getProxySelector"));
-        permissions.add(new PropertyPermission("okhttp.*", "read"));
-        permissions.add(new PropertyPermission("java.specification.version", "read"));
-        permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
-        permissions.add(new RuntimePermission("modifyThread"));
-      } else if (matchesJarPrefix(path, "okio-jvm-")) {
-        permissions.add(new SocketPermission("*", "connect,resolve,listen,accept"));
-        permissions.add(new RuntimePermission("modifyThread"));
-      } else if (matchesJarPrefix(path, "kotlin-stdlib-")) {
-        permissions.add(new PropertyPermission("java.specification.version", "read"));
-        permissions.add(new PropertyPermission("kotlin.*", "read"));
-      } else if (matchesJarPrefix(path, "annotations-")) {
-        // Compile-time annotations only; no runtime permissions needed.
       } else if (path.startsWith(JAVA_HOME_URL) || path.startsWith("jrt:/java") || path.startsWith("jrt:/jdk")) {
         // This is to allow libraries to be loaded by JDK classes. Required for SSL libraries for example.
         permissions.add(new FilePermission(JAVA_HOME + recursiveSuffix, "read,execute"));
