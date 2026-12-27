@@ -10,13 +10,20 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -198,6 +205,127 @@ class IORoutinesTest {
     assertEquals("gzip, br", IORoutines.getContentEncoding(connection));
     try (InputStream in = IORoutines.getDecodedStream(connection)) {
       assertArrayEquals(dictText(), in.readAllBytes());
+    }
+  }
+
+  @Test
+  void mixedCaseDuplicateContentEncodingPreservesWireOrderOverHeaderFieldsMap() throws IOException {
+    final String[] keys = { null, "Content-Encoding", "content-encoding" };
+    final String[] vals = { "HTTP/1.1 200 OK", "gzip", "br" };
+    final Map<String, List<String>> inverted = new LinkedHashMap<>();
+    inverted.put("content-encoding", List.of("br"));
+    inverted.put("Content-Encoding", List.of("gzip"));
+
+    final URLConnection connection = new URLConnection(new URL("http://127.0.0.1/")) {
+      @Override
+      public void connect() {
+      }
+
+      @Override
+      public InputStream getInputStream() {
+        return new ByteArrayInputStream(hexToBytes(BR_OF_GZIP_DICT_TEXT));
+      }
+
+      @Override
+      public String getHeaderFieldKey(final int n) {
+        return (n >= 0) && (n < keys.length) ? keys[n] : null;
+      }
+
+      @Override
+      public String getHeaderField(final int n) {
+        return (n >= 0) && (n < vals.length) ? vals[n] : null;
+      }
+
+      @Override
+      public Map<String, List<String>> getHeaderFields() {
+        return inverted;
+      }
+
+      @Override
+      public String getContentEncoding() {
+        return "br";
+      }
+    };
+
+    assertEquals("gzip, br", IORoutines.getContentEncoding(connection));
+    try (InputStream in = IORoutines.getDecodedStream(connection)) {
+      assertArrayEquals(dictText(), in.readAllBytes());
+    }
+  }
+
+  @Test
+  void zeroIndexedHeadersPreserveMixedCaseContentEncodingOrder() throws IOException {
+    final String[] keys = { "Content-Encoding", "CONTENT-ENCODING" };
+    final String[] vals = { "gzip", "br" };
+
+    final URLConnection connection = new URLConnection(new URL("http://127.0.0.1/")) {
+      @Override
+      public void connect() {
+      }
+
+      @Override
+      public String getHeaderFieldKey(final int n) {
+        return (n >= 0) && (n < keys.length) ? keys[n] : null;
+      }
+
+      @Override
+      public String getHeaderField(final int n) {
+        return (n >= 0) && (n < vals.length) ? vals[n] : null;
+      }
+    };
+
+    assertEquals("gzip, br", IORoutines.getContentEncoding(connection));
+  }
+
+  @Test
+  @Timeout(5)
+  void jdkHttpUrlConnectionPreservesMixedCaseContentEncodingWireOrder() throws IOException {
+    final byte[] payload = hexToBytes(BR_OF_GZIP_DICT_TEXT);
+    try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+      final int port = server.getLocalPort();
+      final Thread worker = new Thread(() -> {
+        try (Socket socket = server.accept()) {
+          final InputStream in = socket.getInputStream();
+          // Consume HTTP request headers until blank line.
+          int prev = -1;
+          int matched = 0;
+          int b;
+          while ((b = in.read()) != -1) {
+            if ((b == '\n') && ((prev == '\r') || (prev == '\n'))) {
+              matched++;
+              if ((matched == 2) || (prev == '\n')) {
+                break;
+              }
+            } else if (b != '\r') {
+              matched = 0;
+            }
+            prev = b;
+          }
+          final String headers = "HTTP/1.1 200 OK\r\n"
+              + "Content-Encoding: gzip\r\n"
+              + "content-encoding: br\r\n"
+              + "Content-Length: " + payload.length + "\r\n"
+              + "Connection: close\r\n\r\n";
+          final OutputStream out = socket.getOutputStream();
+          out.write(headers.getBytes(StandardCharsets.ISO_8859_1));
+          out.write(payload);
+          out.flush();
+        } catch (final IOException ignored) {
+          // Test assertions will report any socket failure.
+        }
+      }, "IORoutinesTest-MixedCaseCE");
+      worker.setDaemon(true);
+      worker.start();
+
+      final HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/").openConnection();
+      try {
+        assertEquals("gzip, br", IORoutines.getContentEncoding(conn));
+        try (InputStream in = IORoutines.getDecodedStream(conn)) {
+          assertArrayEquals(dictText(), in.readAllBytes());
+        }
+      } finally {
+        conn.disconnect();
+      }
     }
   }
 

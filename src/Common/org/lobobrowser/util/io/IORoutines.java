@@ -179,12 +179,29 @@ public class IORoutines {
 
   /**
    * Returns the combined {@code Content-Encoding} value for a connection,
-   * joining all header lines (URLConnection.getContentEncoding() returns only
-   * the last one when a server sends multiple header lines).
+   * joining all header lines in wire order (URLConnection.getContentEncoding()
+   * returns only the last one when a server sends multiple header lines).
    */
   public static String getContentEncoding(final URLConnection connection) {
     if (connection == null) {
       return null;
+    }
+    final List<String> indexedValues = new ArrayList<>();
+    for (int i = 0;; i++) {
+      final String key = connection.getHeaderFieldKey(i);
+      final String value = connection.getHeaderField(i);
+      if ((key == null) && (value == null)) {
+        if (i == 0) {
+          continue;
+        }
+        break;
+      }
+      if ("Content-Encoding".equalsIgnoreCase(key) && (value != null) && !value.isBlank()) {
+        indexedValues.add(value.trim());
+      }
+    }
+    if (!indexedValues.isEmpty()) {
+      return String.join(", ", indexedValues);
     }
     final Map<String, List<String>> headerFields = connection.getHeaderFields();
     if (headerFields != null) {
