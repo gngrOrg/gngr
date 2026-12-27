@@ -40,6 +40,7 @@ import java.util.logging.Logger;
 import javax.swing.AbstractAction;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
@@ -91,9 +92,17 @@ public class DownloadDialog extends JFrame {
   private final int knownContentLength;
 
   public DownloadDialog(final ClientletResponse response, final @NonNull URL url, final int transferSpeed, final UserAgentContext uaContext) {
+    this(response.getMimeType(), response.getContentLength(), url, transferSpeed, uaContext);
+  }
+
+  public DownloadDialog(final String mimeType, final int contentLength, final @NonNull URL url, final int transferSpeed,
+      final UserAgentContext uaContext) {
     this.url = url;
     this.uaContext = uaContext;
-    this.setIconImage(DefaultWindowFactory.getInstance().getDefaultImageIcon(uaContext).getImage());
+    final ImageIcon defaultIcon = DefaultWindowFactory.getInstance().getDefaultImageIcon(uaContext);
+    if (defaultIcon != null) {
+      this.setIconImage(defaultIcon.getImage());
+    }
 
     this.topFormPanel.setMinLabelWidth(100);
     this.bottomFormPanel.setMinLabelWidth(100);
@@ -111,12 +120,11 @@ public class DownloadDialog extends JFrame {
     this.openButton.setVisible(false);
 
     this.documentField.setValue(url.toExternalForm());
-    this.mimeTypeField.setValue(response.getMimeType());
-    final int cl = response.getContentLength();
-    this.knownContentLength = cl;
-    final String sizeText = cl == -1 ? "Not known" : getSizeText(cl);
+    this.mimeTypeField.setValue(mimeType);
+    this.knownContentLength = contentLength;
+    final String sizeText = contentLength == -1 ? "Not known" : getSizeText(contentLength);
     this.sizeField.setValue(sizeText);
-    final String estTimeText = (transferSpeed <= 0) || (cl == -1) ? "Not known" : Timing.getElapsedText(cl / transferSpeed);
+    final String estTimeText = (transferSpeed <= 0) || (contentLength == -1) ? "Not known" : Timing.getElapsedText(contentLength / transferSpeed);
     this.timeLeftField.setValue(estTimeText);
 
     final Container contentPane = this.getContentPane();

@@ -130,7 +130,7 @@ HtmlClientlet.process(ClientletContext)  [runs on RequestEngineThreadPool]
 
 - **Threads:**
   - Clientlets (HtmlClientlet, ImageClientlet, TextClientlet, DownloadClientlet) run on Platform_Core's RequestEngineThreadPool.
-  - HtmlClientlet marshals htmlPanel.setDocument() + ccontext.setResultingContent() to EDT via SwingUtilities.invokeLater(); DownloadClientlet constructs and shows DownloadDialog directly on the worker thread.
+  - HtmlClientlet marshals htmlPanel.setDocument() + ccontext.setResultingContent() to EDT via SwingUtilities.invokeLater(); DownloadClientlet snapshots response metadata and marshals DownloadDialog construction/display and error alerts onto the Swing EDT via SwingUtilities.invokeLater().
   - DownloadDialog.startDownload() (when enabled) spawns daemon thread Download:<url> calling RequestEngine.inlineRequest() and marshals UI callbacks to EDT.
 - **Known Quirks & Bugs:**
   1. **Intentionally disabled features:** DownloadDialog.SaveAction (DownloadDialog.java:387-393) pops a security notice instead of calling selectFile(); File > Open > File... is disabled (ComponentSource.java:186); GeneralSettings startup URLs are ignored in favor of about:welcome.

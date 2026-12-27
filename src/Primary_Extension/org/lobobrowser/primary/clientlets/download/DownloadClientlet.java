@@ -21,7 +21,11 @@
 package org.lobobrowser.primary.clientlets.download;
 
 import java.io.InputStream;
+import java.net.URL;
 
+import javax.swing.SwingUtilities;
+
+import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.clientlet.CancelClientletException;
 import org.lobobrowser.clientlet.Clientlet;
 import org.lobobrowser.clientlet.ClientletContext;
@@ -29,23 +33,59 @@ import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.primary.gui.download.DownloadDialog;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
+import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.UserAgentContext;
 import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.Urls;
 
 public final class DownloadClientlet implements Clientlet {
 
+  @FunctionalInterface
+  interface DialogOpener {
+    void open(String mimeType, int contentLength, @NonNull URL url, int transferSpeed, UserAgentContext uaContext);
+  }
+
+  private final DialogOpener dialogOpener;
+
+  public DownloadClientlet() {
+    this(DownloadClientlet::openDownloadDialog);
+  }
+
+  DownloadClientlet(final DialogOpener dialogOpener) {
+    this.dialogOpener = dialogOpener;
+  }
+
+  private static void runOnEdt(final Runnable task) {
+    if (SwingUtilities.isEventDispatchThread()) {
+      task.run();
+    } else {
+      SwingUtilities.invokeLater(task);
+    }
+  }
+
+  private static void openDownloadDialog(final String mimeType, final int contentLength, final @NonNull URL url,
+      final int transferSpeed, final UserAgentContext uaContext) {
+    final DownloadDialog dialog = new DownloadDialog(mimeType, contentLength, url, transferSpeed, uaContext);
+    dialog.setTitle("Download " + Urls.getNoRefForm(url));
+    dialog.pack();
+    dialog.setLocationByPlatform(true);
+    dialog.setVisible(true);
+  }
+
   public void process(final ClientletContext context) throws ClientletException {
     final ClientletResponse response = context.getResponse();
-    final java.net.URL url = response.getResponseURL();
+    final @NonNull URL url = response.getResponseURL();
+    final NavigatorFrame frame = context.getNavigatorFrame();
     if (url.getProtocol().equals("file") && "".equals(url.getHost())) {
       final String shorterPath = Strings.truncate(Urls.getNoRefForm(url), 64);
-      context.getNavigatorFrame().alert("There are no extensions that can render\r\n" + shorterPath + ".");
+      final String message = "There are no extensions that can render\r\n" + shorterPath + ".";
+      runOnEdt(() -> frame.alert(message));
       throw new CancelClientletException("cancel");
     }
     if (!"GET".equals(response.getLastRequestMethod())) {
       final String shorterPath = Strings.truncate(Urls.getNoRefForm(url), 64);
-      context.getNavigatorFrame().alert("Cannot download document that is not accessed with method GET:\r\n" + shorterPath + ".");
+      final String message = "Cannot download document that is not accessed with method GET:\r\n" + shorterPath + ".";
+      runOnEdt(() -> frame.alert(message));
       throw new CancelClientletException("cancel");
     }
     // Load a bit of content to determine transfer speed
@@ -71,12 +111,10 @@ public final class DownloadClientlet implements Clientlet {
         throw new ClientletException(ioe);
       }
     }
-    final UserAgentContext uaContext = new SilentUserAgentContextImpl(context.getNavigatorFrame());
-    final DownloadDialog dialog = new DownloadDialog(response, url, transferSpeed, uaContext);
-    dialog.setTitle("Download " + Urls.getNoRefForm(url));
-    dialog.pack();
-    dialog.setLocationByPlatform(true);
-    dialog.setVisible(true);
+    final String mimeType = response.getMimeType();
+    final int finalTransferSpeed = transferSpeed;
+    final UserAgentContext uaContext = new SilentUserAgentContextImpl(frame);
+    runOnEdt(() -> this.dialogOpener.open(mimeType, contentLength, url, finalTransferSpeed, uaContext));
 
     // Cancel current transfer
     throw new CancelClientletException("download");
