@@ -395,7 +395,15 @@ public class LocalSecurityPolicy extends Policy {
         permissions.add(new PropertyPermission("line.separator", "read"));
         permissions.add(new PropertyPermission("rhino.stack.style", "read"));
         permissions.add(new PropertyPermission("rhino.debugConfig", "read"));
+
         permissions.add(new RuntimePermission("getClassLoader"));
+
+        // The following were added after actual testing with JDK 11 and 17
+        permissions.add(new PropertyPermission("*", "read,write"));
+        permissions.add(new FilePermission("rhino.config", "read"));
+        permissions.add(new FilePermission("rhino-test.config", "read"));
+        permissions.add(new RuntimePermission("getenv.*"));
+
         // Allow ServiceLoader in RhinoProperties.init() to read META-INF/services/ from browser extensions/classpath
         copyPermissions(EXTENSION_PERMISSIONS, permissions);
         copyPermissions(CP_READ_PERMISSIONS, permissions);
