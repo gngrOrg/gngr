@@ -552,6 +552,175 @@ class BoxSizingPercentAndMinMaxTest {
     assertEquals(px(32), lineHost.getFirstLineHeight());
   }
 
+  @Test
+  void flexHeaderPercentHeightItemInsideAutoHeightContainersComputesToAuto() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='headerOuter' style='display:flex; width:100%;'>"
+        + "  <header id='headerBar' style='display:flex; width:100%; min-height:48px; align-items:center;'>"
+        + "    <div id='headerStart' style='display:flex; align-items:center;'>"
+        + "      <a id='logo' style='display:flex; height:100%; align-items:center;'>"
+        + "        <div style='width:40px; height:32px;'></div>"
+        + "      </a>"
+        + "    </div>"
+        + "  </header>"
+        + "</div>"
+        + "<div id='mainContent' style='height:40px;'></div>"
+        + "</body></html>",
+        800, 700);
+
+    final RFlex logo = uiNode(doc, "logo", RFlex.class);
+    final RFlex headerStart = uiNode(doc, "headerStart", RFlex.class);
+    final RFlex headerBar = uiNode(doc, "headerBar", RFlex.class);
+    final RFlex headerOuter = uiNode(doc, "headerOuter", RFlex.class);
+    final RBlock mainContent = uiNode(doc, "mainContent", RBlock.class);
+
+    assertEquals(px(32), logo.getHeight());
+    assertEquals(px(32), headerStart.getHeight());
+    assertEquals(px(48), headerBar.getHeight());
+    assertEquals(px(48), headerOuter.getHeight());
+    assertEquals(px(48), mainContent.getY());
+  }
+
+  @Test
+  void blockPercentHeightInsideAutoHeightParentComputesToAuto() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='autoParent'>"
+        + "  <div id='pctInAuto' style='height:100%;'><div style='height:24px;'></div></div>"
+        + "</div>"
+        + "<div id='minHParent' style='min-height:80px;'>"
+        + "  <div id='pctInMinH' style='height:100%;'><div style='height:24px;'></div></div>"
+        + "</div>"
+        + "<div id='afterBlocks' style='height:20px;'></div>"
+        + "</body></html>",
+        800, 700);
+
+    assertEquals(px(24), uiNode(doc, "pctInAuto", RBlock.class).getHeight());
+    assertEquals(px(24), uiNode(doc, "autoParent", RBlock.class).getHeight());
+    assertEquals(px(24), uiNode(doc, "pctInMinH", RBlock.class).getHeight());
+    assertEquals(px(80), uiNode(doc, "minHParent", RBlock.class).getHeight());
+    assertEquals(px(24) + px(80), uiNode(doc, "afterBlocks", RBlock.class).getY());
+  }
+
+  @Test
+  void nestedPercentHeightChainsRespectContainingBlockDefiniteness() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='indefOuter'>"
+        + "  <div id='indefMid' style='height:50%;'>"
+        + "    <div id='indefInner' style='height:50%;'><div style='height:20px;'></div></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div id='defOuter' style='height:200px;'>"
+        + "  <div id='defMid' style='height:50%;'>"
+        + "    <div id='defInner' style='height:50%;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>",
+        800, 700);
+
+    assertEquals(px(20), uiNode(doc, "indefInner", RBlock.class).getHeight());
+    assertEquals(px(20), uiNode(doc, "indefMid", RBlock.class).getHeight());
+
+    final int midH = pct(50, px(200));
+    final int innerH = pct(50, midH);
+    assertEquals(midH, uiNode(doc, "defMid", RBlock.class).getHeight());
+    assertEquals(innerH, uiNode(doc, "defInner", RBlock.class).getHeight());
+  }
+
+  @Test
+  void rootAndBodyPercentHeightResolvePerCss21Section105() throws Exception {
+    final HTMLDocumentImpl defRootDoc = layoutHtml(
+        "<!DOCTYPE html><html id='h' style='height:100%;'><body id='b' style='height:50%; margin:0;'>"
+        + "<div style='height:20px;'></div></body></html>",
+        600, 500);
+
+    final RBlock hDef = uiNode(defRootDoc, "h", RBlock.class);
+    final RBlock bDef = uiNode(defRootDoc, "b", RBlock.class);
+    assertEquals(500, hDef.getHeight());
+    assertEquals(250, bDef.getHeight());
+
+    final HTMLDocumentImpl autoRootDoc = layoutHtml(
+        "<!DOCTYPE html><html id='h'><body id='b' style='height:100%; margin:0;'>"
+        + "<div style='height:20px;'></div></body></html>",
+        600, 500);
+
+    final RBlock bAuto = uiNode(autoRootDoc, "b", RBlock.class);
+    assertEquals(px(20), bAuto.getHeight());
+  }
+
+  @Test
+  void inlineBlockPercentHeightRespectsParentAndOwnDefiniteness() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='indefParent'>"
+        + "  <div id='ibIndef' style='display:inline-block; height:50%;'>"
+        + "    <div id='ibIndefChild' style='height:50%;'><div style='width:20px; height:24px;'></div></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div id='defParent' style='height:200px;'>"
+        + "  <div id='ibDef' style='display:inline-block; height:50%;'>"
+        + "    <div id='ibDefChild' style='height:50%; width:20px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    assertEquals(px(24), uiNode(doc, "ibIndefChild", RBlock.class).getHeight());
+    assertEquals(px(24), uiNode(doc, "ibIndef", RInlineBlock.class).getHeight());
+
+    final int ibDefH = pct(50, px(200));
+    final int ibDefChildH = pct(50, ibDefH);
+    assertEquals(ibDefH, uiNode(doc, "ibDef", RInlineBlock.class).getHeight());
+    assertEquals(ibDefChildH, uiNode(doc, "ibDefChild", RBlock.class).getHeight());
+  }
+
+  @Test
+  void columnFlexAutoHeightIgnoresPercentHeightOnItem() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='colAuto' style='display:flex; flex-direction:column;'>"
+        + "  <div id='colItem' style='height:100%;'><div style='width:40px; height:28px;'></div></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 700);
+
+    assertEquals(px(28), uiNode(doc, "colItem", RBlock.class).getHeight());
+    assertEquals(px(28), uiNode(doc, "colAuto", RFlex.class).getHeight());
+  }
+
+  @Test
+  void ruiControlPercentHeightInsideAutoHeightParentUsesPreferredHeight() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='autoBox'>"
+        + "  <span id='ctrl' style='height:100%; width:40px;'></span>"
+        + "</div></body></html>");
+    layoutRoot(doc, 800, 700);
+
+    final RBlock autoBox = uiNode(doc, "autoBox", RBlock.class);
+    final HTMLElementImpl ctrlEl = (HTMLElementImpl) doc.getElementById("ctrl");
+    final FakeUserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final RUIControl ctrl = new RUIControl(ctrlEl, new FixedPrefControl(ctrlEl, 40, 24), autoBox, STUB_FRAME_CONTEXT, uac);
+    ctrl.layout(800, 700, false);
+    assertEquals(px(24), ctrl.getHeight());
+  }
+
+  @Test
+  void autoHeightAbsoluteContainerIgnoresPercentHeightOnInFlowChild() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html style='height:100%'><body style='height:100%; margin:0'>"
+        + "<div id='absAuto' style='position:absolute; top:0; left:0; width:120px;'>"
+        + "  <div id='absChild' style='height:100%;'><div style='height:30px;'></div></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 700);
+
+    assertEquals(px(30), uiNode(doc, "absChild", RBlock.class).getHeight());
+    assertEquals(px(30), uiNode(doc, "absAuto", RBlock.class).getHeight());
+  }
+
   private static final class FixedPrefControl extends BaseControl {
     private static final long serialVersionUID = 1L;
     private final Dimension pref;

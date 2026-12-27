@@ -635,6 +635,12 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
 
 
     this.canCollapseBottomWithChild = (declaredHeight == -1);
+    final boolean trackDefiniteHeight = !(this instanceof RAbstractCell);
+    if (trackDefiniteHeight) {
+      final boolean hasDefiniteHeight = (declaredHeight != -1) || (this.modelNode instanceof HTMLDocumentImpl);
+      this.setActiveDefiniteContentHeight(hasDefiniteHeight);
+    }
+    try {
 
     // Remove all GUI components previously added by descendents
     // The RBlockViewport.layout() method is expected to add all of them
@@ -956,6 +962,11 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
         this.collapsedMarginTopPos, this.collapsedMarginTopNeg,
         this.collapsedMarginBottomPos, this.collapsedMarginBottomNeg,
         this.selfCollapsed, this.canCollapseBottomWithChild, this.collapsibleThrough);
+    } finally {
+      if (trackDefiniteHeight) {
+        this.clearActiveDefiniteContentHeight();
+      }
+    }
   }
 
   /*

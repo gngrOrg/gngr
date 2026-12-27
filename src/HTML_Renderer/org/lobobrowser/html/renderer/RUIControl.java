@@ -225,7 +225,10 @@ class RUIControl extends BaseElementRenderable {
     final RenderState rs = this.modelNode.getRenderState();
     final int whitespace = rs == null ? RenderState.WS_NORMAL : rs.getWhiteSpace();
     final Font font = rs == null ? null : rs.getFont();
-    final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font);
+    final boolean parentWidthDeclared = this.isParentWidthDeclared();
+    final boolean parentHeightDeclared = this.isParentHeightDeclared();
+    final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font,
+        parentWidthDeclared, parentHeightDeclared);
     LayoutValue layoutValue;
     if (hasOverrides) {
       layoutValue = null;
@@ -392,12 +395,17 @@ class RUIControl extends BaseElementRenderable {
     public final int availHeight;
     public final int whitespace;
     public final Font font;
+    public final boolean parentWidthDeclared;
+    public final boolean parentHeightDeclared;
 
-    public LayoutKey(final int availWidth, final int availHeight, final int whitespace, final Font font) {
+    public LayoutKey(final int availWidth, final int availHeight, final int whitespace, final Font font,
+        final boolean parentWidthDeclared, final boolean parentHeightDeclared) {
       this.availWidth = availWidth;
       this.availHeight = availHeight;
       this.whitespace = whitespace;
       this.font = font;
+      this.parentWidthDeclared = parentWidthDeclared;
+      this.parentHeightDeclared = parentHeightDeclared;
     }
 
     @Override
@@ -410,13 +418,16 @@ class RUIControl extends BaseElementRenderable {
       }
       final LayoutKey other = (LayoutKey) obj;
       return (other.availWidth == this.availWidth) && (other.availHeight == this.availHeight) && (other.whitespace == this.whitespace)
+          && (other.parentWidthDeclared == this.parentWidthDeclared) && (other.parentHeightDeclared == this.parentHeightDeclared)
           && java.util.Objects.equals(other.font, this.font);
     }
 
     @Override
     public int hashCode() {
       final Font font = this.font;
-      return ((this.availWidth * 1000) + this.availHeight) ^ (font == null ? 0 : font.hashCode());
+      int h = ((this.availWidth * 1000) + this.availHeight) ^ (font == null ? 0 : font.hashCode());
+      h ^= (this.parentWidthDeclared ? 1 : 0) ^ (this.parentHeightDeclared ? 2 : 0);
+      return h;
     }
   }
 

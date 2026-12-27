@@ -122,6 +122,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   private boolean suppressAutoMargins = false;
   private boolean activeDefiniteContentWidth = false;
   private boolean activeDefiniteContentHeight = false;
+  private boolean activeDefiniteHeightTracked = false;
   private Integer containingBlockPercentWidth = null;
   private Integer containingBlockPercentHeight = null;
   private RenderableContainer deferredParentContainer = null;
@@ -129,6 +130,27 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   void setActiveDefiniteContentSize(final boolean definiteWidth, final boolean definiteHeight) {
     this.activeDefiniteContentWidth = definiteWidth;
     this.activeDefiniteContentHeight = definiteHeight;
+    this.activeDefiniteHeightTracked = true;
+  }
+
+  void clearActiveDefiniteContentSize() {
+    this.activeDefiniteContentWidth = false;
+    this.activeDefiniteContentHeight = false;
+    this.activeDefiniteHeightTracked = false;
+  }
+
+  void setActiveDefiniteContentHeight(final boolean definiteHeight) {
+    this.activeDefiniteContentHeight = definiteHeight;
+    this.activeDefiniteHeightTracked = true;
+  }
+
+  void clearActiveDefiniteContentHeight() {
+    this.activeDefiniteContentHeight = false;
+    this.activeDefiniteHeightTracked = false;
+  }
+
+  boolean isActiveDefiniteHeightTracked() {
+    return this.activeDefiniteHeightTracked;
   }
 
   boolean hasDefiniteContentWidth() {
@@ -287,12 +309,14 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     this.declaredHeight = INVALID_SIZE;
     this.lastAvailHeightForDeclared = -1;
     this.lastAvailWidthForDeclared = -1;
+    this.lastParentHeightDeclaredForDeclared = false;
   }
 
   private Integer declaredWidth = INVALID_SIZE;
   private Integer declaredHeight = INVALID_SIZE;
   private int lastAvailWidthForDeclared = -1;
   private int lastAvailHeightForDeclared = -1;
+  private boolean lastParentHeightDeclaredForDeclared = false;
 
   protected Integer getDeclaredWidth(final RenderState renderState, final int actualAvailWidth) {
     final int effectiveAvailWidth = this.containingBlockPercentWidth != null
@@ -315,11 +339,15 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
       final HTMLElementImpl element = (HTMLElementImpl) rootNode;
       final CSS2Properties props = element.getCurrentStyle();
       final String valueText = propertyGetter.apply(props);
-      if ((valueText == null) || "".equals(valueText) || "none".equalsIgnoreCase(valueText)
-          || "auto".equalsIgnoreCase(valueText) || (ignorePercentage && valueText.endsWith("%"))) {
+      if (valueText == null) {
         return null;
       }
-      final int px = HtmlValues.getPixelSize(valueText, renderState, -1, baseValue);
+      final String trimmed = valueText.trim();
+      if (trimmed.isEmpty() || "none".equalsIgnoreCase(trimmed)
+          || "auto".equalsIgnoreCase(trimmed) || (ignorePercentage && trimmed.endsWith("%"))) {
+        return null;
+      }
+      final int px = HtmlValues.getPixelSize(trimmed, renderState, -1, baseValue);
       return px < 0 ? null : Integer.valueOf(px);
     } else {
       return null;
@@ -330,7 +358,37 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     if (this.containingBlockPercentHeight != null) {
       return true;
     }
-    final ModelNode parentNode = getModelNode().getParentModelNode();
+    final ModelNode mn = this.getModelNode();
+    if (mn instanceof HTMLHtmlElement) {
+      return true;
+    }
+    final ModelNode parentNode = mn == null ? null : mn.getParentModelNode();
+    if (parentNode instanceof HTMLDocumentImpl) {
+      return true;
+    }
+    RenderableContainer cb = this.getEffectiveParentContainer();
+    while ((cb instanceof RInlineBlock) && (((RInlineBlock) cb).getModelNode() == mn)) {
+      cb = ((RInlineBlock) cb).getEffectiveParentContainer();
+    }
+    if (cb instanceof BaseElementRenderable) {
+      final BaseElementRenderable cbElem = (BaseElementRenderable) cb;
+      if (cbElem.hasDefiniteContentHeight()) {
+        return true;
+      }
+      if (cbElem.isActiveDefiniteHeightTracked() || cbElem.isIgnoreDeclaredHeight()) {
+        return false;
+      }
+      final ModelNode cbNode = cbElem.getModelNode();
+      if (cbNode instanceof HTMLDocumentImpl) {
+        return true;
+      }
+      if (cbNode instanceof HTMLElementImpl) {
+        final CSS2Properties props = ((HTMLElementImpl) cbNode).getCurrentStyle();
+        final String decHeight = props.getHeight();
+        return !(Strings.isBlank(decHeight) || "auto".equalsIgnoreCase(decHeight.trim()));
+      }
+      return false;
+    }
     if (parentNode instanceof HTMLElementImpl) {
       final HTMLElementImpl element = (HTMLElementImpl) parentNode;
       final UINode uiNode = element.getUINode();
@@ -339,13 +397,13 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         if (parentRenderable.hasDefiniteContentHeight()) {
           return true;
         }
-        if (parentRenderable.isIgnoreDeclaredHeight()) {
+        if (parentRenderable.isActiveDefiniteHeightTracked() || parentRenderable.isIgnoreDeclaredHeight()) {
           return false;
         }
       }
       final CSS2Properties props = element.getCurrentStyle();
       final String decHeight = props.getHeight();
-      return !(Strings.isBlank(decHeight) || "auto".equals(decHeight));
+      return !(Strings.isBlank(decHeight) || "auto".equalsIgnoreCase(decHeight.trim()));
     }
     return false;
   }
@@ -436,10 +494,14 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
     final int effectiveAvailHeight = this.containingBlockPercentHeight != null
         ? this.containingBlockPercentHeight.intValue()
         : actualAvailHeight;
+    final boolean parentHeightDeclared = this.isParentHeightDeclared();
     Integer dh = this.declaredHeight;
-    if ((dh == INVALID_SIZE) || (effectiveAvailHeight != this.lastAvailHeightForDeclared)) {
+    if ((dh == INVALID_SIZE)
+        || (effectiveAvailHeight != this.lastAvailHeightForDeclared)
+        || (parentHeightDeclared != this.lastParentHeightDeclaredForDeclared)) {
       this.lastAvailHeightForDeclared = effectiveAvailHeight;
-      final int dhInt = this.getDeclaredHeightImpl(renderState, effectiveAvailHeight);
+      this.lastParentHeightDeclaredForDeclared = parentHeightDeclared;
+      final int dhInt = this.getDeclaredHeightImpl(renderState, effectiveAvailHeight, !parentHeightDeclared);
       dh = dhInt == -1 ? null : Integer.valueOf(dhInt);
       this.declaredHeight = dh;
     }
@@ -447,15 +509,23 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   }
 
   protected int getDeclaredHeightImpl(final RenderState renderState, final int availHeight) {
+    return this.getDeclaredHeightImpl(renderState, availHeight, !this.isParentHeightDeclared());
+  }
+
+  protected int getDeclaredHeightImpl(final RenderState renderState, final int availHeight, final boolean ignorePercentage) {
     final Object rootNode = this.modelNode;
     if (rootNode instanceof HTMLElementImpl) {
       final HTMLElementImpl element = (HTMLElementImpl) rootNode;
       final CSS2Properties props = element.getCurrentStyle();
       final String heightText = props.getHeight();
-      if ((heightText == null) || "".equals(heightText) || "auto".equalsIgnoreCase(heightText)) {
+      if (heightText == null) {
         return -1;
       }
-      final int px = HtmlValues.getPixelSize(heightText, renderState, -1, availHeight);
+      final String trimmed = heightText.trim();
+      if (trimmed.isEmpty() || "auto".equalsIgnoreCase(trimmed) || (ignorePercentage && trimmed.endsWith("%"))) {
+        return -1;
+      }
+      final int px = HtmlValues.getPixelSize(trimmed, renderState, -1, availHeight);
       return px < 0 ? -1 : px;
     } else {
       return -1;

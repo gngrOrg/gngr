@@ -178,6 +178,21 @@ public class RInlineBlock extends BaseElementRenderable {
   }
 
   @Override
+  boolean hasDefiniteContentWidth() {
+    return this.child.hasDefiniteContentWidth();
+  }
+
+  @Override
+  boolean hasDefiniteContentHeight() {
+    return this.child.hasDefiniteContentHeight();
+  }
+
+  @Override
+  boolean isActiveDefiniteHeightTracked() {
+    return this.child.isActiveDefiniteHeightTracked();
+  }
+
+  @Override
   public boolean isReadyToPaint() {
     return child.isReadyToPaint();
   }

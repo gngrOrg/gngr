@@ -903,7 +903,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
           this.firstBaselineOffset = Integer.valueOf(baseline);
         }
       } finally {
-        this.setActiveDefiniteContentSize(false, false);
+        this.clearActiveDefiniteContentSize();
       }
 
       this.activeHScrollBar = hscroll;
