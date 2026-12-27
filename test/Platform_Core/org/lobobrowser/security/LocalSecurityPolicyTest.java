@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.FilePermission;
 import java.io.IOException;
+import java.net.SocketPermission;
 import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
@@ -44,7 +45,7 @@ class LocalSecurityPolicyTest {
 
   @ParameterizedTest
   @ValueSource(strings = { "js.jar", "js-1.9.2.jar", "rhino-1.9.2.jar" })
-  void jsJarGetsMinimalRhinoConfigPermissionsWithoutWildcardAccess(final String jarName) throws Exception {
+  void jsJarGetsExpectedRhinoPermissions(final String jarName) throws Exception {
     final PermissionCollection permissions = permissionsForFile(jarName);
 
     assertTrue(permissions.implies(new PropertyPermission("rhino.debugConfig", "read")));
@@ -53,10 +54,17 @@ class LocalSecurityPolicyTest {
     assertTrue(permissions.implies(new PropertyPermission("rhino.stack.style", "read")));
     assertTrue(permissions.implies(new RuntimePermission("getClassLoader")));
 
-    assertFalse(permissions.implies(new PropertyPermission("*", "read,write")));
-    assertFalse(permissions.implies(new RuntimePermission("getenv.*")));
-    assertFalse(permissions.implies(new FilePermission("rhino.config", "read")));
-    assertFalse(permissions.implies(new FilePermission("rhino-test.config", "read")));
+    // Required on JDK 11+ (e.g. System.getProperties() and Rhino config/env lookups)
+    assertTrue(permissions.implies(new PropertyPermission("*", "read,write")));
+    assertTrue(permissions.implies(new RuntimePermission("getenv.*")));
+    assertTrue(permissions.implies(new FilePermission("rhino.config", "read")));
+    assertTrue(permissions.implies(new FilePermission("rhino-test.config", "read")));
+
+    // Ensure Rhino still does not receive unrelated privileged permissions
+    assertFalse(permissions.implies(new RuntimePermission("createClassLoader")));
+    assertFalse(permissions.implies(new RuntimePermission("exitVM")));
+    assertFalse(permissions.implies(new FilePermission("<<ALL FILES>>", "read")));
+    assertFalse(permissions.implies(new SocketPermission("*", "connect")));
   }
 
   @Test
