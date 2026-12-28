@@ -1,6 +1,6 @@
 # Unit Testing Guide
 
-JUnit 5 (`junit-platform-console-standalone` in `test/lib/`) running via Ant (`test/build.xml`, Java 11 target). Keep visual layout, Swing painting, and browser-chrome integration tests in Grinder / `Render_Harness` ([render-n-ui-tests.md](render-n-ui-tests.md)).
+JUnit 5 (`junit-platform-console-standalone` in `test/lib/`) running via Ant (`test/build.xml`, Java 17 target). Keep visual layout, Swing painting, and browser-chrome integration tests in Grinder / `Render_Harness` ([render-n-ui-tests.md](render-n-ui-tests.md)).
 
 ## Running Tests
 

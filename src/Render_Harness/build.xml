@@ -7,7 +7,7 @@
     <property name="Platform_Core.location" value="../Platform_Core"/>
     <property name="HTML_Renderer.location" value="../HTML_Renderer"/>
     <property name="debuglevel" value="source,lines,vars"/>
-    <property name="release" value="11"/>
+    <property name="release" value="17"/>
 
     <path id="Common.classpath">
         <pathelement location="${Common.location}/bin"/>

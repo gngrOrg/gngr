@@ -19,19 +19,33 @@
  */
 package org.lobobrowser.util;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class Threads {
 
-  final private static int STACKS_TO_SKIP_AT_START = 2;
+  final private static int STACKS_TO_SKIP_AT_START = 1;
 
   public static void dumpStack(final int maxStacks) {
-    StackTraceElement[] stackTrace = Thread.currentThread().getStackTrace();
-    final int stacksToPrint = Math.min(stackTrace.length, maxStacks + STACKS_TO_SKIP_AT_START);
+    final int limit = Math.max(0, maxStacks);
+    final List<StackTraceElement> frames = new ArrayList<>();
+    final long skipped = StackWalker.getInstance().walk(stream -> {
+      final long[] count = { 0 };
+      stream.skip(STACKS_TO_SKIP_AT_START).forEach(frame -> {
+        if (frames.size() < limit) {
+          frames.add(frame.toStackTraceElement());
+        } else {
+          count[0]++;
+        }
+      });
+      return count[0];
+    });
     System.out.println("--- 8< ------------[START]------------ >8 ---");
-    for (int i = STACKS_TO_SKIP_AT_START; i < stacksToPrint; i++) {
-      System.out.println(stackTrace[i]);
+    for (final StackTraceElement frame : frames) {
+      System.out.println(frame);
     }
-    if (stacksToPrint < stackTrace.length) {
-      System.out.println("... skipped " + (stackTrace.length - stacksToPrint) + " traces");
+    if (skipped > 0) {
+      System.out.println("... skipped " + skipped + " traces");
     }
     System.out.println("--- 8< ------------[ END ]------------ >8 ---");
   }

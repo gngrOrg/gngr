@@ -8,7 +8,7 @@
   <property name="test.reports.dir" value="reports"/>
   <property name="test.profile.dir" value="tmp-profile"/>
   <property name="debuglevel" value="source,lines,vars"/>
-  <property name="release" value="11"/>
+  <property name="release" value="17"/>
 
   <path id="junit.classpath">
     <fileset dir="${test.lib.dir}" includes="junit-platform-console-standalone-*.jar"/>

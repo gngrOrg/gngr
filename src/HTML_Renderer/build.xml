@@ -11,7 +11,7 @@
     <property name="Platform_Public_API.location" value="../Platform_Public_API"/>
     <property name="Platform_Core.location" value="../Platform_Core"/>
     <property name="debuglevel" value="source,lines,vars"/>
-    <property name="release" value="11"/>
+    <property name="release" value="17"/>
     <path id="Common.classpath">
         <pathelement location="${Common.location}/bin"/>
         <pathelement location="${XAMJ_Build.location}/org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar"/>

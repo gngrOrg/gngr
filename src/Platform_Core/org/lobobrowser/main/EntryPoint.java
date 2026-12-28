@@ -49,7 +49,7 @@ public final class EntryPoint {
   public static void main(final String[] args) {
     // Checking for stack allows us to call AccessController.doPrivileged()
     // which in turn allows us to reduce the permissions on Uno codesource
-    final int stackDepth = Thread.currentThread().getStackTrace().length;
+    final long stackDepth = StackWalker.getInstance().walk(s -> s.limit(12).count());
     if (stackDepth > 11) {
       System.err.println("Stack depth (" + stackDepth + ") is too deep! Quitting as a safety precaution");
       Thread.dumpStack();
