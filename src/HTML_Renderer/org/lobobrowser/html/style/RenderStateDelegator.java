@@ -187,6 +187,10 @@ public abstract class RenderStateDelegator implements RenderState {
     return this.delegate.getBorderInfo();
   }
 
+  public OutlineInfo getOutlineInfo() {
+    return this.delegate.getOutlineInfo();
+  }
+
   public Optional<Cursor> getCursor() {
     return this.delegate.getCursor();
   }

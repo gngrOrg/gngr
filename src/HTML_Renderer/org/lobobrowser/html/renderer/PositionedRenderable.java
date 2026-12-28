@@ -198,6 +198,13 @@ public class PositionedRenderable implements Renderable {
     return bounds;
   }
 
+  public Rectangle getPaintBounds() {
+    final Rectangle bounds = renderable.getPaintBounds();
+    final Point offset = getOffset();
+    bounds.translate(offset.x, offset.y);
+    return bounds;
+  }
+
   public Point getOffset() {
     final Point offset = new Point();
     final ModelNode mn = this.renderable.getModelNode();

@@ -2002,7 +2002,7 @@ public class RBlockViewport extends BaseRCollection {
       final Iterator<PositionedRenderable> i = others.iterator();
       while (i.hasNext()) {
         final PositionedRenderable pr = i.next();
-        if (pr.isFixed() || (clipBounds == null) || clipBounds.intersects(pr.getVisualBounds())) {
+        if (pr.isFixed() || (clipBounds == null) || clipBounds.intersects(pr.getPaintBounds())) {
           matches.add(pr);
         }
         // matches.add(pr);

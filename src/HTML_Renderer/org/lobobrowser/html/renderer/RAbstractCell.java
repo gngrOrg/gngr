@@ -15,6 +15,11 @@ public abstract class RAbstractCell extends RBlock {
     super(modelNode, listNesting, pcontext, rcontext, frameContext, parentContainer);
   }
 
+  @Override
+  protected boolean deferOutlinePaint() {
+    return true;
+  }
+
   public abstract void setCellBounds(final TableMatrix.ColSizeInfo[] colSizes, final TableMatrix.RowSizeInfo[] rowSizes, final int hasBorder, final int cellSpacingX, final int cellSpacingY);
 
   public abstract String getWidthText();

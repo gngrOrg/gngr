@@ -510,8 +510,29 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
   }
 
   public String getOutline() {
-    // TODO need to implement this method
-    throw new UnsupportedOperationException();
+    final String color = getOutlineColor();
+    final String style = getOutlineStyle();
+    final String width = getOutlineWidth();
+    final StringBuilder sb = new StringBuilder();
+    if (color != null && !color.isEmpty()) {
+      sb.append(color);
+    }
+    if (style != null && !style.isEmpty()) {
+      if (sb.length() > 0) {
+        sb.append(' ');
+      }
+      sb.append(style);
+    }
+    if (width != null && !width.isEmpty()) {
+      if (sb.length() > 0) {
+        sb.append(' ');
+      }
+      sb.append(width);
+    }
+    if (sb.length() == 0) {
+      return nullIfAbsent ? null : "";
+    }
+    return sb.toString();
   }
 
   public String getOutlineColor() {
@@ -522,9 +543,8 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
     return helperGetProperty("outline-style");
   }
 
-  //TODO add support for thick/think/medium
   public String getOutlineWidth() {
-    final String width = helperTryBoth("outline-border");
+    final String width = helperTryBoth("outline-width");
     return border2Pixel(width);
   }
 

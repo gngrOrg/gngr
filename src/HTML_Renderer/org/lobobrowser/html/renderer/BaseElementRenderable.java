@@ -56,6 +56,7 @@ import org.lobobrowser.html.style.BorderInfo;
 import org.lobobrowser.html.style.HtmlInsets;
 import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.html.style.JStyleProperties;
+import org.lobobrowser.html.style.OutlineInfo;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.ua.ImageResponse;
 import org.lobobrowser.ua.ImageResponse.State;
@@ -107,6 +108,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
   protected Insets marginInsets;
   protected Insets paddingInsets;
   protected BorderInfo borderInfo;
+  protected OutlineInfo outlineInfo;
   protected volatile java.net.URL lastBackgroundImageUri;
   protected int overflowX;
   protected int overflowY;
@@ -544,6 +546,9 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
 
     try {
       paintShifted(g);
+      if (!this.deferOutlinePaint()) {
+        this.paintOutline(g);
+      }
 
     } finally {
       if (isRelative) {
@@ -651,6 +656,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
 
   protected void clearStyle(final boolean isRootBlock) {
     this.borderInfo = null;
+    this.outlineInfo = null;
     this.borderInsets = null;
     this.borderTopColor = null;
     this.borderLeftColor = null;
@@ -737,6 +743,7 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         this.borderBottomColor = null;
         this.borderRightColor = null;
       }
+      this.outlineInfo = rs.getOutlineInfo();
       if (updateLayout) {
         this.borderInfo = borderInfo;
         final HtmlInsets binsets = borderInfo == null ? null : borderOverrider.get(borderInfo.insets);
@@ -1184,6 +1191,134 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         }
       }
     }
+  }
+
+  protected boolean deferOutlinePaint() {
+    return false;
+  }
+
+  protected void paintOutline(final Graphics g) {
+    final OutlineInfo oinfo = this.outlineInfo;
+    if (oinfo == null || !oinfo.isVisible()) {
+      return;
+    }
+    final ModelNode node = this.modelNode;
+    final RenderState rs = node == null ? null : node.getRenderState();
+    if (rs != null && rs.getVisibility() != RenderState.VISIBILITY_VISIBLE) {
+      return;
+    }
+    int totalWidth = this.width;
+    int totalHeight = this.height;
+    int startX = 0;
+    int startY = 0;
+    final Insets marginInsets = this.marginInsets;
+    if (marginInsets != null) {
+      totalWidth -= (marginInsets.left + marginInsets.right);
+      totalHeight -= (marginInsets.top + marginInsets.bottom);
+      startX += marginInsets.left;
+      startY += marginInsets.top;
+    }
+    paintOutlineRect(g, oinfo, startX, startY, totalWidth, totalHeight);
+  }
+
+  static void paintOutlineRect(final Graphics g, final OutlineInfo outlineInfo, final int borderBoxX, final int borderBoxY,
+      final int borderBoxWidth, final int borderBoxHeight) {
+    if (outlineInfo == null || !outlineInfo.isVisible()) {
+      return;
+    }
+    final int w = outlineInfo.width;
+    final int bw = Math.max(0, borderBoxWidth);
+    final int bh = Math.max(0, borderBoxHeight);
+    final Rectangle clientRegion = new Rectangle(borderBoxX, borderBoxY, bw, bh);
+    final Rectangle clipBounds = g.getClipBounds();
+    if (clipBounds != null && clientRegion.contains(clipBounds)) {
+      return;
+    }
+    final int oStartX = borderBoxX - w;
+    final int oStartY = borderBoxY - w;
+    final int oTotalW = bw + (2 * w);
+    final int oTotalH = bh + (2 * w);
+    final Color normalColor = outlineInfo.color;
+    final int style = outlineInfo.style;
+    final int widthBy2 = w / 2;
+    final Color oldColor = g.getColor();
+    try {
+      final BorderPainter bPainter = new BorderPainter(g, oTotalW, oTotalH, oStartX, oStartY, w, w, w, w);
+      final int vertMid = oStartY + widthBy2;
+      bPainter.drawHorizBorder(style, normalColor, w, widthBy2, vertMid, i -> oStartY + i, true);
+      final int lastX = (oStartX + oTotalW) - 1;
+      final int horizMidRight = lastX - widthBy2;
+      bPainter.drawVertBorder(style, normalColor, w, widthBy2, horizMidRight, i -> lastX - i, false);
+      final int lastY = (oStartY + oTotalH) - 1;
+      final int vertMidBottom = lastY - widthBy2;
+      bPainter.drawHorizBorder(style, normalColor, w, widthBy2, vertMidBottom, i -> lastY - i, false);
+      final int horizMidLeft = oStartX + widthBy2;
+      bPainter.drawVertBorder(style, normalColor, w, widthBy2, horizMidLeft, i -> oStartX + i, true);
+    } finally {
+      g.setColor(oldColor);
+    }
+  }
+
+  @Override
+  public void repaint() {
+    final OutlineInfo oinfo = this.outlineInfo;
+    if (oinfo != null && oinfo.isVisible()) {
+      final int w = oinfo.width;
+      int totalWidth = this.width;
+      int totalHeight = this.height;
+      int startX = 0;
+      int startY = 0;
+      final Insets marginInsets = this.marginInsets;
+      if (marginInsets != null) {
+        totalWidth -= (marginInsets.left + marginInsets.right);
+        totalHeight -= (marginInsets.top + marginInsets.bottom);
+        startX += marginInsets.left;
+        startY += marginInsets.top;
+      }
+      final int ox = startX - w;
+      final int oy = startY - w;
+      final int ow = Math.max(0, totalWidth) + (2 * w);
+      final int oh = Math.max(0, totalHeight) + (2 * w);
+      final int rx = Math.min(0, ox);
+      final int ry = Math.min(0, oy);
+      final int rx2 = Math.max(this.width, ox + ow);
+      final int ry2 = Math.max(this.height, oy + oh);
+      this.repaint(rx, ry, rx2 - rx, ry2 - ry);
+      return;
+    }
+    super.repaint();
+  }
+
+  @Override
+  public Rectangle getPaintBounds() {
+    final Rectangle vb = this.getVisualBounds();
+    final OutlineInfo oinfo = this.outlineInfo;
+    if (oinfo == null || !oinfo.isVisible()) {
+      return vb;
+    }
+    final int w = oinfo.width;
+    int totalWidth = this.width;
+    int totalHeight = this.height;
+    int startX = 0;
+    int startY = 0;
+    final Insets marginInsets = this.marginInsets;
+    if (marginInsets != null) {
+      totalWidth -= (marginInsets.left + marginInsets.right);
+      totalHeight -= (marginInsets.top + marginInsets.bottom);
+      startX += marginInsets.left;
+      startY += marginInsets.top;
+    }
+    final int vx = this.getVisualX();
+    final int vy = this.getVisualY();
+    final int ox = vx + startX - w;
+    final int oy = vy + startY - w;
+    final int ox2 = ox + Math.max(0, totalWidth) + (2 * w);
+    final int oy2 = oy + Math.max(0, totalHeight) + (2 * w);
+    final int minX = Math.min(vb.x, ox);
+    final int minY = Math.min(vb.y, oy);
+    final int maxX = Math.max(vb.x + vb.width, ox2);
+    final int maxY = Math.max(vb.y + vb.height, oy2);
+    return new Rectangle(minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY));
   }
 
   final static class BorderPainter {

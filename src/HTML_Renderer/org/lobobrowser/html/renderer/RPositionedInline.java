@@ -42,6 +42,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.style.JStyleProperties;
+import org.lobobrowser.html.style.OutlineInfo;
 import org.lobobrowser.html.style.RenderState;
 
 /**
@@ -336,6 +337,28 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
   }
 
   @Override
+  public Rectangle getPaintBounds() {
+    final Rectangle vb = this.getVisualBounds();
+    final RenderState rs = this.modelNode != null ? this.modelNode.getRenderState() : null;
+    final OutlineInfo oinfo = rs != null ? rs.getOutlineInfo() : null;
+    if (oinfo == null || !oinfo.isVisible()) {
+      return vb;
+    }
+    final int w = oinfo.width;
+    final int vx = this.getVisualX();
+    final int vy = this.getVisualY();
+    final int ox = vx - w;
+    final int oy = vy - w;
+    final int ox2 = vx + Math.max(0, this.width) + w;
+    final int oy2 = vy + Math.max(0, this.height) + w;
+    final int minX = Math.min(vb.x, ox);
+    final int minY = Math.min(vb.y, oy);
+    final int maxX = Math.max(vb.x + vb.width, ox2);
+    final int maxY = Math.max(vb.y + vb.height, oy2);
+    return new Rectangle(minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY));
+  }
+
+  @Override
   public void paint(final Graphics g) {
     final RenderState rs = this.modelNode != null ? this.modelNode.getRenderState() : null;
     if ((rs != null) && (rs.getVisibility() != RenderState.VISIBILITY_VISIBLE)) {
@@ -405,6 +428,13 @@ final class RPositionedInline extends BaseRCollection implements RElement, Rende
           if (!pr.isDelegated()) {
             this.paintPositionedChild(g2, pr);
           }
+        }
+      }
+
+      if (rs != null) {
+        final OutlineInfo oinfo = rs.getOutlineInfo();
+        if (oinfo != null && oinfo.isVisible()) {
+          BaseElementRenderable.paintOutlineRect(g2, oinfo, 0, 0, this.width, this.height);
         }
       }
     } finally {

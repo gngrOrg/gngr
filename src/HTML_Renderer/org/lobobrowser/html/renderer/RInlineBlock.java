@@ -22,6 +22,7 @@ package org.lobobrowser.html.renderer;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
+import java.awt.Rectangle;
 import java.util.Iterator;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -190,6 +191,19 @@ public class RInlineBlock extends BaseElementRenderable {
   @Override
   boolean isActiveDefiniteHeightTracked() {
     return this.child.isActiveDefiniteHeightTracked();
+  }
+
+  @Override
+  public Rectangle getPaintBounds() {
+    final Rectangle vb = this.getVisualBounds();
+    final Rectangle cpb = this.child.getPaintBounds();
+    final int vx = this.getVisualX();
+    final int vy = this.getVisualY();
+    final int minX = Math.min(vb.x, vx + cpb.x);
+    final int minY = Math.min(vb.y, vy + cpb.y);
+    final int maxX = Math.max(vb.x + vb.width, vx + cpb.x + cpb.width);
+    final int maxY = Math.max(vb.y + vb.height, vy + cpb.y + cpb.height);
+    return new Rectangle(minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY));
   }
 
   @Override

@@ -48,6 +48,7 @@ import org.lobobrowser.html.domimpl.TextImpl;
 import org.lobobrowser.html.domimpl.UINode;
 import org.lobobrowser.html.style.BackgroundInfo;
 import org.lobobrowser.html.style.BorderInfo;
+import org.lobobrowser.html.style.OutlineInfo;
 import org.lobobrowser.html.style.HtmlInsets;
 import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.html.style.JStyleProperties;
@@ -146,6 +147,11 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
 
         @Override
         public BorderInfo getBorderInfo() {
+          return null;
+        }
+
+        @Override
+        public OutlineInfo getOutlineInfo() {
           return null;
         }
 

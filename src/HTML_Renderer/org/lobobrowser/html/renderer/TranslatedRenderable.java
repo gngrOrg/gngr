@@ -33,6 +33,11 @@ public class TranslatedRenderable extends BaseBoundableRenderable implements RCo
     return translatedChild.getVisualBounds();
   }
 
+  @Override
+  public Rectangle getPaintBounds() {
+    return translatedChild.getPaintBounds();
+  }
+
   public boolean contains(final int x, final int y) {
     return translatedChild.contains(x, y);
   }

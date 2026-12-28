@@ -141,6 +141,10 @@ abstract class BaseBoundableRenderable extends BaseRenderable implements Boundab
     return new Rectangle(getVisualX(), getVisualY(), getVisualWidth(), getVisualHeight());
   }
 
+  public Rectangle getPaintBounds() {
+    return this.getVisualBounds();
+  }
+
   public Dimension getSize() {
     return new Dimension(this.width, this.height);
   }

@@ -31,6 +31,7 @@ import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -38,6 +39,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
+import org.lobobrowser.html.style.OutlineInfo;
 import org.lobobrowser.html.style.RenderState;
 
 import cz.vutbr.web.css.CSSProperty.VerticalAlign;
@@ -210,6 +212,79 @@ class RLine extends BaseRCollection {
         }
       } else {
         r.paint(g);
+      }
+    }
+    this.paintInlineOutlines(g);
+  }
+
+  private void paintInlineOutlines(final Graphics g) {
+    Map<HTMLElementImpl, int[]> outlineBounds = null;
+    final ArrayList<@NonNull Renderable> items = this.renderables;
+    final int size = items.size();
+    ArrayList<HTMLElementImpl> chain = null;
+    for (int i = 0; i < size; i++) {
+      final Renderable r = items.get(i);
+      if (!(r instanceof BoundableRenderable)) {
+        continue;
+      }
+      final BoundableRenderable br = (BoundableRenderable) r;
+      if (br.isDelegated()) {
+        continue;
+      }
+      ModelNode cur = br instanceof RElement ? br.getModelNode().getParentModelNode() : br.getModelNode();
+      if (cur == null || cur == this.modelNode) {
+        continue;
+      }
+      if (chain != null) {
+        chain.clear();
+      }
+      while (cur != null && cur != this.modelNode) {
+        if (cur instanceof HTMLElementImpl) {
+          final HTMLElementImpl elem = (HTMLElementImpl) cur;
+          final RenderState elemRs = elem.getRenderState();
+          if (elemRs != null && elemRs.getDisplay() == RenderState.DISPLAY_INLINE) {
+            final OutlineInfo oinfo = elemRs.getOutlineInfo();
+            if (oinfo != null && oinfo.isVisible() && elemRs.getVisibility() == RenderState.VISIBILITY_VISIBLE) {
+              if (chain == null) {
+                chain = new ArrayList<>(2);
+              }
+              chain.add(elem);
+            }
+          }
+        }
+        cur = cur.getParentModelNode();
+      }
+      if (chain != null && !chain.isEmpty()) {
+        if (outlineBounds == null) {
+          outlineBounds = new LinkedHashMap<>(2);
+        }
+        final int fx = br.getVisualX();
+        final int fy = br.getVisualY();
+        final int fx2 = fx + br.getVisualWidth();
+        final int fy2 = fy + br.getVisualHeight();
+        // Iterate from outermost ancestor to innermost element for deterministic paint order.
+        for (int j = chain.size() - 1; j >= 0; j--) {
+          final HTMLElementImpl elem = chain.get(j);
+          final int[] box = outlineBounds.get(elem);
+          if (box == null) {
+            outlineBounds.put(elem, new int[] { fx, fy, fx2, fy2 });
+          } else {
+            if (fx < box[0]) box[0] = fx;
+            if (fy < box[1]) box[1] = fy;
+            if (fx2 > box[2]) box[2] = fx2;
+            if (fy2 > box[3]) box[3] = fy2;
+          }
+        }
+      }
+    }
+    if (outlineBounds != null) {
+      for (final Map.Entry<HTMLElementImpl, int[]> entry : outlineBounds.entrySet()) {
+        final RenderState elemRs = entry.getKey().getRenderState();
+        final OutlineInfo oinfo = elemRs == null ? null : elemRs.getOutlineInfo();
+        if (oinfo != null && oinfo.isVisible()) {
+          final int[] box = entry.getValue();
+          BaseElementRenderable.paintOutlineRect(g, oinfo, box[0], box[1], box[2] - box[0], box[3] - box[1]);
+        }
       }
     }
   }

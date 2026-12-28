@@ -245,7 +245,7 @@ class MarkupUtilities {
       final Renderable ri = renderables[i];
       if (ri instanceof BoundableRenderable) {
         final BoundableRenderable br = (BoundableRenderable) ri;
-        if (intersects(clipArea, br.getVisualBounds(), vertical)) {
+        if (intersects(clipArea, br.getPaintBounds(), vertical)) {
           return i;
         }
       }
@@ -259,7 +259,7 @@ class MarkupUtilities {
       final Renderable ri = renderables[i];
       if (ri instanceof BoundableRenderable) {
         final BoundableRenderable br = (BoundableRenderable) ri;
-        if (intersects(clipArea, br.getVisualBounds(), vertical)) {
+        if (intersects(clipArea, br.getPaintBounds(), vertical)) {
           return i;
         }
       }

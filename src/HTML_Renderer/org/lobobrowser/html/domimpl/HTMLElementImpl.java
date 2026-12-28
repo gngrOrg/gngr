@@ -74,6 +74,7 @@ import cz.vutbr.web.css.Term;
 import cz.vutbr.web.css.TermFactory;
 import cz.vutbr.web.css.TermIdent;
 import cz.vutbr.web.css.TermList;
+import cz.vutbr.web.css.TermNumeric;
 import cz.vutbr.web.css.TermString;
 import cz.vutbr.web.csskit.MatchConditionOnElements;
 import cz.vutbr.web.csskit.RuleFactoryImpl;
@@ -84,6 +85,23 @@ import cz.vutbr.web.domassign.AnalyzerUtil;
 public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2PropertiesContext {
   private static final MatchConditionOnElements elementMatchCondition = new MatchConditionOnElements();
   private static final OrderedRule[] EMPTY_RULES = new OrderedRule[0];
+  private static final Declaration ZERO_OUTLINE_WIDTH_DECL = createZeroOutlineWidthDeclaration();
+
+  private static Declaration createZeroOutlineWidthDeclaration() {
+    final Declaration decl = RuleFactoryImpl.getInstance().createDeclaration();
+    decl.unlock();
+    decl.setProperty("outline-width");
+    decl.setImportant(true);
+    decl.add(TermFactoryImpl.getInstance().createLength(0.0f, TermNumeric.Unit.px));
+    return decl;
+  }
+
+  private static void normalizeOutlineWidth(final NodeData nodeData) {
+    final CSSProperty.OutlineStyle style = nodeData.getProperty("outline-style", true);
+    if (style == null || style == CSSProperty.OutlineStyle.NONE || style == CSSProperty.OutlineStyle.HIDDEN) {
+      nodeData.push(ZERO_OUTLINE_WIDTH_DECL);
+    }
+  }
 
   // TODO: noStyleSheet is not used. Consider removing.
   public HTMLElementImpl(final String name, final boolean noStyleSheet) {
@@ -249,6 +267,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
           nodeData.inheritFrom(parentNodeData);
           nodeData.concretize();
         }
+        normalizeOutlineWidth(nodeData);
         this.positionSticky = resolvePositionSticky(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
         this.displayFlowRoot = resolveDisplayFlowRoot(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
 
@@ -279,6 +298,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       final CSSProperty.LineHeight rawGenLh = genNodeData.getProperty("line-height", false);
       genNodeData.inheritFrom(nodeData);
       genNodeData.concretize();
+      normalizeOutlineWidth(genNodeData);
       final GeneratedElement gen = new GeneratedElement(elem, genNodeData, content);
       gen.setLineHeightExplicitlyInherited((rawGenLh == CSSProperty.LineHeight.INHERIT)
           || (rawGenLh == CSSProperty.LineHeight.UNSET));

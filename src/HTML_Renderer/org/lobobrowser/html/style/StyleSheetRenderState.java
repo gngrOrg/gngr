@@ -70,6 +70,7 @@ public class StyleSheetRenderState implements RenderState {
   protected static final HtmlInsets INVALID_INSETS = new HtmlInsets();
   protected static final BackgroundInfo INVALID_BACKGROUND_INFO = new BackgroundInfo();
   protected static final BorderInfo INVALID_BORDER_INFO = new BorderInfo();
+  protected static final OutlineInfo INVALID_OUTLINE_INFO = new OutlineInfo(HtmlValues.BORDER_STYLE_NONE, null, 0);
   protected static final Color INVALID_COLOR = new Color(100, 0, 100);
 
   protected final HTMLElementImpl element;
@@ -210,6 +211,7 @@ public class StyleSheetRenderState implements RenderState {
     this.overflowX = -1;
     this.overflowY = -1;
     this.borderInfo = INVALID_BORDER_INFO;
+    this.outlineInfo = INVALID_OUTLINE_INFO;
     this.cachedFlexDirection = null;
     this.cachedFlexWrap = null;
     this.cachedJustifyContent = null;
@@ -1330,6 +1332,23 @@ public class StyleSheetRenderState implements RenderState {
     }
     this.borderInfo = binfo;
     return binfo;
+  }
+
+  protected OutlineInfo outlineInfo = INVALID_OUTLINE_INFO;
+
+  public OutlineInfo getOutlineInfo() {
+    OutlineInfo oinfo = this.outlineInfo;
+    if (oinfo != INVALID_OUTLINE_INFO) {
+      return oinfo;
+    }
+    final JStyleProperties props = this.getCssProperties();
+    if (props != null) {
+      oinfo = HtmlValues.getOutlineInfo(props, this);
+    } else {
+      oinfo = null;
+    }
+    this.outlineInfo = oinfo;
+    return oinfo;
   }
 
   public Optional<Cursor> getCursor() {

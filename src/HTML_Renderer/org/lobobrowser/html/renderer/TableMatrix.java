@@ -44,6 +44,7 @@ import org.lobobrowser.html.style.HtmlInsets;
 import org.lobobrowser.html.style.HtmlLength;
 import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.html.style.JStyleProperties;
+import org.lobobrowser.html.style.OutlineInfo;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.RenderThreadState;
 import org.lobobrowser.ua.UserAgentContext;
@@ -370,6 +371,7 @@ final class TableMatrix {
   private static final class Row {
     final ArrayList<VirtualCell> cells = new ArrayList<>();
     final HTMLElementImpl rowGroupElem;
+    final HTMLElementImpl rowElem;
     RowGroup rowGroup;
 
     // TODO: Add getters and make private for the following four
@@ -381,8 +383,9 @@ final class TableMatrix {
     int minCellBorderTop = -1;
     int rowIndex;
 
-    Row(final HTMLElementImpl rowGroup) {
+    Row(final HTMLElementImpl rowGroup, final HTMLElementImpl rowElem) {
       this.rowGroupElem = rowGroup;
+      this.rowElem = rowElem;
     }
 
     VirtualCell getLeftMostCell() {
@@ -461,7 +464,7 @@ final class TableMatrix {
         currentFallbackRow = null;
         row = elementToRow.get(rowElem);
         if (row == null) {
-          row = createRow(rowGroupElem);
+          row = createRow(rowGroupElem, rowElem);
           elementToRow.put(rowElem, row);
         }
       } else {
@@ -469,15 +472,15 @@ final class TableMatrix {
         if (currentFallbackRow != null) {
           row = currentFallbackRow;
         } else {
-          row = createRow(rowGroupElem);
+          row = createRow(rowGroupElem, null);
           currentFallbackRow = row;
         }
       }
       row.add(cell);
     }
 
-    private Row createRow(final HTMLElementImpl rowGroupElem) {
-      final Row row = new Row(rowGroupElem);
+    private Row createRow(final HTMLElementImpl rowGroupElem, final HTMLElementImpl rowElem) {
+      final Row row = new Row(rowGroupElem, rowElem);
       row.rowIndex = this.listOfRows.size();
       this.listOfRows.add(row);
       return row;
@@ -1809,6 +1812,48 @@ final class TableMatrix {
     for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
       rgsi.prePaintBorder(g);
     }
+
+    // Paint row group outlines
+    for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
+      rgsi.paintOutline(g);
+    }
+
+    // Paint table row outlines
+    final RowSizeInfo[] rowSizesLocal = this.rowSizes;
+    if (rowSizesLocal != null) {
+      for (final RowGroup rowGroup : this.ROW_GROUPS) {
+        for (final Row row : rowGroup.rows) {
+          final HTMLElementImpl rowElem = row.rowElem;
+          if (rowElem != null && row.rowIndex >= 0 && row.rowIndex < rowSizesLocal.length) {
+            final RenderState rowRs = rowElem.getRenderState();
+            if (rowRs != null && rowRs.getVisibility() == RenderState.VISIBILITY_VISIBLE) {
+              final OutlineInfo rowOutline = rowRs.getOutlineInfo();
+              if (rowOutline != null && rowOutline.isVisible()) {
+                final RowSizeInfo rsi = rowSizesLocal[row.rowIndex];
+                final int rx = rsi.offsetX + rsi.insetLeft;
+                final int ry = rsi.offsetY;
+                final int rw = this.tableWidth - rsi.insetLeft - rsi.insetRight;
+                final int rh = rsi.actualSize;
+                BaseElementRenderable.paintOutlineRect(g, rowOutline, rx, ry, rw, rh);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Paint deferred cell outlines unclipped
+    for (final @NonNull RAbstractCell cell : this.ALL_CELLS) {
+      if (cell.outlineInfo != null && cell.outlineInfo.isVisible()) {
+        final Graphics cg = g.create();
+        try {
+          cg.translate(cell.x, cell.y);
+          cell.paintOutline(cg);
+        } finally {
+          cg.dispose();
+        }
+      }
+    }
   }
 
   // Called during paint
@@ -1985,6 +2030,19 @@ final class TableMatrix {
     void prePaintBorder(final Graphics g) {
       final Insets bi = r.getBorderInsets();
       r.prePaintBorder(g, width + (bi.left)/2  + bi.right, height + bi.top + bi.bottom, x - bi.left, y - bi.top , bi);
+    }
+
+    void paintOutline(final Graphics g) {
+      final OutlineInfo oinfo = r.outlineInfo;
+      if (oinfo != null && oinfo.isVisible()) {
+        final ModelNode rowGroupElem = r.getModelNode();
+        final RenderState rs = rowGroupElem == null ? null : rowGroupElem.getRenderState();
+        if (rs == null || rs.getVisibility() == RenderState.VISIBILITY_VISIBLE) {
+          final Insets bi = r.getBorderInsets();
+          BaseElementRenderable.paintOutlineRect(g, oinfo, x - bi.left, y - bi.top,
+              width + (bi.left / 2) + bi.right, height + bi.top + bi.bottom);
+        }
+      }
     }
   }
 

@@ -38,6 +38,8 @@ public interface BoundableRenderable extends Renderable {
 
   public Rectangle getVisualBounds();
 
+  public Rectangle getPaintBounds();
+
   public boolean contains(final int x, final int y);
 
   public Dimension getSize();

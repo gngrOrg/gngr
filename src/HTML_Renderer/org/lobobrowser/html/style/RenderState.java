@@ -166,6 +166,8 @@ public interface RenderState {
 
   public BorderInfo getBorderInfo();
 
+  public OutlineInfo getOutlineInfo();
+
   public Optional<Cursor> getCursor();
 
   public String getLeft();

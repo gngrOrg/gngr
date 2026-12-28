@@ -934,6 +934,44 @@ public class HtmlValues {
     return binfo;
   }
 
+  public static OutlineInfo getOutlineInfo(final CSS2Properties properties, final RenderState renderState) {
+    if (properties == null || renderState == null) {
+      return null;
+    }
+    final int display = renderState.getDisplay();
+    if (display == RenderState.DISPLAY_TABLE_COLUMN || display == RenderState.DISPLAY_TABLE_COLUMN_GROUP) {
+      return null;
+    }
+    final int style = getBorderStyle(properties.getOutlineStyle());
+    if (style == BORDER_STYLE_NONE || style == BORDER_STYLE_HIDDEN) {
+      return null;
+    }
+    String widthText = properties.getOutlineWidth();
+    if (widthText == null || widthText.trim().isEmpty()) {
+      widthText = BORDER_MEDIUM_SIZE;
+    }
+    final int width = getPixelSize(widthText.trim(), renderState, 0);
+    if (width <= 0) {
+      return null;
+    }
+    final java.awt.Color color = getOutlineColor(ColorFactory.getInstance(), properties.getOutlineColor(), renderState);
+    return new OutlineInfo(style, color, width);
+  }
+
+  private static java.awt.Color getOutlineColor(final ColorFactory cf, final String colorSpec, final RenderState renderState) {
+    if (colorSpec != null) {
+      final String trimmed = colorSpec.trim();
+      if (!trimmed.isEmpty()) {
+        if ("invert".equalsIgnoreCase(trimmed) || "currentColor".equalsIgnoreCase(trimmed)) {
+          return renderState.getColor();
+        }
+        final java.awt.Color c = cf.getColor(trimmed);
+        return c != null ? c : renderState.getColor();
+      }
+    }
+    return renderState.getColor();
+  }
+
   private static java.awt.Color getBorderColor(final ColorFactory cf, final String colorSpec, final RenderState renderState) {
     if (colorSpec != null && (colorSpec.trim().length() != 0)) {
       if ("currentColor".equalsIgnoreCase(colorSpec)) {

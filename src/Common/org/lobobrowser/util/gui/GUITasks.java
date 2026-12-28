@@ -58,7 +58,7 @@ public class GUITasks {
     }
     final int totalDash = dashSize + gapSize;
     if (y1 == y2) {
-      final int virtualStartX = (x1 / totalDash) * totalDash;
+      final int virtualStartX = Math.floorDiv(x1, totalDash) * totalDash;
       for (int x = virtualStartX; x < x2; x += totalDash) {
         int topX = x + dashSize;
         if (topX > x2) {
@@ -73,7 +73,7 @@ public class GUITasks {
         }
       }
     } else if (x1 == x2) {
-      final int virtualStartY = (y1 / totalDash) * totalDash;
+      final int virtualStartY = Math.floorDiv(y1, totalDash) * totalDash;
       for (int y = virtualStartY; y < y2; y += totalDash) {
         int topY = y + dashSize;
         if (topY > y2) {
