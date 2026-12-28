@@ -49,6 +49,7 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import javax.swing.event.MenuEvent;
 import javax.swing.text.DefaultEditorKit;
 
@@ -66,6 +67,8 @@ import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.NavigatorWindowEvent;
 import org.lobobrowser.ua.NavigatorWindowListener;
 import org.lobobrowser.ua.ProgressType;
+import org.lobobrowser.ua.RequestStats;
+import org.lobobrowser.ua.RequestStatsListener;
 import org.lobobrowser.ua.RequestType;
 import org.lobobrowser.util.Timing;
 
@@ -86,7 +89,9 @@ public class ComponentSource implements NavigatorWindowListener {
   private final JButton searchButton;
   private final RequestManagerButton reqManagerButton;
   private final ActionPool actionPool;
-  private final DirectorySource directorySource;  
+  private final DirectorySource directorySource;
+  private final RequestStatsListener requestStatsListener;
+  private NavigatorFrame trackedTopFrame;
   
   // Mask for Key Stroke 
   public static final int CMD_CTRL_KEY_MASK = PlatformInit.OS_NAME == OS.MAC ? Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx()
@@ -101,7 +106,9 @@ public class ComponentSource implements NavigatorWindowListener {
     this.progressBar = new ProgressBar();
     this.statusMessageComponent = new JLabel();
     this.searchButton = this.getSearchButton();
-    this.reqManagerButton = getRequestManagerButton();
+    this.reqManagerButton = createRequestManagerButton();
+    this.requestStatsListener = this.reqManagerButton::setRequestStats;
+    bindTopFrame(this.window.getTopFrame());
     this.updateSearchButtonTooltip();
     final JMenu bookmarksMenu = new JMenu("Recent Bookmarks");
     this.recentBookmarksMenu = bookmarksMenu;
@@ -193,9 +200,16 @@ public class ComponentSource implements NavigatorWindowListener {
     final JMenu menu = new JMenu("File");
     menu.setMnemonic('F');
 
+    menu.add(menuItem("New Tab", 'T', KeyStroke.getKeyStroke(KeyEvent.VK_T, CMD_CTRL_KEY_MASK),
+        this.actionPool.newTabAction));
+    menu.add(menuItem("Duplicate Tab", 'D', this.actionPool.duplicateTabAction));
     menu.add(openMenu);
     menu.addSeparator();
-    menu.add(menuItem("Close", 'C', KeyStroke.getKeyStroke(KeyEvent.VK_W, CMD_CTRL_KEY_MASK), this.actionPool.exitAction));
+    menu.add(menuItem("Close Tab", 'C', KeyStroke.getKeyStroke(KeyEvent.VK_W, CMD_CTRL_KEY_MASK),
+        this.actionPool.closeTabAction));
+    menu.add(menuItem("Close Window", 'W',
+        KeyStroke.getKeyStroke(KeyEvent.VK_W, CMD_CTRL_KEY_MASK | InputEvent.SHIFT_DOWN_MASK),
+        this.actionPool.exitAction));
 
     return menu;
   }
@@ -366,14 +380,50 @@ public class ComponentSource implements NavigatorWindowListener {
     return button;
   }
 
-  private RequestManagerButton getRequestManagerButton() {
+  private RequestManagerButton createRequestManagerButton() {
     final Action requestManagerAction = this.actionPool.requestManagerAction;
     requestManagerAction.setEnabled(false);
-    final RequestManagerButton button = new RequestManagerButton(requestManagerAction);
-    final NavigatorFrame topFrame = this.window.getTopFrame();
-    topFrame.addRequestStatsListener(button::setRequestStats);
-    button.setRequestStats(topFrame.getRequestStats());
-    return button;
+    return new RequestManagerButton(requestManagerAction);
+  }
+
+  private void bindTopFrame(final NavigatorFrame topFrame) {
+    if (this.trackedTopFrame == topFrame) {
+      return;
+    }
+    if (this.trackedTopFrame != null) {
+      this.trackedTopFrame.removeRequestStatsListener(this.requestStatsListener);
+    }
+    this.trackedTopFrame = topFrame;
+    if (topFrame != null) {
+      topFrame.addRequestStatsListener(this.requestStatsListener);
+      this.reqManagerButton.setRequestStats(topFrame.getRequestStats());
+    } else {
+      this.reqManagerButton.setRequestStats(RequestStats.EMPTY);
+    }
+  }
+
+  void dispose() {
+    bindTopFrame(null);
+  }
+
+  private boolean isFrameInActiveTab(final NavigatorFrame frame) {
+    return (frame != null) && (frame.getTopFrame() == this.window.getTopFrame());
+  }
+
+  AddressField getAddressField() {
+    return this.addressField;
+  }
+
+  ProgressBar getProgressBarComponent() {
+    return this.progressBar;
+  }
+
+  JLabel getStatusLabelComponent() {
+    return this.statusMessageComponent;
+  }
+
+  RequestManagerButton getRequestManagerButtonComponent() {
+    return this.reqManagerButton;
   }
 
   private Component getGoButton() {
@@ -410,10 +460,13 @@ public class ComponentSource implements NavigatorWindowListener {
   private String defaultStatusMessage;
 
   public void defaultStatusUpdated(final NavigatorWindowEvent event) {
+    if (!isFrameInActiveTab(event.getNavigatorFrame())) {
+      return;
+    }
     final String defaultStatus = event.getMessage();
-    this.defaultStatusMessage = event.getMessage();
+    this.defaultStatusMessage = defaultStatus;
     if (this.statusMessage == null) {
-      this.statusMessageComponent.setText(defaultStatus);
+      this.statusMessageComponent.setText(defaultStatus == null ? "" : defaultStatus);
     }
   }
 
@@ -488,6 +541,9 @@ public class ComponentSource implements NavigatorWindowListener {
   }
 
   public void progressUpdated(final NavigatorProgressEvent event) {
+    if (!isFrameInActiveTab(event.getNavigatorFrame())) {
+      return;
+    }
     if (this.window.getTopFrame() == event.getNavigatorFrame()) {
       this.progressBar.updateProgress(event.getProgressType(), event.getCurrentValue(), event.getMaxValue());
 
@@ -502,9 +558,62 @@ public class ComponentSource implements NavigatorWindowListener {
   private String statusMessage;
 
   public void statusUpdated(final NavigatorWindowEvent event) {
+    if (!isFrameInActiveTab(event.getNavigatorFrame())) {
+      return;
+    }
     final String status = event.getMessage();
     this.statusMessage = status;
-    this.statusMessageComponent.setText(status == null ? this.defaultStatusMessage : status);
+    final String effective = status == null ? this.defaultStatusMessage : status;
+    this.statusMessageComponent.setText(effective == null ? "" : effective);
+  }
+
+  @Override
+  public void activeFrameChanged(final NavigatorWindowEvent event) {
+    final NavigatorFrame activeFrame = this.window.getTopFrame();
+    bindTopFrame(activeFrame);
+
+    if ("newTab".equals(event.getMessage())) {
+      this.addressField.setText("");
+      this.reqManagerButton.getAction().setEnabled(false);
+      this.progressBar.updateProgress(ProgressType.NONE, 0, 0);
+      this.clearState();
+      this.actionPool.updateEnabling();
+      SwingUtilities.invokeLater(() -> {
+        this.addressField.requestFocusInWindow();
+        this.addressField.getEditor().selectAll();
+      });
+      return;
+    }
+
+    final NavigationEntry entry = this.window.getCurrentNavigationEntry();
+    final NavigatorProgressEvent prog = activeFrame != null ? activeFrame.getProgressEvent() : null;
+    final URL displayUrl;
+    if ((prog != null) && (prog.getProgressType() != ProgressType.DONE) && (prog.getProgressType() != ProgressType.NONE)
+        && (prog.getUrl() != null)) {
+      displayUrl = prog.getUrl();
+    } else if (entry != null) {
+      displayUrl = entry.getUrl();
+    } else {
+      displayUrl = null;
+    }
+
+    this.addressField.setUrl(displayUrl);
+    this.reqManagerButton.getAction().setEnabled(isManageableUrl(displayUrl));
+
+    if (prog != null) {
+      this.progressBar.updateProgress(prog.getProgressType(), prog.getCurrentValue(), prog.getMaxValue());
+    } else {
+      this.progressBar.updateProgress(ProgressType.NONE, 0, 0);
+    }
+
+    final String frameStatus = activeFrame != null ? activeFrame.getStatus() : null;
+    final String frameDefaultStatus = activeFrame != null ? activeFrame.getDefaultStatus() : null;
+    this.statusMessage = frameStatus;
+    this.defaultStatusMessage = frameDefaultStatus;
+    final String effectiveStatus = frameStatus != null ? frameStatus : frameDefaultStatus;
+    this.statusMessageComponent.setText(effectiveStatus == null ? "" : effectiveStatus);
+
+    this.actionPool.updateEnabling();
   }
 
   public static Collection<String> getPotentialMatches(final String urlPrefix, final int max) {

@@ -2,9 +2,11 @@ package org.lobobrowser.util;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -73,6 +75,34 @@ public class SimpleThreadPool {
       toCancel.addAll(this.taskList);
       this.taskList.clear();
       toCancel.addAll(this.runningSet);
+    }
+    for (final SimpleThreadPoolTask task : toCancel) {
+      task.cancel();
+    }
+  }
+
+  /**
+   * Cancels waiting and currently running tasks matching {@code predicate}.
+   */
+  public void cancelMatching(final Predicate<SimpleThreadPoolTask> predicate) {
+    if (predicate == null) {
+      return;
+    }
+    final List<SimpleThreadPoolTask> toCancel = new ArrayList<>();
+    synchronized (this.taskMonitor) {
+      final Iterator<SimpleThreadPoolTask> it = this.taskList.iterator();
+      while (it.hasNext()) {
+        final SimpleThreadPoolTask task = it.next();
+        if (predicate.test(task)) {
+          it.remove();
+          toCancel.add(task);
+        }
+      }
+      for (final SimpleThreadPoolTask task : this.runningSet) {
+        if (predicate.test(task)) {
+          toCancel.add(task);
+        }
+      }
     }
     for (final SimpleThreadPoolTask task : toCancel) {
       task.cancel();

@@ -158,6 +158,44 @@ public final class RequestEngine {
     this.threadPool.cancelAll();
   }
 
+  static boolean belongsToTopFrame(final RequestHandler handler, final org.lobobrowser.ua.NavigatorFrame topFrame) {
+    if ((handler == null) || (topFrame == null)) {
+      return false;
+    }
+    if (handler instanceof ClientletRequestHandler) {
+      final org.lobobrowser.ua.NavigatorFrame handlerFrame = ((ClientletRequestHandler) handler).getFrame();
+      if ((handlerFrame != null) && (handlerFrame.getTopFrame() == topFrame)) {
+        return true;
+      }
+    }
+    final UserAgentContext ctx = handler.getContext();
+    if (ctx instanceof SilentUserAgentContextImpl) {
+      final org.lobobrowser.ua.NavigatorFrame ctxFrame = ((SilentUserAgentContextImpl) ctx).getFrame();
+      return (ctxFrame != null) && (ctxFrame.getTopFrame() == topFrame);
+    }
+    return false;
+  }
+
+  public void cancelRequestsForTopFrame(final org.lobobrowser.ua.NavigatorFrame topFrame) {
+    if (topFrame == null) {
+      return;
+    }
+    this.threadPool.cancelMatching(
+        task -> (task instanceof RequestHandlerTask) && belongsToTopFrame(((RequestHandlerTask) task).handler, topFrame));
+    final List<RequestInfo> handlersToCancel = new ArrayList<>();
+    synchronized (this.processingRequests) {
+      for (final RequestInfo rinfo : this.processingRequests) {
+        if (belongsToTopFrame(rinfo.getRequestHandler(), topFrame)) {
+          handlersToCancel.add(rinfo);
+        }
+      }
+    }
+    for (final RequestInfo rinfo : handlersToCancel) {
+      rinfo.getRequestHandler().cancel();
+      rinfo.abort();
+    }
+  }
+
   public void cancelRequest(final RequestHandler rhToDelete) {
     this.threadPool.cancel(new RequestHandlerTask(rhToDelete));
     this.cancelRequestIfRunning(rhToDelete);

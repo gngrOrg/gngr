@@ -23,6 +23,9 @@ OF THE POSSIBILITY OF SUCH DAMAGE.
 package org.lobobrowser.ua;
 
 import java.awt.Component;
+import java.net.MalformedURLException;
+import java.net.URL;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -111,9 +114,103 @@ public interface NavigatorWindow {
   public void removeNavigatorWindowListener(NavigatorWindowListener listener);
 
   /**
-   * Gets the top frame of this window.
+   * Gets the top frame of the currently active tab in this window.
    */
   public NavigatorFrame getTopFrame();
+
+  /**
+   * Returns {@code true} if this window supports multiple tabs.
+   */
+  default boolean supportsTabs() {
+    return false;
+  }
+
+  /**
+   * Opens {@code url} in a tab associated with {@code parentFrame} (as a child
+   * tab when tree tabs are used, or adjacent to the parent in a flat strip).
+   * Non-tabbed windows fall back to {@link NavigatorFrame#open(URL)}.
+   */
+  default NavigatorFrame openTab(final URL url, final NavigatorFrame parentFrame, final boolean select) {
+    final NavigatorFrame top = getTopFrame();
+    return top != null ? top.open(url) : null;
+  }
+
+  /**
+   * Opens {@code urlOrPath} in a tab associated with {@code parentFrame}.
+   */
+  default NavigatorFrame openTab(final String urlOrPath, final NavigatorFrame parentFrame, final boolean select)
+      throws MalformedURLException {
+    final NavigatorFrame top = getTopFrame();
+    return top != null ? top.open(urlOrPath) : null;
+  }
+
+  /**
+   * Opens a user-initiated blank new root tab and selects it.
+   */
+  default NavigatorFrame openNewTab() {
+    try {
+      return openTab("about:blank", null, true);
+    } catch (final MalformedURLException e) {
+      throw new IllegalStateException("Unexpected malformed about:blank URL", e);
+    }
+  }
+
+  /**
+   * Closes the tab owning {@code tabTopFrame}. Non-tabbed windows fall back to
+   * {@link #dispose()}.
+   */
+  default boolean closeTab(final NavigatorFrame tabTopFrame) {
+    dispose();
+    return true;
+  }
+
+  /**
+   * Closes the currently active tab.
+   */
+  default boolean closeActiveTab() {
+    return closeTab(getTopFrame());
+  }
+
+  /**
+   * Selects the tab owning {@code tabTopFrame}.
+   */
+  default boolean selectTab(final NavigatorFrame tabTopFrame) {
+    return tabTopFrame != null && tabTopFrame == getTopFrame();
+  }
+
+  /**
+   * Selects the next visible tab, wrapping around.
+   */
+  default void selectNextTab() {
+  }
+
+  /**
+   * Selects the previous visible tab, wrapping around.
+   */
+  default void selectPreviousTab() {
+  }
+
+  /**
+   * Selects the visible tab at {@code index} (0-based).
+   */
+  default boolean selectTabAt(final int index) {
+    return index == 0;
+  }
+
+  /**
+   * Returns the number of open tabs in this window.
+   */
+  default int getTabCount() {
+    return 1;
+  }
+
+  /**
+   * Returns the top frames of all open tabs in display order.
+   */
+  default List<NavigatorFrame> getTabs() {
+    final NavigatorFrame top = getTopFrame();
+    return top == null ? Collections.emptyList() : Collections.singletonList(top);
+  }
 
   /**
    * Creates a component wrapper that expands to fill its parent's available

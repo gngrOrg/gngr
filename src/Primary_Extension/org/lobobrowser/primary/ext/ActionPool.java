@@ -41,14 +41,17 @@ import javax.swing.Action;
 import javax.swing.JFileChooser;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.gui.NavigatorWindowImpl;
 import org.lobobrowser.gui.UiFontScaler;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.primary.gui.SearchDialog;
 import org.lobobrowser.primary.gui.prefs.PreferencesDialog;
 import org.lobobrowser.primary.settings.ToolsSettings;
+import org.lobobrowser.request.DomainValidation;
 import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigationEntry;
+import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.RequestType;
 
@@ -90,6 +93,11 @@ public class ActionPool {
   public final ShowBookmarksAction showBookmarksAction = new ShowBookmarksAction();
   public final ListExtensionsAction listExtensionsAction = new ListExtensionsAction();
   public final OpenFileAction openFileAction = new OpenFileAction();
+  public final NewTabAction newTabAction = new NewTabAction();
+  public final CloseTabAction closeTabAction = new CloseTabAction();
+  public final DuplicateTabAction duplicateTabAction = new DuplicateTabAction();
+  public final NextTabAction nextTabAction = new NextTabAction();
+  public final PreviousTabAction previousTabAction = new PreviousTabAction();
   public final BlankWindowAction blankWindowAction = new BlankWindowAction();
   public final ClonedWindowAction clonedWindowAction = new ClonedWindowAction();
   public final PreferencesAction preferencesAction = new PreferencesAction();
@@ -110,6 +118,7 @@ public class ActionPool {
     actions.add(this.forwardMoreAction);
     actions.add(this.recentHostsAction);
     actions.add(this.sourceAction);
+    actions.add(this.clonedWindowAction);
   }
 
   public void updateEnabling() {
@@ -279,12 +288,63 @@ public class ActionPool {
     }
   }
 
+  class NewTabAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      window.openNewTab();
+    }
+  }
+
+  class CloseTabAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      window.closeActiveTab();
+    }
+  }
+
+  class DuplicateTabAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      final NavigationEntry entry = window.getCurrentNavigationEntry();
+      try {
+        final URL target = ((entry != null) && "GET".equalsIgnoreCase(entry.getMethod()))
+            ? entry.getUrl()
+            : DomainValidation.guessURL("about:blank");
+        window.openTab(target, window.getTopFrame(), true);
+      } catch (final java.net.MalformedURLException mfu) {
+        throw new IllegalStateException("not expected", mfu);
+      }
+    }
+  }
+
+  class NextTabAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      window.selectNextTab();
+    }
+  }
+
+  class PreviousTabAction extends AbstractAction {
+    private static final long serialVersionUID = 1L;
+
+    public void actionPerformed(final ActionEvent e) {
+      window.selectPreviousTab();
+    }
+  }
+
   class BlankWindowAction extends AbstractAction {
     private static final long serialVersionUID = -2907691954325659197L;
 
     public void actionPerformed(final ActionEvent e) {
       try {
-        window.getTopFrame().open("about:blank");
+        final NavigatorFrame top = window.getTopFrame();
+        final FramePanel opener = top instanceof FramePanel ? (FramePanel) top : null;
+        final URL blankUrl = DomainValidation.guessURL("about:blank");
+        FramePanel.openWindow(opener, blankUrl, null, new Properties(), "GET", null);
       } catch (final java.net.MalformedURLException mfu) {
         throw new IllegalStateException("not expected", mfu);
       }
@@ -303,7 +363,9 @@ public class ActionPool {
     public void actionPerformed(final ActionEvent e) {
       final NavigationEntry entry = window.getCurrentNavigationEntry();
       if ((entry != null) && entry.getMethod().equals("GET")) {
-        window.getTopFrame().open(entry.getUrl());
+        final NavigatorFrame top = window.getTopFrame();
+        final FramePanel opener = top instanceof FramePanel ? (FramePanel) top : null;
+        FramePanel.openWindow(opener, entry.getUrl(), null, new Properties(), "GET", null);
       }
     }
   }

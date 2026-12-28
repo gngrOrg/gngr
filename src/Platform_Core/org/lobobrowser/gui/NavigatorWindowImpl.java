@@ -26,14 +26,19 @@ import java.awt.Frame;
 import java.awt.Window;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.EventListener;
 import java.util.EventObject;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.StringTokenizer;
 import java.util.logging.Level;
@@ -44,9 +49,17 @@ import javax.swing.JMenu;
 import javax.swing.SwingUtilities;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.clientlet.ComponentContent;
+import org.lobobrowser.gui.tabs.TabChangeKind;
+import org.lobobrowser.gui.tabs.TabController;
+import org.lobobrowser.gui.tabs.TabNode;
+import org.lobobrowser.gui.tabs.TabTreeModel;
+import org.lobobrowser.gui.tabs.TabTreeModel.CloseChildrenPolicy;
 import org.lobobrowser.main.ExtensionManager;
+import org.lobobrowser.request.DomainValidation;
+import org.lobobrowser.request.RequestEngine;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorEvent;
 import org.lobobrowser.ua.NavigatorEventType;
@@ -56,35 +69,39 @@ import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.NavigatorWindowEvent;
 import org.lobobrowser.ua.NavigatorWindowListener;
 import org.lobobrowser.ua.ParameterInfo;
+import org.lobobrowser.ua.ProgressType;
 import org.lobobrowser.ua.RequestType;
 import org.lobobrowser.ua.TargetType;
 import org.lobobrowser.ua.UserAgent;
 import org.lobobrowser.util.EventDispatch2;
+import org.lobobrowser.util.SecurityUtil;
 import org.lobobrowser.util.Urls;
 
 /**
- * Default implementation of the {@link NavigatorWindow} interface.
+ * Default implementation of the {@link NavigatorWindow} interface backed by a
+ * {@link TabTreeModel}.
  */
-public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
+public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, TabController {
   private static final Logger logger = Logger.getLogger(NavigatorWindowImpl.class.getName());
   private static final int HGAP = 4;
   private static final int VGAP = 2;
+  static final String NEW_TAB_EVENT_MESSAGE = "newTab";
 
-  private final FramePanel framePanel;
+  private final TabTreeModel tabTreeModel = new TabTreeModel();
+  private final FramePanel initialFramePanel;
   private final Properties requestedProperties;
   private final String windowId;
   private final AbstractBrowserWindow browserWindow;
+  private final boolean tabsEnabled;
   private final Map<String, JMenu> menusById = new HashMap<>();
   private final Collection<JMenu> menus = new LinkedList<>();
-  // private final Collection<JMenuItem> sharedMenuItems = new
-  // LinkedList<JMenuItem>();
   private final Collection<Component> addressBarComponents = new LinkedList<>();
   private final Collection<Component> sharedToolbarComponents = new LinkedList<>();
   private final Collection<Component> statusBarComponents = new LinkedList<>();
   private final Collection<Component> toolBars = new LinkedList<>();
 
   private volatile boolean launched = false;
-  // private volatile boolean disposingProgressWindow = false;
+  private volatile boolean disposingAllTabs = false;
 
   private static volatile WindowFactory windowFactory = DefaultWindowFactory.getInstance();
 
@@ -96,13 +113,13 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   /**
-   * Constructs a PlatformWindowContextImpl. It starts out by showing a progress
-   * window. Later a new browser window is obtained given the windowId, or
-   * created.
+   * Constructs a NavigatorWindowImpl with an initial root tab inside a new
+   * browser window (or reusing an existing window matching {@code windowId}).
    */
   public NavigatorWindowImpl(final NavigatorFrame openerFrame, final String windowId, final Properties properties) {
     this.requestedProperties = properties;
     this.windowId = windowId;
+    this.tabsEnabled = !FramePanel.shouldOpenAsPopupWindow(properties);
     final WindowFactory wf = windowFactory;
     if (wf == null) {
       throw new IllegalStateException("Global WindowFactory is null.");
@@ -118,11 +135,8 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
       framePanel = FramePanelFactorySource.getInstance().getActiveFactory().createFramePanel(windowId);
       framePanel.setOpenerFrame(openerFrame);
     }
-    this.framePanel = framePanel;
-    // Starts out as progress window.
-    // We allow documents to override window properties, but
-    // it can also be the case that such methods as alert() are
-    // invoked while the document loads.
+    this.initialFramePanel = framePanel;
+    this.tabTreeModel.createAndAddTab(framePanel, windowId, null, -1, true);
     if (window != null) {
       this.browserWindow = window;
       this.launched = true;
@@ -132,12 +146,17 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
     }
   }
 
+  public TabTreeModel getTabTreeModel() {
+    return this.tabTreeModel;
+  }
+
   public boolean isClosed() {
     return !this.browserWindow.isDisplayable();
   }
 
   public FramePanel getFramePanel() {
-    return this.framePanel;
+    final TabNode active = this.tabTreeModel.getActiveTab();
+    return active != null ? active.getFramePanel() : this.initialFramePanel;
   }
 
   private void showWindow() {
@@ -156,7 +175,6 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
     this.launched = true;
 
     final AbstractBrowserWindow window = this.browserWindow;
-    // Come up with combination properties object
     if (overridingProperties != null) {
       Properties original = this.requestedProperties;
       if (original == null) {
@@ -178,6 +196,12 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
         title = Urls.getNoRefForm(currentEntry.getUrl());
       }
       window.setTitle(title);
+      final TabNode active = this.tabTreeModel.getActiveTab();
+      if (active != null) {
+        active.setTitle(title);
+        active.setCurrentUrl(currentEntry.getUrl());
+        this.tabTreeModel.notifyTabUpdated(active, EnumSet.of(TabChangeKind.TITLE, TabChangeKind.URL));
+      }
     }
 
     showWindow();
@@ -197,7 +221,6 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
    */
   public static NavigatorWindowImpl createFromWindowFeatures(final NavigatorFrame openerFrame, final String windowId,
       final String windowFeatures) {
-    // Transform into properties file format.
     return new NavigatorWindowImpl(openerFrame, windowId, getPropertiesFromWindowFeatures(windowFeatures));
   }
 
@@ -223,11 +246,11 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public void navigate(final String urlOrPath) throws java.net.MalformedURLException {
-    this.framePanel.navigate(urlOrPath);
+    this.getFramePanel().navigate(urlOrPath);
   }
 
   public void navigate(final @NonNull URL url, final String method, final ParameterInfo paramInfo) {
-    this.framePanel.navigate(url, method, paramInfo, TargetType.SELF, RequestType.PROGRAMMATIC);
+    this.getFramePanel().navigate(url, method, paramInfo, TargetType.SELF, RequestType.PROGRAMMATIC);
   }
 
   public void handleError(final NavigatorFrame frame, final ClientletResponse response, final Throwable exception,
@@ -237,16 +260,16 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
     this.handleDocumentRendering(frame, response, null);
   }
 
-  private volatile NavigatorFrame latestAccessedFrame = null;
-
   public void handleDocumentAccess(final NavigatorFrame frame, final ClientletResponse response) {
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(frame);
+    if ((ownerTab != null) && (frame == ownerTab.getFramePanel())) {
+      ownerTab.setCurrentUrl(response.getResponseURL());
+      ownerTab.setLoading(true);
+      this.tabTreeModel.notifyTabUpdated(ownerTab, EnumSet.of(TabChangeKind.URL, TabChangeKind.LOADING));
+    }
     final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.DOCUMENT_ACCESSED, frame, response,
         response.getRequestType());
-    SwingUtilities.invokeLater(new Runnable() {
-      public void run() {
-        EVENT.fireEvent(event);
-      }
-    });
+    SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
   }
 
   public void handleDocumentAccess(final NavigatorFrame frame, final ClientletResponse response, final boolean okToAddToNavigationList) {
@@ -254,15 +277,15 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public boolean canCopy() {
-    return this.framePanel.canCopy();
+    return this.getFramePanel().canCopy();
   }
 
   public boolean canReload() {
-    return this.framePanel.canReload();
+    return this.getFramePanel().canReload();
   }
 
   public boolean copy() {
-    return this.framePanel.copy();
+    return this.getFramePanel().copy();
   }
 
   public UserAgent getUserAgent() {
@@ -270,17 +293,44 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public void dispose() {
-    this.framePanel.disposeNetworkContext();
+    disposeAllTabs();
     this.browserWindow.dispose();
   }
 
+  void disposeAllTabs() {
+    if (this.disposingAllTabs) {
+      return;
+    }
+    this.disposingAllTabs = true;
+    final List<TabNode> allTabs = this.tabTreeModel.getFlattenedTabs();
+    for (final TabNode tab : allTabs) {
+      disposeTabResources(tab);
+    }
+  }
+
+  private void disposeTabResources(final TabNode tab) {
+    final FramePanel fp = tab.getFramePanel();
+    RequestEngine.getInstance().cancelRequestsForTopFrame(fp);
+    fp.markTabClosed();
+    final Runnable clearTask = () -> SecurityUtil.doPrivileged(() -> {
+      fp.clear();
+      return null;
+    });
+    if (SwingUtilities.isEventDispatchThread()) {
+      clearTask.run();
+    } else {
+      SwingUtilities.invokeLater(clearTask);
+    }
+    fp.disposeNetworkContext();
+  }
+
   public boolean reload() {
-    this.framePanel.reload();
+    this.getFramePanel().reload();
     return true;
   }
 
   public boolean stop() {
-    org.lobobrowser.request.RequestEngine.getInstance().cancelAllRequests();
+    RequestEngine.getInstance().cancelRequestsForTopFrame(this.getFramePanel());
     return true;
   }
 
@@ -294,7 +344,7 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
 
   private static String getWindowTitle(final NavigatorFrame frame, final ClientletResponse response, final ComponentContent content) {
     String title = content == null ? null : content.getTitle();
-    if (title == null) {
+    if ((title == null) || title.isBlank()) {
       if (response != null) {
         title = Urls.getNoRefForm(response.getResponseURL());
       } else {
@@ -306,8 +356,28 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   private void handleDocumentRenderingImpl(final NavigatorFrame frame, final ClientletResponse response, final ComponentContent content) {
-    if (frame == this.framePanel) {
-      final String title = getWindowTitle(frame, response, content);
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(frame);
+    final boolean isActiveTab = (ownerTab == null) || (ownerTab == this.tabTreeModel.getActiveTab());
+    String title = null;
+    if (ownerTab != null) {
+      ownerTab.setLatestAccessedFrame(frame);
+      if (frame == ownerTab.getFramePanel()) {
+        title = getWindowTitle(frame, response, content);
+        ownerTab.setTitle("about:blank".equalsIgnoreCase(title) ? TabNode.DEFAULT_TITLE : title);
+        final URL url = response != null ? response.getResponseURL()
+            : (frame.getCurrentNavigationEntry() != null ? frame.getCurrentNavigationEntry().getUrl() : ownerTab.getCurrentUrl());
+        ownerTab.setCurrentUrl(url);
+        ownerTab.setLoading(false);
+        this.tabTreeModel.notifyTabUpdated(ownerTab, EnumSet.of(TabChangeKind.TITLE, TabChangeKind.URL, TabChangeKind.LOADING));
+      }
+    }
+    if (!isActiveTab) {
+      return;
+    }
+    if ((frame == this.getFramePanel())) {
+      if (title == null) {
+        title = getWindowTitle(frame, response, content);
+      }
       final Object window = this.browserWindow;
       if (window instanceof Frame) {
         ((Frame) window).setTitle(title);
@@ -315,66 +385,90 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
     }
     final RequestType requestType = response == null ? null : response.getRequestType();
     final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.DOCUMENT_RENDERING, frame, response, requestType);
-    latestAccessedFrame = event.getNavigatorFrame();
     if (!EVENT.fireEvent(event)) {
       logger.warning("handleDocumentRendering(): Did not deliver event to any window: " + event);
     }
   }
 
   public void updateProgress(final NavigatorProgressEvent event) {
-    SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    final NavigatorFrame eventFrame = event.getNavigatorFrame();
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(eventFrame);
+    if ((ownerTab != null) && (eventFrame == ownerTab.getFramePanel())) {
+      final ProgressType pt = event.getProgressType();
+      ownerTab.setLatestProgress(event);
+      ownerTab.setLoading((pt != ProgressType.DONE) && (pt != ProgressType.NONE));
+      if (pt == ProgressType.CONNECTING) {
+        ownerTab.setCurrentUrl(event.getUrl());
+        this.tabTreeModel.notifyTabUpdated(ownerTab,
+            EnumSet.of(TabChangeKind.PROGRESS, TabChangeKind.LOADING, TabChangeKind.URL));
+      } else {
+        this.tabTreeModel.notifyTabUpdated(ownerTab, EnumSet.of(TabChangeKind.PROGRESS, TabChangeKind.LOADING));
+      }
+    }
+    if ((ownerTab == null) || (ownerTab == this.tabTreeModel.getActiveTab())) {
+      SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    }
+  }
+
+  private @Nullable NavigatorFrame getActiveLatestAccessedFrame() {
+    final TabNode active = this.tabTreeModel.getActiveTab();
+    return active != null ? active.getLatestAccessedFrame() : null;
   }
 
   public boolean back() {
-    final NavigatorFrame frame = this.latestAccessedFrame;
+    final FramePanel topFrame = this.getFramePanel();
+    final NavigatorFrame frame = this.getActiveLatestAccessedFrame();
     if (frame != null) {
       if (frame.back()) {
         return true;
       }
-      if (frame == this.framePanel) {
+      if (frame == topFrame) {
         return false;
       }
     }
-    return this.framePanel.back();
+    return topFrame.back();
   }
 
   public boolean forward() {
-    final NavigatorFrame frame = this.latestAccessedFrame;
+    final FramePanel topFrame = this.getFramePanel();
+    final NavigatorFrame frame = this.getActiveLatestAccessedFrame();
     if (frame != null) {
       if (frame.forward()) {
         return true;
       }
-      if (frame == this.framePanel) {
+      if (frame == topFrame) {
         return false;
       }
     }
-    return this.framePanel.forward();
+    return topFrame.forward();
   }
 
   public boolean canForward() {
-    final NavigatorFrame frame = this.latestAccessedFrame;
+    final FramePanel topFrame = this.getFramePanel();
+    final NavigatorFrame frame = this.getActiveLatestAccessedFrame();
     if (frame != null) {
       if (frame.canForward()) {
         return true;
       }
-      if (frame == this.framePanel) {
+      if (frame == topFrame) {
         return false;
       }
     }
-    return this.framePanel.canForward();
+    return topFrame.canForward();
   }
 
   public boolean canBack() {
-    final NavigatorFrame frame = this.latestAccessedFrame;
+    final FramePanel topFrame = this.getFramePanel();
+    final NavigatorFrame frame = this.getActiveLatestAccessedFrame();
     if (frame != null) {
       if (frame.canBack()) {
         return true;
       }
-      if (frame == this.framePanel) {
+      if (frame == topFrame) {
         return false;
       }
     }
-    return this.framePanel.canBack();
+    return topFrame.canBack();
   }
 
   public void toFront() {
@@ -386,30 +480,38 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public NavigatorFrame getTopFrame() {
-    return this.framePanel;
+    return this.getFramePanel();
   }
 
   public void statusUpdated(final NavigatorFrame clientletFrame, final String value) {
-    final NavigatorWindowEvent event = new NavigatorWindowEvent(NavigatorWindowImpl.this, NavigatorEventType.STATUS_UPDATED,
-        clientletFrame, value, RequestType.NONE);
-    SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(clientletFrame);
+    if ((ownerTab == null) || (ownerTab == this.tabTreeModel.getActiveTab())) {
+      final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.STATUS_UPDATED,
+          clientletFrame, value, RequestType.NONE);
+      SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    }
   }
 
   public void defaultStatusUpdated(final NavigatorFrame clientletFrame, final String value) {
-    final NavigatorWindowEvent event = new NavigatorWindowEvent(NavigatorWindowImpl.this, NavigatorEventType.STATUS_UPDATED,
-        clientletFrame, value, RequestType.NONE);
-    SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(clientletFrame);
+    if ((ownerTab == null) || (ownerTab == this.tabTreeModel.getActiveTab())) {
+      final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.DEFAULT_STATUS_UPDATED,
+          clientletFrame, value, RequestType.NONE);
+      SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    }
   }
 
-  private String status;
-  private String defaultStatus;
-
   public void setStatus(final NavigatorFrame frame, final String value) {
-    String actualStatus;
-    synchronized (this) {
-      if (!java.util.Objects.equals(this.status, value)) {
-        this.status = value;
-        actualStatus = value == null ? this.defaultStatus : value;
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(frame);
+    if (ownerTab == null) {
+      return;
+    }
+    final String prev = ownerTab.getStatus();
+    if (!Objects.equals(prev, value)) {
+      ownerTab.setStatus(value);
+      this.tabTreeModel.notifyTabUpdated(ownerTab, EnumSet.of(TabChangeKind.STATUS));
+      if (ownerTab == this.tabTreeModel.getActiveTab()) {
+        final String actualStatus = ownerTab.getEffectiveStatus();
         final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.STATUS_UPDATED, frame, actualStatus,
             RequestType.NONE);
         SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
@@ -418,10 +520,15 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public void setDefaultStatus(final NavigatorFrame frame, final String value) {
-    synchronized (this) {
-      this.defaultStatus = value;
-      if (this.status == null) {
-        final String actualStatus = this.defaultStatus;
+    final TabNode ownerTab = this.tabTreeModel.getTabByFrame(frame);
+    if (ownerTab == null) {
+      return;
+    }
+    ownerTab.setDefaultStatus(value);
+    if (ownerTab.getStatus() == null) {
+      this.tabTreeModel.notifyTabUpdated(ownerTab, EnumSet.of(TabChangeKind.STATUS));
+      if (ownerTab == this.tabTreeModel.getActiveTab()) {
+        final String actualStatus = ownerTab.getEffectiveStatus();
         final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.STATUS_UPDATED, frame, actualStatus,
             RequestType.NONE);
         SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
@@ -430,16 +537,414 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public String getStatus() {
-    synchronized (this) {
-      return this.status;
-    }
+    final TabNode active = this.tabTreeModel.getActiveTab();
+    return active == null ? null : active.getStatus();
   }
 
   public String getDefaultStatus() {
-    synchronized (this) {
-      return this.defaultStatus;
+    final TabNode active = this.tabTreeModel.getActiveTab();
+    return active == null ? null : active.getDefaultStatus();
+  }
+
+  // --- Tab API (NavigatorWindow) ---
+
+  @Override
+  public boolean supportsTabs() {
+    return this.tabsEnabled
+        && (this.browserWindow instanceof DefaultBrowserWindow)
+        && ((DefaultBrowserWindow) this.browserWindow).hasTabBar();
+  }
+
+  @Override
+  public NavigatorFrame openTab(final URL url, final @Nullable NavigatorFrame parentFrame, final boolean select) {
+    if (url == null) {
+      return null;
+    }
+    return openTabInternal(parentFrame, url, "GET", null, null, select, false);
+  }
+
+  @Override
+  public NavigatorFrame openTab(final String urlOrPath, final @Nullable NavigatorFrame parentFrame, final boolean select)
+      throws MalformedURLException {
+    final URL url = DomainValidation.guessURL(urlOrPath);
+    return openTabInternal(parentFrame, url, "GET", null, null, select, false);
+  }
+
+  @Override
+  public NavigatorFrame openNewTab() {
+    try {
+      final URL blankUrl = DomainValidation.guessURL("about:blank");
+      return openTabInternal(null, blankUrl, "GET", null, null, true, true);
+    } catch (final MalformedURLException e) {
+      throw new IllegalStateException("Unexpected malformed about:blank URL", e);
     }
   }
+
+  private NavigatorFrame openTabInternal(final @Nullable NavigatorFrame opener, final @NonNull URL url,
+      final String method, final @Nullable ParameterInfo pinfo, final @Nullable String tabWindowId,
+      final boolean select, final boolean userInitiatedBlankTab) {
+    if (!supportsTabs()) {
+      return FramePanel.openWindow(opener instanceof FramePanel ? (FramePanel) opener : null, url, tabWindowId, null, method, pinfo);
+    }
+    final FramePanel[] frameHolder = new FramePanel[1];
+    final TabNode[] nodeHolder = new TabNode[1];
+    final Runnable createOnEdt = () -> {
+      final FramePanel newFrame = FramePanelFactorySource.getInstance().getActiveFactory().createFramePanel(tabWindowId);
+      newFrame.setOpenerFrame(opener);
+      final TabNode parentNode = opener == null ? null : this.tabTreeModel.getTabByFrame(opener);
+      final TabNode node = this.tabTreeModel.addChildTab(newFrame, tabWindowId, parentNode, select);
+      node.setCurrentUrl(url);
+      if (userInitiatedBlankTab) {
+        node.setTitle(TabNode.DEFAULT_TITLE);
+      } else {
+        node.setLoading(true);
+      }
+      frameHolder[0] = newFrame;
+      nodeHolder[0] = node;
+      if (select) {
+        fireActiveFrameChanged(node, userInitiatedBlankTab ? NEW_TAB_EVENT_MESSAGE : null);
+      }
+    };
+    runOnEdtAndWait(createOnEdt);
+
+    final FramePanel newFrame = frameHolder[0];
+    if (newFrame == null) {
+      return null;
+    }
+    final String effectiveMethod = (method == null || method.isBlank()) ? "GET" : method;
+    final RequestType requestType = userInitiatedBlankTab ? RequestType.PROGRAMMATIC : RequestType.OPEN_WINDOW;
+    newFrame.navigate(url, effectiveMethod, pinfo, TargetType.SELF, requestType);
+    return newFrame;
+  }
+
+  private void runOnEdtAndWait(final Runnable task) {
+    if (SwingUtilities.isEventDispatchThread()) {
+      task.run();
+      return;
+    }
+    try {
+      SwingUtilities.invokeAndWait(task);
+    } catch (final InterruptedException ie) {
+      Thread.currentThread().interrupt();
+      logger.log(Level.WARNING, "Interrupted while running tab operation on EDT", ie);
+    } catch (final InvocationTargetException ite) {
+      logger.log(Level.SEVERE, "Error while running tab operation on EDT", ite);
+    }
+  }
+
+  private void fireActiveFrameChanged(final @Nullable TabNode newActive, final @Nullable String message) {
+    if (newActive == null) {
+      return;
+    }
+    final Object window = this.browserWindow;
+    if (window instanceof Frame) {
+      ((Frame) window).setTitle(newActive.getDisplayTitle());
+    }
+    final NavigatorWindowEvent event = new NavigatorWindowEvent(this, NavigatorEventType.ACTIVE_FRAME_CHANGED,
+        newActive.getFramePanel(), message, RequestType.NONE);
+    if (SwingUtilities.isEventDispatchThread()) {
+      EVENT.fireEvent(event);
+    } else {
+      SwingUtilities.invokeLater(() -> EVENT.fireEvent(event));
+    }
+  }
+
+  @Override
+  public boolean closeTab(final @Nullable NavigatorFrame tabTopFrame) {
+    final TabNode tab = this.tabTreeModel.getTabByFrame(tabTopFrame);
+    if (tab == null) {
+      return false;
+    }
+    runOnEdtAndWait(() -> closeTabNode(tab, CloseChildrenPolicy.REPARENT_TO_PARENT));
+    return true;
+  }
+
+  @Override
+  public boolean closeActiveTab() {
+    final TabNode active = this.tabTreeModel.getActiveTab();
+    if (active == null) {
+      dispose();
+      return true;
+    }
+    runOnEdtAndWait(() -> closeTabNode(active, CloseChildrenPolicy.REPARENT_TO_PARENT));
+    return true;
+  }
+
+  private void closeTabNode(final TabNode tab, final CloseChildrenPolicy policy) {
+    final TabNode oldActive = this.tabTreeModel.getActiveTab();
+    final List<TabNode> removed = this.tabTreeModel.closeTab(tab, policy);
+    if (removed.isEmpty()) {
+      return;
+    }
+    for (final TabNode removedTab : removed) {
+      disposeTabResources(removedTab);
+    }
+    if (this.tabTreeModel.isEmpty()) {
+      this.browserWindow.dispose();
+      return;
+    }
+    final TabNode newActive = this.tabTreeModel.getActiveTab();
+    if ((newActive != null) && (newActive != oldActive)) {
+      fireActiveFrameChanged(newActive, null);
+    }
+  }
+
+  @Override
+  public boolean selectTab(final @Nullable NavigatorFrame tabTopFrame) {
+    final TabNode tab = this.tabTreeModel.getTabByFrame(tabTopFrame);
+    if (tab == null) {
+      return false;
+    }
+    final boolean[] changed = { false };
+    runOnEdtAndWait(() -> {
+      final TabNode prev = this.tabTreeModel.getActiveTab();
+      changed[0] = this.tabTreeModel.selectTab(tab);
+      if (changed[0] && (prev != tab)) {
+        fireActiveFrameChanged(tab, null);
+      }
+    });
+    return changed[0];
+  }
+
+  @Override
+  public void selectNextTab() {
+    runOnEdtAndWait(() -> {
+      final TabNode prev = this.tabTreeModel.getActiveTab();
+      if (this.tabTreeModel.selectNextVisible()) {
+        final TabNode next = this.tabTreeModel.getActiveTab();
+        if (next != prev) {
+          fireActiveFrameChanged(next, null);
+        }
+      }
+    });
+  }
+
+  @Override
+  public void selectPreviousTab() {
+    runOnEdtAndWait(() -> {
+      final TabNode prev = this.tabTreeModel.getActiveTab();
+      if (this.tabTreeModel.selectPreviousVisible()) {
+        final TabNode next = this.tabTreeModel.getActiveTab();
+        if (next != prev) {
+          fireActiveFrameChanged(next, null);
+        }
+      }
+    });
+  }
+
+  @Override
+  public boolean selectTabAt(final int index) {
+    final boolean[] selected = { false };
+    runOnEdtAndWait(() -> {
+      final TabNode prev = this.tabTreeModel.getActiveTab();
+      selected[0] = this.tabTreeModel.selectFlatIndex(index);
+      if (selected[0]) {
+        final TabNode next = this.tabTreeModel.getActiveTab();
+        if (next != prev) {
+          fireActiveFrameChanged(next, null);
+        }
+      }
+    });
+    return selected[0];
+  }
+
+  @Override
+  public int getTabCount() {
+    return this.tabTreeModel.getTabCount();
+  }
+
+  @Override
+  public List<NavigatorFrame> getTabs() {
+    final List<TabNode> nodes = this.tabTreeModel.getFlattenedTabs();
+    final List<NavigatorFrame> frames = new ArrayList<>(nodes.size());
+    for (final TabNode node : nodes) {
+      frames.add(node.getFramePanel());
+    }
+    return frames;
+  }
+
+  // --- TabController ---
+
+  @Override
+  public void selectTab(final long tabId) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab != null) {
+      selectTab(tab.getFramePanel());
+    }
+  }
+
+  @Override
+  public void closeTab(final long tabId) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab != null) {
+      runOnEdtAndWait(() -> closeTabNode(tab, CloseChildrenPolicy.REPARENT_TO_PARENT));
+    }
+  }
+
+  @Override
+  public void closeSubtree(final long tabId) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab != null) {
+      runOnEdtAndWait(() -> closeTabNode(tab, CloseChildrenPolicy.CLOSE_SUBTREE));
+    }
+  }
+
+  @Override
+  public void closeOtherTabs(final long tabId) {
+    final TabNode keep = this.tabTreeModel.getTabById(tabId);
+    if (keep == null) {
+      return;
+    }
+    runOnEdtAndWait(() -> {
+      selectTab(keep.getFramePanel());
+      final List<TabNode> all = this.tabTreeModel.getFlattenedTabs();
+      for (final TabNode node : all) {
+        if (node.getId() != tabId) {
+          closeTabNode(node, CloseChildrenPolicy.REPARENT_TO_PARENT);
+        }
+      }
+    });
+  }
+
+  @Override
+  public void closeTabsAfter(final long tabId) {
+    runOnEdtAndWait(() -> {
+      final List<TabNode> all = this.tabTreeModel.getFlattenedTabs();
+      boolean found = false;
+      for (final TabNode node : all) {
+        if (found) {
+          closeTabNode(node, CloseChildrenPolicy.REPARENT_TO_PARENT);
+        } else if (node.getId() == tabId) {
+          found = true;
+        }
+      }
+    });
+  }
+
+  @Override
+  public void openNewRootTab() {
+    openNewTab();
+  }
+
+  @Override
+  public void openChildTab(final long parentTabId) {
+    final TabNode parent = this.tabTreeModel.getTabById(parentTabId);
+    try {
+      final URL blankUrl = DomainValidation.guessURL("about:blank");
+      openTabInternal(parent != null ? parent.getFramePanel() : null, blankUrl, "GET", null, null, true, true);
+    } catch (final MalformedURLException e) {
+      throw new IllegalStateException("Unexpected malformed about:blank URL", e);
+    }
+  }
+
+  @Override
+  public void duplicateTab(final long tabId) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab == null) {
+      return;
+    }
+    final NavigationEntry entry = tab.getFramePanel().getCurrentNavigationEntry();
+    final URL targetUrl;
+    if ((entry != null) && "GET".equalsIgnoreCase(entry.getMethod())) {
+      targetUrl = entry.getUrl();
+    } else if (tab.getCurrentUrl() != null) {
+      targetUrl = tab.getCurrentUrl();
+    } else {
+      try {
+        targetUrl = DomainValidation.guessURL("about:blank");
+      } catch (final MalformedURLException e) {
+        return;
+      }
+    }
+    openTab(targetUrl, tab.getFramePanel(), true);
+  }
+
+  @Override
+  public void reloadTab(final long tabId) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab != null) {
+      tab.getFramePanel().reload();
+    }
+  }
+
+  @Override
+  public void toggleCollapsed(final long tabId) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab != null) {
+      runOnEdtAndWait(() -> {
+        final TabNode prev = this.tabTreeModel.getActiveTab();
+        this.tabTreeModel.setCollapsed(tab, !tab.isCollapsed());
+        final TabNode next = this.tabTreeModel.getActiveTab();
+        if (next != prev) {
+          fireActiveFrameChanged(next, null);
+        }
+      });
+    }
+  }
+
+  @Override
+  public void moveTab(final long tabId, final @Nullable Long newParentId, final int newChildIndex) {
+    final TabNode tab = this.tabTreeModel.getTabById(tabId);
+    if (tab == null) {
+      return;
+    }
+    final TabNode newParent = newParentId == null ? null : this.tabTreeModel.getTabById(newParentId);
+    runOnEdtAndWait(() -> this.tabTreeModel.moveTab(tab, newParent, newChildIndex));
+  }
+
+  // --- WindowCallback tab hooks ---
+
+  @Override
+  public boolean closeFrame(final NavigatorFrame frame) {
+    final TabNode tab = this.tabTreeModel.getTabByFrame(frame);
+    if (tab == null) {
+      return false;
+    }
+    runOnEdtAndWait(() -> closeTabNode(tab, CloseChildrenPolicy.REPARENT_TO_PARENT));
+    return true;
+  }
+
+  @Override
+  public boolean focusFrame(final NavigatorFrame frame) {
+    final TabNode tab = this.tabTreeModel.getTabByFrame(frame);
+    if (tab == null) {
+      return false;
+    }
+    return selectTab(tab.getFramePanel());
+  }
+
+  @Override
+  public NavigatorFrame openInTab(final NavigatorFrame opener, final URL url, final String method,
+      final ParameterInfo pinfo, final String tabWindowId, final Properties windowProperties) {
+    if (!supportsTabs() || (url == null)) {
+      return null;
+    }
+    if ((tabWindowId != null) && !tabWindowId.isEmpty()) {
+      final TabNode existingLocal = this.tabTreeModel.getTabByWindowId(tabWindowId);
+      if (existingLocal != null) {
+        selectTab(existingLocal.getFramePanel());
+        existingLocal.getFramePanel().navigate(url, method == null ? "GET" : method, pinfo, TargetType.SELF, RequestType.OPEN_WINDOW);
+        return existingLocal.getFramePanel();
+      }
+      final DefaultBrowserWindow otherWindow = DefaultWindowFactory.getInstance().findWindowForTabId(tabWindowId);
+      if ((otherWindow != null) && (otherWindow != this.browserWindow)) {
+        final WindowCallback otherWc = otherWindow.getWindowCallback();
+        if (otherWc instanceof NavigatorWindowImpl) {
+          final NavigatorWindowImpl otherImpl = (NavigatorWindowImpl) otherWc;
+          final TabNode existingRemote = otherImpl.getTabTreeModel().getTabByWindowId(tabWindowId);
+          if (existingRemote != null) {
+            otherImpl.selectTab(existingRemote.getFramePanel());
+            otherWindow.toFront();
+            existingRemote.getFramePanel().navigate(url, method == null ? "GET" : method, pinfo, TargetType.SELF, RequestType.OPEN_WINDOW);
+            return existingRemote.getFramePanel();
+          }
+        }
+      }
+    }
+    return openTabInternal(opener, url, method, pinfo, tabWindowId, true, false);
+  }
+
+  // --- Chrome registration ---
 
   public void addAddressBarComponent(final Component addressBar) {
     synchronized (this) {
@@ -482,12 +987,6 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
     }
   }
 
-  // public void addItemToSharedMenu(JMenuItem menuItem) {
-  // synchronized(this) {
-  // this.sharedMenuItems.add(menuItem);
-  // }
-  // }
-
   private final EventDispatch2 EVENT = new LocalEventDispatch();
 
   public void addNavigatorWindowListener(final NavigatorWindowListener listener) {
@@ -519,6 +1018,9 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
       case DEFAULT_STATUS_UPDATED:
         nwl.defaultStatusUpdated((NavigatorWindowEvent) ne);
         break;
+      case ACTIVE_FRAME_CHANGED:
+        nwl.activeFrameChanged((NavigatorWindowEvent) ne);
+        break;
       default:
         break;
       }
@@ -532,10 +1034,6 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   public Collection<JMenu> getMenus() {
     return this.menus;
   }
-
-  // public Collection<JMenuItem> getSharedMenuItems() {
-  // return sharedMenuItems;
-  // }
 
   public Collection<Component> getSharedToolbarComponents() {
     return sharedToolbarComponents;
@@ -562,23 +1060,23 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback {
   }
 
   public boolean goTo(final NavigationEntry entry) {
-    return this.framePanel.goTo(entry);
+    return this.getFramePanel().goTo(entry);
   }
 
   public List<NavigationEntry> getBackNavigationEntries() {
-    return this.framePanel.getBackNavigationEntries();
+    return this.getFramePanel().getBackNavigationEntries();
   }
 
   public List<NavigationEntry> getForwardNavigationEntries() {
-    return this.framePanel.getForwardNavigationEntries();
+    return this.getFramePanel().getForwardNavigationEntries();
   }
 
   public NavigationEntry getCurrentNavigationEntry() {
-    return this.framePanel.getCurrentNavigationEntry();
+    return this.getFramePanel().getCurrentNavigationEntry();
   }
 
   public boolean hasSource() {
-    return this.framePanel.hasSource();
+    return this.getFramePanel().hasSource();
   }
 
   public Window getAwtWindow() {

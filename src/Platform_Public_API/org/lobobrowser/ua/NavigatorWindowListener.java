@@ -64,4 +64,13 @@ public interface NavigatorWindowListener extends EventListener {
    * Invoked when the default status message is updated.
    */
   public void defaultStatusUpdated(NavigatorWindowEvent event);
+
+  /**
+   * Invoked on the GUI dispatch thread when the active tab's top frame changes.
+   * {@link NavigatorWindowEvent#getNavigatorFrame()} returns the newly active
+   * top frame, and {@link NavigatorWindowEvent#getMessage()} may be
+   * {@code "newTab"} when triggered by a user-initiated blank new tab.
+   */
+  default void activeFrameChanged(final NavigatorWindowEvent event) {
+  }
 }

@@ -37,6 +37,9 @@ public class SharedToolBarPanel extends JPanel {
 
   @Override
   public Dimension getPreferredSize() {
+    if (getComponentCount() == 0) {
+      return new Dimension(0, 0);
+    }
     return UiFontScaler.computeChromeBarPreferredSize(this, 32);
   }
 }

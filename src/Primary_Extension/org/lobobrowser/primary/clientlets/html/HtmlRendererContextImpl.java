@@ -23,6 +23,8 @@ GNU GENERAL PUBLIC LICENSE
  */
 package org.lobobrowser.primary.clientlets.html;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Toolkit;
 import java.awt.datatransfer.Clipboard;
@@ -46,6 +48,9 @@ import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.gui.BrowserWindow;
+import org.lobobrowser.gui.FramePanel;
+import org.lobobrowser.gui.WindowCallback;
 import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.FormInput;
 import org.lobobrowser.html.HtmlObject;
@@ -60,6 +65,7 @@ import org.lobobrowser.request.DomainValidation;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorFrame;
+import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.Parameter;
 import org.lobobrowser.ua.ParameterInfo;
 import org.lobobrowser.ua.RequestType;
@@ -386,6 +392,35 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
     return false;
   }
 
+  private NavigatorWindow findNavigatorWindow() {
+    final Component comp = this.clientletFrame.getComponent();
+    Container parent = comp instanceof Container ? (Container) comp : (comp != null ? comp.getParent() : null);
+    while (parent != null) {
+      if (parent instanceof BrowserWindow) {
+        final WindowCallback wc = ((BrowserWindow) parent).getWindowCallback();
+        if (wc instanceof NavigatorWindow) {
+          return (NavigatorWindow) wc;
+        }
+      }
+      parent = parent.getParent();
+    }
+    return null;
+  }
+
+  private void openInTabOrWindow(final @NonNull URL url, final boolean select) {
+    final NavigatorWindow navWindow = findNavigatorWindow();
+    if ((navWindow != null) && navWindow.supportsTabs()) {
+      navWindow.openTab(url, this.clientletFrame.getTopFrame(), select);
+      return;
+    }
+    openInNewWindow(url);
+  }
+
+  private void openInNewWindow(final @NonNull URL url) {
+    final FramePanel opener = this.clientletFrame instanceof FramePanel ? (FramePanel) this.clientletFrame : null;
+    FramePanel.openWindow(opener, url, null, new Properties(), "GET", null);
+  }
+
   private Runnable getMiddleClickTask(final Node element) {
     Node currElement = element;
     Runnable task = null;
@@ -393,18 +428,21 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
     while ((task == null) && currElement != null) {
       if (currElement instanceof HTMLLinkElementImpl) {
         final HTMLLinkElementImpl link = (HTMLLinkElementImpl) currElement;
-        task = (() -> {
-          HtmlRendererContextImpl.this.open(link.getAbsoluteHref(), null, null, false);
-        });
+        task = () -> {
+          try {
+            final URL url = DomainValidation.guessURL(link.getAbsoluteHref());
+            HtmlRendererContextImpl.this.openInTabOrWindow(url, false);
+          } catch (final MalformedURLException e) {
+            logger.log(Level.INFO, "Couldn't parse link URL", e);
+          }
+        };
 
       } else if (currElement instanceof HTMLImageElementImpl) {
 
         final HTMLImageElementImpl img = (HTMLImageElementImpl) currElement;
         try {
           final URL srcUrl = img.getFullURL(img.getSrc());
-          task = (() -> {
-            HtmlRendererContextImpl.this.open(srcUrl, "new window", null, false);
-          });
+          task = () -> HtmlRendererContextImpl.this.openInTabOrWindow(srcUrl, false);
         } catch (final MalformedURLException e) {
           logger.log(Level.INFO, "Couldn't get Image URL", e);
         }
@@ -479,9 +517,25 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
         }
 
         final HTMLLinkElementImpl link = (HTMLLinkElementImpl) currElement;
+        final JMenuItem openLinkTabMenuItem = new JMenuItem("Open link in new tab");
+        openLinkTabMenuItem.addActionListener(e -> {
+          try {
+            final URL url = DomainValidation.guessURL(link.getAbsoluteHref());
+            HtmlRendererContextImpl.this.openInTabOrWindow(url, false);
+          } catch (final MalformedURLException ex) {
+            logger.log(Level.INFO, "Couldn't parse link URL", ex);
+          }
+        });
+        popupMenu.add(openLinkTabMenuItem);
+
         final JMenuItem openLinkMenuItem = new JMenuItem("Open link in new window");
         openLinkMenuItem.addActionListener(e -> {
-          HtmlRendererContextImpl.this.open(link.getAbsoluteHref(), null, null, false);
+          try {
+            final URL url = DomainValidation.guessURL(link.getAbsoluteHref());
+            HtmlRendererContextImpl.this.openInNewWindow(url);
+          } catch (final MalformedURLException ex) {
+            logger.log(Level.INFO, "Couldn't parse link URL", ex);
+          }
         });
         popupMenu.add(openLinkMenuItem);
 
@@ -502,9 +556,15 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
         final HTMLImageElementImpl img = (HTMLImageElementImpl) currElement;
         try {
           final URL srcUrl = img.getFullURL(img.getSrc());
+          final JMenuItem openImageTabMenuItem = new JMenuItem("Open image in new tab");
+          openImageTabMenuItem.addActionListener(e -> {
+            HtmlRendererContextImpl.this.openInTabOrWindow(srcUrl, false);
+          });
+          popupMenu.add(openImageTabMenuItem);
+
           final JMenuItem openImageMenuItem = new JMenuItem("Open image in new window");
           openImageMenuItem.addActionListener(e -> {
-            HtmlRendererContextImpl.this.open(srcUrl, null, null, false);
+            HtmlRendererContextImpl.this.openInNewWindow(srcUrl);
           });
           popupMenu.add(openImageMenuItem);
 

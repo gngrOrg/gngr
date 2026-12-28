@@ -119,12 +119,32 @@ public class DefaultWindowFactory implements WindowFactory {
     return null;
   }
 
+  public DefaultBrowserWindow findWindowForTabId(final String windowId) {
+    if ((windowId == null) || windowId.isEmpty()) {
+      return null;
+    }
+    synchronized (this) {
+      for (final Frame frame : this.frames) {
+        if ((frame instanceof DefaultBrowserWindow) && frame.isDisplayable()) {
+          final DefaultBrowserWindow dbw = (DefaultBrowserWindow) frame;
+          final WindowCallback wc = dbw.getWindowCallback();
+          if (wc instanceof NavigatorWindowImpl) {
+            if (((NavigatorWindowImpl) wc).getTabTreeModel().getTabByWindowId(windowId) != null) {
+              return dbw;
+            }
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   private AbstractBrowserWindow createBaseWindow(final String windowId, final NavigatorWindow windowContext, final boolean hasMenuBar,
       final boolean hasAddressBar,
-      final boolean hasToolBar, final boolean hasStatusBar) {
+      final boolean hasToolBar, final boolean hasStatusBar, final boolean hasTabBar) {
     final NavigatorWindowImpl pwc = (NavigatorWindowImpl) windowContext;
     synchronized (this) {
-      final DefaultBrowserWindow window = new DefaultBrowserWindow(hasMenuBar, hasAddressBar, hasToolBar, hasStatusBar, pwc);
+      final DefaultBrowserWindow window = new DefaultBrowserWindow(hasMenuBar, hasAddressBar, hasToolBar, hasStatusBar, hasTabBar, pwc);
       if (windowId != null) {
         this.framesById.put(windowId, window);
       }
@@ -150,10 +170,7 @@ public class DefaultWindowFactory implements WindowFactory {
         @Override
         public void windowClosed(final java.awt.event.WindowEvent e) {
           super.windowClosed(e);
-          final FramePanel topFrame = window.getTopFramePanel();
-          if (topFrame != null) {
-            topFrame.disposeNetworkContext();
-          }
+          pwc.disposeAllTabs();
           final Set<Frame> frames = DefaultWindowFactory.this.frames;
           synchronized (DefaultWindowFactory.this) {
             if (logger.isLoggable(Level.INFO)) {
@@ -201,6 +218,7 @@ public class DefaultWindowFactory implements WindowFactory {
     final boolean hasToolBar = isPropertyTrue(properties, "toolbar", defaultValue);
     final boolean hasAddressBar = isPropertyTrue(properties, "location", defaultValue);
     final boolean hasStatusBar = isPropertyTrue(properties, "status", defaultValue);
+    final boolean hasTabBar = isPropertyTrue(properties, "tabs", defaultValue);
     final boolean isResizable = isPropertyTrue(properties, "resizable", defaultValue);
     final String iconText = properties == null ? null : properties.getProperty("icon");
     final String title = properties == null ? null : properties.getProperty("title");
@@ -221,7 +239,7 @@ public class DefaultWindowFactory implements WindowFactory {
       }
     }
     final AbstractBrowserWindow window = this
-        .createBaseWindow(windowId, windowContext, hasMenuBar, hasAddressBar, hasToolBar, hasStatusBar);
+        .createBaseWindow(windowId, windowContext, hasMenuBar, hasAddressBar, hasToolBar, hasStatusBar, hasTabBar);
     window.setTitle(title);
     final java.awt.Rectangle windowBounds = this.generalSettings.getInitialWindowBounds();
     if ((width != -1) || (height != -1)) {

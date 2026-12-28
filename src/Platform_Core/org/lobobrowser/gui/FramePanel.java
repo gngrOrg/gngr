@@ -617,7 +617,11 @@ public class FramePanel extends JPanel implements NavigatorFrame {
    * Clears current content. This method should be invoked in the GUI thread.
    */
   public void clear() {
+    final ComponentContent oldContent = this.content;
     this.removeAll();
+    if (oldContent != null) {
+      oldContent.removeNotify();
+    }
     this.content = null;
     this.currentDocumentUrl = null;
   }
@@ -639,15 +643,25 @@ public class FramePanel extends JPanel implements NavigatorFrame {
   }
 
   /**
-   * Closes the window this frame belongs to.
+   * Closes the tab or window this frame belongs to.
    */
   public void closeWindow() {
     // TODO: Security?
+    final WindowCallback wc = this.getWindowCallback();
+    if ((wc != null) && wc.closeFrame(this.getTopFrame())) {
+      return;
+    }
     this.disposeNetworkContext();
     final Window window = this.getWindow();
     if (window != null) {
       window.dispose();
     }
+  }
+
+  private volatile boolean tabClosed = false;
+
+  void markTabClosed() {
+    this.tabClosed = true;
   }
 
   /**
@@ -900,6 +914,27 @@ public class FramePanel extends JPanel implements NavigatorFrame {
    * @return The top frame of the new window. The method may return
    *         <code>null</code> if navigation was vetoed by a listener.
    */
+  private static boolean isPropertyExplicit(final Properties properties, final String key) {
+    return (properties != null) && (properties.getProperty(key) != null);
+  }
+
+  static boolean shouldOpenAsPopupWindow(final Properties windowProperties) {
+    if ((windowProperties == null) || windowProperties.isEmpty()) {
+      return false;
+    }
+    final String tabs = windowProperties.getProperty("tabs");
+    if ((tabs != null) && ("0".equals(tabs) || "no".equalsIgnoreCase(tabs) || "false".equalsIgnoreCase(tabs))) {
+      return true;
+    }
+    return isPropertyExplicit(windowProperties, "width")
+        || isPropertyExplicit(windowProperties, "height")
+        || isPropertyExplicit(windowProperties, "menubar")
+        || isPropertyExplicit(windowProperties, "toolbar")
+        || isPropertyExplicit(windowProperties, "location")
+        || isPropertyExplicit(windowProperties, "status")
+        || isPropertyExplicit(windowProperties, "resizable");
+  }
+
   public NavigatorFrame open(final @NonNull URL url, final String method, final ParameterInfo pinfo, final String windowId,
       final Properties windowProperties) {
     final NavigationEvent event = new NavigationEvent(this, url, method, pinfo, TargetType.BLANK, RequestType.OPEN_WINDOW, this);
@@ -910,6 +945,15 @@ public class FramePanel extends JPanel implements NavigatorFrame {
         logger.info("navigateLocal(): Navigation was vetoed: " + nve.getMessage());
       }
       return null;
+    }
+    if (!shouldOpenAsPopupWindow(windowProperties)) {
+      final WindowCallback wc = this.getWindowCallback();
+      if (wc != null) {
+        final NavigatorFrame tabFrame = wc.openInTab(this, url, method, pinfo, windowId, windowProperties);
+        if (tabFrame != null) {
+          return tabFrame;
+        }
+      }
     }
     return FramePanel.openWindow(this, url, windowId, windowProperties, method, pinfo);
   }
@@ -990,6 +1034,10 @@ public class FramePanel extends JPanel implements NavigatorFrame {
    * Sends the window to the front and grabs focus for the frame.
    */
   public void windowToFront() {
+    final WindowCallback wc = this.getWindowCallback();
+    if (wc != null) {
+      wc.focusFrame(this.getTopFrame());
+    }
     final Window window = this.getWindow();
     if (window != null) {
       window.toFront();
@@ -1169,9 +1217,16 @@ public class FramePanel extends JPanel implements NavigatorFrame {
   }
 
   /**
-   * Determines if the window is closed.
+   * Determines if the window or owning tab is closed.
    */
   public boolean isWindowClosed() {
+    if (this.tabClosed) {
+      return true;
+    }
+    final NavigatorFrame top = this.getTopFrame();
+    if ((top != this) && (top instanceof FramePanel) && ((FramePanel) top).tabClosed) {
+      return true;
+    }
     final Window window = this.getWindow();
     if (window != null) {
       return !window.isDisplayable();

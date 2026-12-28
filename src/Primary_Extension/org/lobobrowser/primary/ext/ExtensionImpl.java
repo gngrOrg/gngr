@@ -24,6 +24,9 @@ import java.awt.Component;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -55,6 +58,7 @@ import org.w3c.dom.html.HTMLDocument;
 
 public class ExtensionImpl implements NavigatorExtension {
   private static final Logger logger = Logger.getLogger(ExtensionImpl.class.getName());
+  private static final Map<NavigatorWindow, ComponentSource> WINDOW_SOURCES = Collections.synchronizedMap(new WeakHashMap<>());
 
   public void destroy() {
   }
@@ -78,11 +82,16 @@ public class ExtensionImpl implements NavigatorExtension {
   }
 
   public void windowClosing(final NavigatorWindow wcontext) {
+    final ComponentSource cs = WINDOW_SOURCES.remove(wcontext);
+    if (cs != null) {
+      cs.dispose();
+    }
     NavigationHistory.getInstance().save();
   }
 
   public void windowOpening(final NavigatorWindow wcontext) {
     final ComponentSource cs = new ComponentSource(wcontext);
+    WINDOW_SOURCES.put(wcontext, cs);
     final Component[] abc = cs.getAddressBarComponents();
     for (final Component c : abc) {
       wcontext.addAddressBarComponent(c);

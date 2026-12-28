@@ -20,10 +20,14 @@
  */
 package org.lobobrowser.gui;
 
+import java.net.URL;
+import java.util.Properties;
+
 import org.lobobrowser.clientlet.ClientletResponse;
 import org.lobobrowser.clientlet.ComponentContent;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NavigatorProgressEvent;
+import org.lobobrowser.ua.ParameterInfo;
 import org.lobobrowser.ua.RequestType;
 
 /**
@@ -75,4 +79,31 @@ public interface WindowCallback {
    * default.
    */
   public String getDefaultStatus();
+
+  /**
+   * Attempts to close the tab owning {@code frame}. Returns {@code true} if the
+   * callback handled closing (including disposing the window if it was the last
+   * tab), or {@code false} to fall back to disposing the enclosing window.
+   */
+  default boolean closeFrame(final NavigatorFrame frame) {
+    return false;
+  }
+
+  /**
+   * Attempts to select/focus the tab owning {@code frame}. Returns {@code true}
+   * if handled.
+   */
+  default boolean focusFrame(final NavigatorFrame frame) {
+    return false;
+  }
+
+  /**
+   * Attempts to open {@code url} in a tab inside this window. Returns the new
+   * or reused tab's top {@link NavigatorFrame}, or {@code null} if this window
+   * does not handle tab opening (falling back to a separate OS window).
+   */
+  default NavigatorFrame openInTab(final NavigatorFrame opener, final URL url, final String method,
+      final ParameterInfo pinfo, final String windowId, final Properties windowProperties) {
+    return null;
+  }
 }

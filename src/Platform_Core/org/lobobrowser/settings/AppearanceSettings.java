@@ -49,6 +49,7 @@ public class AppearanceSettings implements Serializable {
   public static final int MIN_CONTENT_FONT_SIZE = 0;
   public static final int MAX_CONTENT_FONT_SIZE = 72;
   public static final int MIN_FONT_SIZE_SPINNER_STEP = 1;
+  public static final TabBarPlacement DEFAULT_TAB_BAR_PLACEMENT = TabBarPlacement.TOP;
 
   private static final AppearanceSettings instance;
 
@@ -68,10 +69,12 @@ public class AppearanceSettings implements Serializable {
   private volatile float contentFontScale = DEFAULT_FONT_SCALE;
   private volatile float uiFontScale = DEFAULT_FONT_SCALE;
   private volatile int minContentFontSize = DEFAULT_MIN_CONTENT_FONT_SIZE;
+  private volatile TabBarPlacement tabBarPlacement = DEFAULT_TAB_BAR_PLACEMENT;
 
   private transient CopyOnWriteArrayList<Runnable> contentFontScaleListeners = new CopyOnWriteArrayList<>();
   private transient CopyOnWriteArrayList<Runnable> uiFontScaleListeners = new CopyOnWriteArrayList<>();
   private transient CopyOnWriteArrayList<Runnable> minContentFontSizeListeners = new CopyOnWriteArrayList<>();
+  private transient CopyOnWriteArrayList<Runnable> tabBarPlacementListeners = new CopyOnWriteArrayList<>();
 
   /**
    * Package-private constructor for isolated unit tests and default initialization.
@@ -80,6 +83,7 @@ public class AppearanceSettings implements Serializable {
     this.contentFontScale = DEFAULT_FONT_SCALE;
     this.uiFontScale = DEFAULT_FONT_SCALE;
     this.minContentFontSize = DEFAULT_MIN_CONTENT_FONT_SIZE;
+    this.tabBarPlacement = DEFAULT_TAB_BAR_PLACEMENT;
   }
 
   /**
@@ -99,9 +103,12 @@ public class AppearanceSettings implements Serializable {
     this.uiFontScale = clampFontScale(fields.get("uiFontScale", DEFAULT_FONT_SCALE));
     this.minContentFontSize = clampMinContentFontSize(
         fields.get("minContentFontSize", DEFAULT_MIN_CONTENT_FONT_SIZE));
+    final Object placement = fields.get("tabBarPlacement", DEFAULT_TAB_BAR_PLACEMENT);
+    this.tabBarPlacement = placement instanceof TabBarPlacement ? (TabBarPlacement) placement : DEFAULT_TAB_BAR_PLACEMENT;
     this.contentFontScaleListeners = new CopyOnWriteArrayList<>();
     this.uiFontScaleListeners = new CopyOnWriteArrayList<>();
     this.minContentFontSizeListeners = new CopyOnWriteArrayList<>();
+    this.tabBarPlacementListeners = new CopyOnWriteArrayList<>();
   }
 
   /**
@@ -207,6 +214,35 @@ public class AppearanceSettings implements Serializable {
     setContentFontScale(DEFAULT_FONT_SCALE);
     setUiFontScale(DEFAULT_FONT_SCALE);
     setMinContentFontSize(DEFAULT_MIN_CONTENT_FONT_SIZE);
+    setTabBarPlacement(DEFAULT_TAB_BAR_PLACEMENT);
+  }
+
+  public TabBarPlacement getTabBarPlacement() {
+    final TabBarPlacement p = this.tabBarPlacement;
+    return p != null ? p : DEFAULT_TAB_BAR_PLACEMENT;
+  }
+
+  public void setTabBarPlacement(final TabBarPlacement placement) {
+    final TabBarPlacement next = placement != null ? placement : DEFAULT_TAB_BAR_PLACEMENT;
+    synchronized (this) {
+      if (this.tabBarPlacement == next) {
+        return;
+      }
+      this.tabBarPlacement = next;
+    }
+    notifyListeners(this.tabBarPlacementListeners);
+  }
+
+  public void addTabBarPlacementListener(final Runnable listener) {
+    if (listener != null) {
+      this.tabBarPlacementListeners.addIfAbsent(listener);
+    }
+  }
+
+  public void removeTabBarPlacementListener(final Runnable listener) {
+    if (listener != null) {
+      this.tabBarPlacementListeners.remove(listener);
+    }
   }
 
   public void save() {
