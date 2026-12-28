@@ -114,6 +114,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedNodeData = null;
       this.cachedFirstLetterRules = null;
+      this.cachedFirstLetterState = FIRST_LETTER_UNKNOWN;
       this.beforeNode = null;
       this.afterNode = null;
       this.lineHeightExplicitlyInherited = false;
@@ -142,6 +143,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.cachedRules = null;
       this.cachedNodeData = null;
       this.cachedFirstLetterRules = null;
+      this.cachedFirstLetterState = FIRST_LETTER_UNKNOWN;
       this.beforeNode = null;
       this.afterNode = null;
       this.lineHeightExplicitlyInherited = false;
@@ -188,9 +190,14 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     }
   }
 
+  private static final byte FIRST_LETTER_UNKNOWN = 0;
+  private static final byte FIRST_LETTER_NONE = 1;
+  private static final byte FIRST_LETTER_ACTIVE = 2;
+
   private NodeData cachedNodeData = null;
   private volatile OrderedRule[] cachedRules = null;
   private volatile OrderedRule[] cachedFirstLetterRules = null;
+  private volatile byte cachedFirstLetterState = FIRST_LETTER_UNKNOWN;
 
   /** True if there is any hover rule that is applicable to this element or descendants.
    *  This is a very crude measure, but highly effective with most web-sites.
@@ -255,6 +262,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
         final OrderedRule[] rawFlRules = filterRulesForPseudo(doc, cachedRules, Selector.PseudoElementType.FIRST_LETTER);
         final OrderedRule[] filteredFlRules = FirstLetterElement.filterFirstLetterRules(rawFlRules);
         this.cachedFirstLetterRules = filteredFlRules.length == 0 ? null : filteredFlRules;
+        this.cachedFirstLetterState = filteredFlRules.length == 0 ? FIRST_LETTER_NONE : FIRST_LETTER_UNKNOWN;
 
         cachedNodeData = nodeData;
         // System.out.println("In " + this);
@@ -293,8 +301,19 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
         if (cachedNodeData == null) {
           getNodeData(null);
         }
+        final byte state = this.cachedFirstLetterState;
+        if (state != FIRST_LETTER_UNKNOWN) {
+          return state == FIRST_LETTER_ACTIVE;
+        }
         final OrderedRule[] flRules = this.cachedFirstLetterRules;
-        return flRules != null && flRules.length > 0;
+        if (flRules == null || flRules.length == 0) {
+          this.cachedFirstLetterState = FIRST_LETTER_NONE;
+          return false;
+        }
+        final NodeData raw = computeRawFirstLetterNodeData();
+        final boolean active = raw != null;
+        this.cachedFirstLetterState = active ? FIRST_LETTER_ACTIVE : FIRST_LETTER_NONE;
+        return active;
       }
     }
   }
@@ -304,15 +323,24 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     synchronized (this.treeLock) {
       synchronized (this) {
         final NodeData elemNodeData = getNodeData(null);
+        if (this.cachedFirstLetterState == FIRST_LETTER_NONE) {
+          return null;
+        }
         final OrderedRule[] flRules = this.cachedFirstLetterRules;
         if (flRules == null || flRules.length == 0) {
+          this.cachedFirstLetterState = FIRST_LETTER_NONE;
           return null;
         }
         final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
         final NodeData raw = AnalyzerUtil.getElementStyle(
             this, Selector.PseudoElementType.FIRST_LETTER, doc.getMatcher(), elementMatchCondition, flRules,
             elemNodeData.getCustomProperties());
-        return raw.getPropertyNames().isEmpty() ? null : raw;
+        if (raw.getPropertyNames().isEmpty()) {
+          this.cachedFirstLetterState = FIRST_LETTER_NONE;
+          return null;
+        }
+        this.cachedFirstLetterState = FIRST_LETTER_ACTIVE;
+        return raw;
       }
     }
   }

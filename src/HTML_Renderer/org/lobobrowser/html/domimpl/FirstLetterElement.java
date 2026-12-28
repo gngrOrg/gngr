@@ -95,7 +95,7 @@ public class FirstLetterElement extends HTMLElementImpl {
     final int count = activeOrigins.size();
     if (count == 0) {
       setParentImpl(enclosingElement);
-      this.nodeData = enclosingElement.getResolvedNodeData();
+      this.nodeData = createInheritedEmptyNodeData(enclosingElement.getResolvedNodeData());
       setLineHeightExplicitlyInherited(enclosingElement.isLineHeightExplicitlyInherited());
     } else {
       HTMLElementImpl parent = enclosingElement;
@@ -124,6 +124,16 @@ public class FirstLetterElement extends HTMLElementImpl {
     this.nodeData = applyLayer(parentElement, origin, rawLayer, explicitLh);
     setLineHeightExplicitlyInherited(explicitLh[0]);
     this.children = null;
+  }
+
+  private static NodeData createInheritedEmptyNodeData(final NodeData parentData) {
+    final NodeData empty = CSSFactory.createNodeData();
+    if (parentData != null) {
+      empty.inheritFrom(parentData);
+      empty.concretize();
+    }
+    HTMLElementImpl.normalizeOutlineWidth(empty);
+    return empty;
   }
 
   private static NodeData applyLayer(
@@ -231,12 +241,14 @@ public class FirstLetterElement extends HTMLElementImpl {
       final boolean[] outExplicitLineHeightInherit) {
     NodeData current = enclosing.getResolvedNodeData();
     boolean explicitLh = enclosing.isLineHeightExplicitlyInherited();
+    boolean appliedAny = false;
     if (origins != null) {
       for (final HTMLElementImpl origin : origins) {
         final NodeData layer = origin.computeRawFirstLetterNodeData();
         if (layer == null) {
           continue;
         }
+        appliedAny = true;
         final CSSProperty.LineHeight rawLh = layer.getProperty("line-height", false);
         if (rawLh == CSSProperty.LineHeight.INHERIT || rawLh == CSSProperty.LineHeight.UNSET) {
           explicitLh = true;
@@ -259,6 +271,9 @@ public class FirstLetterElement extends HTMLElementImpl {
         HTMLElementImpl.normalizeOutlineWidth(layer);
         current = layer;
       }
+    }
+    if (!appliedAny) {
+      current = createInheritedEmptyNodeData(current);
     }
     if (outExplicitLineHeightInherit != null && outExplicitLineHeightInherit.length > 0) {
       outExplicitLineHeightInherit[0] = explicitLh;

@@ -33,8 +33,11 @@ import java.awt.Rectangle;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+
+import cz.vutbr.web.css.NodeData;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -548,5 +551,96 @@ class FirstLetterTest {
     assertNull(before.computeRawFirstLetterNodeData());
     assertFalse(after.hasFirstLetterRules());
     assertNull(after.computeRawFirstLetterNodeData());
+  }
+
+  private static void collectNonFloatedFirstLetterBlocks(final Renderable r, final List<RBlock> out) {
+    if (r == null) {
+      return;
+    }
+    if (r instanceof PositionedRenderable) {
+      final PositionedRenderable pr = (PositionedRenderable) r;
+      if (pr.isFloat && pr.renderable instanceof RBlock
+          && ((RBlock) pr.renderable).getModelNode() instanceof FirstLetterElement) {
+        return;
+      }
+      collectNonFloatedFirstLetterBlocks(pr.renderable, out);
+      return;
+    }
+    if (r instanceof RBlock) {
+      final RBlock b = (RBlock) r;
+      if (b.getModelNode() instanceof FirstLetterElement) {
+        out.add(b);
+      }
+    }
+    if (r instanceof RCollection) {
+      final Iterator<? extends Renderable> it = ((RCollection) r).getRenderables(false);
+      if (it != null) {
+        while (it.hasNext()) {
+          collectNonFloatedFirstLetterBlocks(it.next(), out);
+        }
+      }
+    }
+  }
+
+  @Test
+  void doesNotMatchNonMatchingPseudoClassOrAncestorSelector() throws Exception {
+    final LayoutResult res = layoutHtml(
+        "<!DOCTYPE html><html><head><style>"
+            + "p { margin: 16px 0; }"
+            + ".article.dropcap > p:first-of-type:first-letter { float: left; color: orange; font-size: 48px; }"
+            + "</style></head><body>"
+            + "<p id='outside'>A subtitle outside article.</p>"
+            + "<article class='article dropcap'>"
+            + "<p id='p1'>I first paragraph.</p>"
+            + "<h2>Heading</h2>"
+            + "<p id='p2'>I second paragraph.</p>"
+            + "<p id='p3'>Within third paragraph.</p>"
+            + "</article>"
+            + "</body></html>");
+    assertFalse(((HTMLElementImpl) res.doc.getElementById("outside")).hasFirstLetterRules());
+    assertTrue(((HTMLElementImpl) res.doc.getElementById("p1")).hasFirstLetterRules());
+    assertFalse(((HTMLElementImpl) res.doc.getElementById("p2")).hasFirstLetterRules());
+    assertFalse(((HTMLElementImpl) res.doc.getElementById("p3")).hasFirstLetterRules());
+    assertEquals(1, res.floatedFirstLetters.size());
+    assertEquals("I", firstLetterText(res));
+    assertTrue(res.words.stream().anyMatch(w -> "Within".equals(w.text) && !w.isFirstLetter));
+    assertTrue(res.words.stream().anyMatch(w -> "A".equals(w.text) && !w.isFirstLetter));
+    assertTrue(res.words.stream().anyMatch(w -> "subtitle".equals(w.text) && !w.isFirstLetter));
+    assertTrue(res.words.stream().anyMatch(w -> "I".equals(w.text) && !w.isFirstLetter));
+    assertTrue(res.words.stream().anyMatch(w -> "second".equals(w.text) && !w.isFirstLetter));
+    final List<RBlock> nonFloatedBlocks = new ArrayList<>();
+    collectNonFloatedFirstLetterBlocks(res.root, nonFloatedBlocks);
+    assertTrue(nonFloatedBlocks.isEmpty());
+  }
+
+  @Test
+  void doesNotDelegateFromUnmatchedAncestorFirstLetterRule() throws Exception {
+    final LayoutResult res = layoutHtml(
+        "<!DOCTYPE html><html><head><style>"
+            + ".special > div::first-letter { color: green; }"
+            + "</style></head><body>"
+            + "<div id='plain'><p id='child'>Hello world</p></div>"
+            + "</body></html>");
+    assertFalse(((HTMLElementImpl) res.doc.getElementById("plain")).hasFirstLetterRules());
+    assertEquals("", firstLetterText(res));
+    assertEquals("Hello", res.words.get(0).text);
+    assertFalse(res.words.get(0).isFirstLetter);
+  }
+
+  @Test
+  void emptyFirstLetterElementDoesNotInheritBlockBoxProperties() throws Exception {
+    final LayoutResult res = layoutHtml(
+        "<!DOCTYPE html><html><head><style>"
+            + "#p { display: block; margin-top: 20px; color: green; }"
+            + "</style></head><body><p id='p'>Hello</p></body></html>");
+    final HTMLElementImpl p = (HTMLElementImpl) res.doc.getElementById("p");
+    final FirstLetterElement fl = new FirstLetterElement(p, Collections.emptyList(), "H");
+    assertEquals(RenderState.DISPLAY_INLINE, fl.getRenderState().getDisplay());
+    final var margins = fl.getRenderState().getMarginInsets();
+    assertTrue(margins == null || margins.top == 0);
+    assertEquals(new Color(0, 128, 0), fl.getRenderState().getColor());
+    final NodeData resolved = FirstLetterElement.resolveNodeData(p, Collections.emptyList(), null);
+    assertNull(resolved.getProperty("display"));
+    assertNull(resolved.getProperty("margin-top"));
   }
 }
