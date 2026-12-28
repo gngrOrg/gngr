@@ -519,11 +519,33 @@ final class IntrinsicWidthCalculator {
         || (wrapProp == CSSProperty.FlexWrap.WRAP_REVERSE);
 
     final List<NodeImpl> pendingText = new ArrayList<>();
-    final int[] result = new int[2]; // [0] = minContent, [1] = maxContent
+    final int[] result = new int[3]; // [0] = minContent, [1] = maxContent, [2] = itemCount
     collectAndMeasureFlexItems(node, ownerContainer, ucontext, rcontext, frameContext,
         rs, isRow, wrap, pendingText, result);
     flushFlexPendingText(pendingText, rs, isRow, wrap, result);
+    if (isRow && (result[2] > 1) && (rs != null)) {
+      final int colGap = resolveNonPercentGap(rs.getColumnGap(), rs);
+      if (colGap > 0) {
+        final int totalGap = (result[2] - 1) * colGap;
+        if (!wrap) {
+          result[0] += totalGap;
+        }
+        result[1] += totalGap;
+      }
+    }
     return new IntrinsicWidths(result[0], result[1]);
+  }
+
+  private static int resolveNonPercentGap(final String rawVal, final RenderState rs) {
+    if (rawVal == null) {
+      return 0;
+    }
+    final String trimmed = rawVal.trim();
+    if (trimmed.isEmpty() || "normal".equalsIgnoreCase(trimmed) || trimmed.endsWith("%")) {
+      return 0;
+    }
+    final int px = HtmlValues.getPixelSize(trimmed, rs, -1, 0);
+    return Math.max(0, px);
   }
 
   private static void collectAndMeasureFlexItems(final NodeImpl node,
@@ -585,6 +607,7 @@ final class IntrinsicWidthCalculator {
         acc.addText(textNode);
       }
       final IntrinsicWidths textIW = acc.finish();
+      result[2]++;
       if (!isRow) {
         result[0] = Math.max(result[0], textIW.minContentWidth);
         result[1] = Math.max(result[1], textIW.maxContentWidth);
@@ -619,6 +642,7 @@ final class IntrinsicWidthCalculator {
       return;
     }
 
+    result[2]++;
     final boolean isReplaced = isReplacedFlexItem(el, upperTag, rcontext);
     final boolean isTable = !isReplaced && isTableDisplay(display);
     final IntrinsicWidths contentIW;

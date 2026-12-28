@@ -229,6 +229,16 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         public CSSProperty.BoxSizing getBoxSizing() {
           return CSSProperty.BoxSizing.CONTENT_BOX;
         }
+
+        @Override
+        public String getRowGap() {
+          return null;
+        }
+
+        @Override
+        public String getColumnGap() {
+          return null;
+        }
       };
     }
   }
@@ -444,7 +454,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       final boolean wrap = (flexWrap == CSSProperty.FlexWrap.WRAP)
           || (flexWrap == CSSProperty.FlexWrap.WRAP_REVERSE);
       final boolean crossReverse = (flexWrap == CSSProperty.FlexWrap.WRAP_REVERSE);
-      final FlexLayoutSolver.JustifyContent justify = mapJustifyContent(rs.getJustifyContent());
+      final FlexLayoutSolver.JustifyContent justify = mapJustifyContent(rs.getJustifyContent(), isRow);
       final FlexLayoutSolver.AlignItems alignItems = mapAlignItems(rs.getAlignItems());
       final FlexLayoutSolver.AlignContent alignContent = mapAlignContent(rs.getAlignContent());
 
@@ -485,10 +495,19 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         final Integer minCross = isRow ? containerMinH : containerMinW;
         final Integer maxCross = isRow ? containerMaxH : containerMaxW;
 
+        final Integer clampedDefiniteMain = definiteMain == null ? null
+            : Integer.valueOf(FlexLayoutSolver.clampContainerSize(definiteMain.intValue(), minMain, maxMain));
+        final Integer clampedDefiniteCross = definiteCross == null ? null
+            : Integer.valueOf(FlexLayoutSolver.clampContainerSize(definiteCross.intValue(), minCross, maxCross));
+        final String mainGapRaw = isRow ? rs.getColumnGap() : rs.getRowGap();
+        final String crossGapRaw = isRow ? rs.getRowGap() : rs.getColumnGap();
+        final int mainGap = resolveGapSize(mainGapRaw, rs, clampedDefiniteMain);
+        final int crossGap = resolveGapSize(crossGapRaw, rs, clampedDefiniteCross);
+
         final FlexLayoutSolver.ContainerSpec containerSpec = new FlexLayoutSolver.ContainerSpec(
             isRow, mainReverse, wrap, crossReverse,
             definiteMain, definiteCross, minMain, maxMain, minCross, maxCross,
-            justify, alignItems, alignContent);
+            justify, alignItems, alignContent, mainGap, crossGap);
 
         final List<FlexLayoutSolver.ItemSpec> itemSpecs = new ArrayList<>(count);
         final int[] itemInsetsW = new int[count];
@@ -733,25 +752,16 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
           if (shrinkToFitWidth) {
             final int fitMain = FlexLayoutSolver.resolveShrinkToFitMainSize(
                 containerSpec, itemSpecs, itemMaxContentMainSizes, tentativeAvailW);
-            effectiveContainerSpec = new FlexLayoutSolver.ContainerSpec(
-                isRow, mainReverse, wrap, crossReverse,
-                Integer.valueOf(fitMain), definiteCross, minMain, maxMain, minCross, maxCross,
-                justify, alignItems, alignContent);
+            effectiveContainerSpec = containerSpec.withDefiniteInnerMainSize(Integer.valueOf(fitMain));
           } else if (overrideNoWrap && definiteInnerW == null) {
             final int maxContentMain = FlexLayoutSolver.resolveMaxContentMainSize(
                 containerSpec, itemSpecs, itemMaxContentMainSizes);
-            effectiveContainerSpec = new FlexLayoutSolver.ContainerSpec(
-                isRow, mainReverse, wrap, crossReverse,
-                Integer.valueOf(maxContentMain), definiteCross, minMain, maxMain, minCross, maxCross,
-                justify, alignItems, alignContent);
+            effectiveContainerSpec = containerSpec.withDefiniteInnerMainSize(Integer.valueOf(maxContentMain));
           } else if (tableCellAutoWidth) {
             final int minContentMain = FlexLayoutSolver.resolveMinContentMainSize(containerSpec, itemSpecs);
             if (minContentMain > definiteInnerW.intValue()) {
               final int bumpedMain = FlexLayoutSolver.clampContainerSize(minContentMain, minMain, maxMain);
-              effectiveContainerSpec = new FlexLayoutSolver.ContainerSpec(
-                  isRow, mainReverse, wrap, crossReverse,
-                  Integer.valueOf(bumpedMain), definiteCross, minMain, maxMain, minCross, maxCross,
-                  justify, alignItems, alignContent);
+              effectiveContainerSpec = containerSpec.withDefiniteInnerMainSize(Integer.valueOf(bumpedMain));
             }
           }
         }
@@ -1454,7 +1464,23 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     return isBorderBox ? Math.max(0, px - borderPadding) : px;
   }
 
-  private static FlexLayoutSolver.JustifyContent mapJustifyContent(final CSSProperty.JustifyContent jc) {
+  private static int resolveGapSize(final String rawVal, final RenderState rs, final Integer definiteAxisSize) {
+    if (rawVal == null) {
+      return 0;
+    }
+    final String trimmed = rawVal.trim();
+    if (trimmed.isEmpty() || "normal".equalsIgnoreCase(trimmed)) {
+      return 0;
+    }
+    if (trimmed.endsWith("%") && definiteAxisSize == null) {
+      return 0;
+    }
+    final int availBase = definiteAxisSize != null ? Math.max(0, definiteAxisSize.intValue()) : 0;
+    final int px = HtmlValues.getPixelSize(trimmed, rs, -1, availBase);
+    return Math.max(0, px);
+  }
+
+  private static FlexLayoutSolver.JustifyContent mapJustifyContent(final CSSProperty.JustifyContent jc, final boolean isRow) {
     if (jc == null) {
       return FlexLayoutSolver.JustifyContent.FLEX_START;
     }
@@ -1467,6 +1493,18 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       return FlexLayoutSolver.JustifyContent.SPACE_BETWEEN;
     case SPACE_AROUND:
       return FlexLayoutSolver.JustifyContent.SPACE_AROUND;
+    case SPACE_EVENLY:
+      return FlexLayoutSolver.JustifyContent.SPACE_EVENLY;
+    case START:
+    case LEFT:
+      return FlexLayoutSolver.JustifyContent.START;
+    case END:
+      return FlexLayoutSolver.JustifyContent.END;
+    case RIGHT:
+      // CSS Box Alignment §4.2: `right` falls back to `start` on the vertical axis.
+      return isRow ? FlexLayoutSolver.JustifyContent.END : FlexLayoutSolver.JustifyContent.START;
+    case NORMAL:
+    case STRETCH:
     case FLEX_START:
     default:
       return FlexLayoutSolver.JustifyContent.FLEX_START;
@@ -1485,7 +1523,16 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     case CENTER:
       return FlexLayoutSolver.AlignItems.CENTER;
     case BASELINE:
+    case FIRST_BASELINE:
+    case LAST_BASELINE:
       return FlexLayoutSolver.AlignItems.BASELINE;
+    case START:
+    case SELF_START:
+      return FlexLayoutSolver.AlignItems.START;
+    case END:
+    case SELF_END:
+      return FlexLayoutSolver.AlignItems.END;
+    case NORMAL:
     case STRETCH:
     default:
       return FlexLayoutSolver.AlignItems.STRETCH;
@@ -1507,6 +1554,15 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       return FlexLayoutSolver.AlignContent.SPACE_BETWEEN;
     case SPACE_AROUND:
       return FlexLayoutSolver.AlignContent.SPACE_AROUND;
+    case SPACE_EVENLY:
+      return FlexLayoutSolver.AlignContent.SPACE_EVENLY;
+    case START:
+    case FIRST_BASELINE:
+      return FlexLayoutSolver.AlignContent.START;
+    case END:
+    case LAST_BASELINE:
+      return FlexLayoutSolver.AlignContent.END;
+    case NORMAL:
     case STRETCH:
     default:
       return FlexLayoutSolver.AlignContent.STRETCH;
@@ -1525,7 +1581,16 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     case CENTER:
       return FlexLayoutSolver.AlignSelf.CENTER;
     case BASELINE:
+    case FIRST_BASELINE:
+    case LAST_BASELINE:
       return FlexLayoutSolver.AlignSelf.BASELINE;
+    case START:
+    case SELF_START:
+      return FlexLayoutSolver.AlignSelf.START;
+    case END:
+    case SELF_END:
+      return FlexLayoutSolver.AlignSelf.END;
+    case NORMAL:
     case STRETCH:
       return FlexLayoutSolver.AlignSelf.STRETCH;
     case AUTO:

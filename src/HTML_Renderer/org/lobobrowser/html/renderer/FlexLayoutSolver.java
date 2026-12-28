@@ -31,19 +31,19 @@ final class FlexLayoutSolver {
   private static final double EPSILON = 1e-9;
 
   enum JustifyContent {
-    FLEX_START, FLEX_END, CENTER, SPACE_BETWEEN, SPACE_AROUND
+    FLEX_START, FLEX_END, CENTER, SPACE_BETWEEN, SPACE_AROUND, SPACE_EVENLY, START, END
   }
 
   enum AlignItems {
-    STRETCH, FLEX_START, FLEX_END, CENTER, BASELINE
+    STRETCH, FLEX_START, FLEX_END, CENTER, BASELINE, START, END
   }
 
   enum AlignContent {
-    STRETCH, FLEX_START, FLEX_END, CENTER, SPACE_BETWEEN, SPACE_AROUND
+    STRETCH, FLEX_START, FLEX_END, CENTER, SPACE_BETWEEN, SPACE_AROUND, SPACE_EVENLY, START, END
   }
 
   enum AlignSelf {
-    AUTO, STRETCH, FLEX_START, FLEX_END, CENTER, BASELINE
+    AUTO, STRETCH, FLEX_START, FLEX_END, CENTER, BASELINE, START, END
   }
 
   static final class ContainerSpec {
@@ -60,6 +60,8 @@ final class FlexLayoutSolver {
     final JustifyContent justifyContent;
     final AlignItems alignItems;
     final AlignContent alignContent;
+    final int mainGap;
+    final int crossGap;
 
     ContainerSpec(final boolean isRow,
         final Integer definiteInnerMainSize,
@@ -72,7 +74,7 @@ final class FlexLayoutSolver {
         final AlignItems alignItems) {
       this(isRow, false, false, false, definiteInnerMainSize, definiteInnerCrossSize,
           minInnerMainSize, maxInnerMainSize, minInnerCrossSize, maxInnerCrossSize,
-          justifyContent, alignItems, AlignContent.STRETCH);
+          justifyContent, alignItems, AlignContent.STRETCH, 0, 0);
     }
 
     ContainerSpec(final boolean isRow,
@@ -88,6 +90,26 @@ final class FlexLayoutSolver {
         final JustifyContent justifyContent,
         final AlignItems alignItems,
         final AlignContent alignContent) {
+      this(isRow, mainReverse, wrap, crossReverse, definiteInnerMainSize, definiteInnerCrossSize,
+          minInnerMainSize, maxInnerMainSize, minInnerCrossSize, maxInnerCrossSize,
+          justifyContent, alignItems, alignContent, 0, 0);
+    }
+
+    ContainerSpec(final boolean isRow,
+        final boolean mainReverse,
+        final boolean wrap,
+        final boolean crossReverse,
+        final Integer definiteInnerMainSize,
+        final Integer definiteInnerCrossSize,
+        final Integer minInnerMainSize,
+        final Integer maxInnerMainSize,
+        final Integer minInnerCrossSize,
+        final Integer maxInnerCrossSize,
+        final JustifyContent justifyContent,
+        final AlignItems alignItems,
+        final AlignContent alignContent,
+        final int mainGap,
+        final int crossGap) {
       this.isRow = isRow;
       this.mainReverse = mainReverse;
       this.wrap = wrap;
@@ -101,6 +123,18 @@ final class FlexLayoutSolver {
       this.justifyContent = justifyContent == null ? JustifyContent.FLEX_START : justifyContent;
       this.alignItems = alignItems == null ? AlignItems.STRETCH : alignItems;
       this.alignContent = alignContent == null ? AlignContent.STRETCH : alignContent;
+      this.mainGap = Math.max(0, mainGap);
+      this.crossGap = Math.max(0, crossGap);
+    }
+
+    ContainerSpec withDefiniteInnerMainSize(final Integer newDefiniteInnerMainSize) {
+      return new ContainerSpec(
+          this.isRow, this.mainReverse, this.wrap, this.crossReverse,
+          newDefiniteInnerMainSize, this.definiteInnerCrossSize,
+          this.minInnerMainSize, this.maxInnerMainSize,
+          this.minInnerCrossSize, this.maxInnerCrossSize,
+          this.justifyContent, this.alignItems, this.alignContent,
+          this.mainGap, this.crossGap);
     }
   }
 
@@ -346,12 +380,12 @@ final class FlexLayoutSolver {
       int lineStart = 0;
       int lineUsed = outerHypotheticalMain[0];
       for (int i = 1; i < n; i++) {
-        if (lineUsed + outerHypotheticalMain[i] > wrapLimit) {
+        if (lineUsed + container.mainGap + outerHypotheticalMain[i] > wrapLimit) {
           lines.add(new FlexLine(lineStart, i));
           lineStart = i;
           lineUsed = outerHypotheticalMain[i];
         } else {
-          lineUsed += outerHypotheticalMain[i];
+          lineUsed += container.mainGap + outerHypotheticalMain[i];
         }
       }
       lines.add(new FlexLine(lineStart, n));
@@ -369,6 +403,9 @@ final class FlexLayoutSolver {
         for (int i = line.startIndex; i < line.endIndex; i++) {
           lineSum += outerHypotheticalMain[i];
         }
+        if (line.size() > 1) {
+          lineSum += (line.size() - 1) * container.mainGap;
+        }
         maxLineOuter = Math.max(maxLineOuter, lineSum);
       }
       rawContainerMain = maxLineOuter;
@@ -377,7 +414,7 @@ final class FlexLayoutSolver {
 
     final int[] resolved = new int[n];
     for (final FlexLine line : lines) {
-      resolveLineMainSizes(items, line.startIndex, line.endIndex, containerMain,
+      resolveLineMainSizes(items, line.startIndex, line.endIndex, containerMain, container.mainGap,
           minMain, maxMain, hypotheticalMain, outerExtraMain, resolved);
     }
 
@@ -425,6 +462,9 @@ final class FlexLayoutSolver {
       } else {
         rawMain += outerContribution;
       }
+    }
+    if (!container.wrap && n > 1) {
+      rawMain += (n - 1) * container.mainGap;
     }
     return clampContainerSize(rawMain, container.minInnerMainSize, container.maxInnerMainSize);
   }
@@ -479,6 +519,9 @@ final class FlexLayoutSolver {
       }
       rawMain += Math.max(0, mainContribution + item.outerExtraMain());
     }
+    if (n > 1) {
+      rawMain += (n - 1) * container.mainGap;
+    }
     return clampContainerSize(rawMain, container.minInnerMainSize, container.maxInnerMainSize);
   }
 
@@ -515,19 +558,22 @@ final class FlexLayoutSolver {
   }
 
   private static void resolveLineMainSizes(final List<ItemSpec> items, final int start, final int end,
-      final int containerMain, final int[] minMain, final int[] maxMain, final int[] hypotheticalMain,
+      final int containerMain, final int mainGap, final int[] minMain, final int[] maxMain, final int[] hypotheticalMain,
       final int[] outerExtraMain, final int[] resolvedOut) {
     final int count = end - start;
     if (count <= 0) {
       return;
     }
 
+    final int lineGaps = count > 1 ? (count - 1) * mainGap : 0;
+    final int availableMain = containerMain - lineGaps;
+
     int sumHypotheticalOuter = 0;
     for (int i = start; i < end; i++) {
       sumHypotheticalOuter += hypotheticalMain[i] + outerExtraMain[i];
     }
 
-    final boolean growing = sumHypotheticalOuter < containerMain;
+    final boolean growing = sumHypotheticalOuter < availableMain;
     final boolean[] frozen = new boolean[count];
     final double[] target = new double[count];
     int unfrozenCount = 0;
@@ -554,7 +600,7 @@ final class FlexLayoutSolver {
       final double mainVal = frozen[k] ? target[k] : items.get(i).flexBaseSize;
       initialUsed += mainVal + outerExtraMain[i];
     }
-    final double initialFreeSpace = containerMain - initialUsed;
+    final double initialFreeSpace = availableMain - initialUsed;
 
     final double[] clamped = new double[count];
     while (unfrozenCount > 0) {
@@ -571,7 +617,7 @@ final class FlexLayoutSolver {
         }
       }
 
-      double remainingFreeSpace = containerMain - usedSpace;
+      double remainingFreeSpace = availableMain - usedSpace;
       if (sumFlexFactors < 1.0) {
         final double scaled = initialFreeSpace * sumFlexFactors;
         if (Math.abs(scaled) < Math.abs(remainingFreeSpace)) {
@@ -781,23 +827,24 @@ final class FlexLayoutSolver {
     for (int l = 0; l < lineCount; l++) {
       sumLineCross += lineCross[l];
     }
+    final int totalCrossGap = lineCount > 1 ? (lineCount - 1) * container.crossGap : 0;
 
     final int rawContainerCross = container.definiteInnerCrossSize != null
         ? container.definiteInnerCrossSize.intValue()
-        : sumLineCross;
+        : (sumLineCross + totalCrossGap);
     final int containerCross = clampContainerSize(rawContainerCross,
         container.minInnerCrossSize, container.maxInnerCrossSize);
 
     // CSS Flexbox §9.4 step 9: align-content: stretch on multi-line containers.
     if (container.wrap && container.alignContent == AlignContent.STRETCH && lineCount > 0) {
-      final int freeCross = containerCross - sumLineCross;
+      final int freeCross = containerCross - sumLineCross - totalCrossGap;
       if (freeCross > 0) {
         final int baseAdd = freeCross / lineCount;
         final int rem = freeCross % lineCount;
         for (int l = 0; l < lineCount; l++) {
           lineCross[l] += baseAdd + (l < rem ? 1 : 0);
         }
-        sumLineCross = containerCross;
+        sumLineCross = containerCross - totalCrossGap;
       }
     }
 
@@ -807,12 +854,13 @@ final class FlexLayoutSolver {
         lineCrossPos[0] = 0;
       }
     } else {
-      final int remainingCross = containerCross - sumLineCross;
+      final int remainingCross = containerCross - sumLineCross - totalCrossGap;
       int runningCross = 0;
       for (int l = 0; l < lineCount; l++) {
-        final int offset = computeAlignContentOffset(container.alignContent, l, lineCount, remainingCross);
+        final int offset = computeAlignContentOffset(container.alignContent, l, lineCount,
+            remainingCross, container.crossReverse);
         lineCrossPos[l] = runningCross + offset;
-        runningCross += lineCross[l];
+        runningCross += lineCross[l] + container.crossGap;
       }
     }
 
@@ -832,7 +880,8 @@ final class FlexLayoutSolver {
         }
       }
 
-      final int remainingMain = containerMain - lineTotalOuterMain;
+      final int lineMainGaps = line.size() > 1 ? (line.size() - 1) * container.mainGap : 0;
+      final int remainingMain = containerMain - lineTotalOuterMain - lineMainGaps;
       final boolean useMainAuto = remainingMain > 0 && mainAutoCount > 0;
       final int baseAuto = useMainAuto ? (remainingMain / mainAutoCount) : 0;
       final int remAuto = useMainAuto ? (remainingMain % mainAutoCount) : 0;
@@ -859,12 +908,12 @@ final class FlexLayoutSolver {
           final int addStart = item.marginMainStartAuto ? (baseAuto + (autoIdx++ < remAuto ? 1 : 0)) : 0;
           final int addEnd = item.marginMainEndAuto ? (baseAuto + (autoIdx++ < remAuto ? 1 : 0)) : 0;
           flowMainPos = runningMain + addStart;
-          runningMain += addStart + outerMain + addEnd;
+          runningMain += addStart + outerMain + addEnd + container.mainGap;
         } else {
           final int mainOffset = computeJustifyOffset(container.justifyContent, i - line.startIndex, line.size(),
-              remainingMain);
+              remainingMain, container.mainReverse);
           flowMainPos = runningMain + mainOffset;
-          runningMain += outerMain;
+          runningMain += outerMain + container.mainGap;
         }
 
         final int crossFree = lineCross[l] - outerCross;
@@ -885,6 +934,12 @@ final class FlexLayoutSolver {
           switch (effectiveAlign) {
           case FLEX_END:
             itemCrossOffset = crossFree;
+            break;
+          case START:
+            itemCrossOffset = container.crossReverse ? crossFree : 0;
+            break;
+          case END:
+            itemCrossOffset = container.crossReverse ? 0 : crossFree;
             break;
           case CENTER:
             itemCrossOffset = crossFree / 2;
@@ -918,11 +973,17 @@ final class FlexLayoutSolver {
   }
 
   private static int computeAlignContentOffset(final AlignContent alignContent, final int index, final int count,
-      final int remainingCross) {
+      final int remainingCross, final boolean crossReverse) {
     final JustifyContent mapped;
     switch (alignContent) {
     case FLEX_END:
       mapped = JustifyContent.FLEX_END;
+      break;
+    case START:
+      mapped = JustifyContent.START;
+      break;
+    case END:
+      mapped = JustifyContent.END;
       break;
     case CENTER:
       mapped = JustifyContent.CENTER;
@@ -933,20 +994,27 @@ final class FlexLayoutSolver {
     case SPACE_AROUND:
       mapped = JustifyContent.SPACE_AROUND;
       break;
+    case SPACE_EVENLY:
+      mapped = JustifyContent.SPACE_EVENLY;
+      break;
     case STRETCH:
     case FLEX_START:
     default:
       mapped = JustifyContent.FLEX_START;
       break;
     }
-    return computeJustifyOffset(mapped, index, count, remainingCross);
+    return computeJustifyOffset(mapped, index, count, remainingCross, crossReverse);
   }
 
   private static int computeJustifyOffset(final JustifyContent justify, final int index, final int count,
-      final int remainingMain) {
+      final int remainingMain, final boolean reverse) {
     switch (justify) {
     case FLEX_END:
       return remainingMain;
+    case START:
+      return reverse ? remainingMain : 0;
+    case END:
+      return reverse ? 0 : remainingMain;
     case CENTER:
       return remainingMain / 2;
     case SPACE_BETWEEN:
@@ -959,6 +1027,11 @@ final class FlexLayoutSolver {
         return remainingMain / 2;
       }
       return (int) Math.round(remainingMain * ((2.0 * index + 1.0) / (2.0 * count)));
+    case SPACE_EVENLY:
+      if (remainingMain <= 0) {
+        return remainingMain / 2;
+      }
+      return (int) Math.round(remainingMain * ((double) (index + 1) / (count + 1)));
     case FLEX_START:
     default:
       return 0;
@@ -974,6 +1047,10 @@ final class FlexLayoutSolver {
       return AlignSelf.FLEX_START;
     case FLEX_END:
       return AlignSelf.FLEX_END;
+    case START:
+      return AlignSelf.START;
+    case END:
+      return AlignSelf.END;
     case CENTER:
       return AlignSelf.CENTER;
     case BASELINE:
@@ -1003,8 +1080,15 @@ final class FlexLayoutSolver {
     case FLEX_END:
       flowMainPos = freeMain;
       break;
+    case START:
+      flowMainPos = container.mainReverse ? freeMain : 0;
+      break;
+    case END:
+      flowMainPos = container.mainReverse ? 0 : freeMain;
+      break;
     case CENTER:
     case SPACE_AROUND:
+    case SPACE_EVENLY:
       flowMainPos = freeMain / 2;
       break;
     case SPACE_BETWEEN:
@@ -1020,6 +1104,12 @@ final class FlexLayoutSolver {
     switch (effectiveAlign) {
     case FLEX_END:
       flowCrossPos = freeCross;
+      break;
+    case START:
+      flowCrossPos = container.crossReverse ? freeCross : 0;
+      break;
+    case END:
+      flowCrossPos = container.crossReverse ? 0 : freeCross;
       break;
     case CENTER:
       flowCrossPos = freeCross / 2;

@@ -224,6 +224,8 @@ public class StyleSheetRenderState implements RenderState {
     this.cachedFlexBasisValue = INVALID_FLEX_BASIS_VALUE;
     this.cachedOrder = null;
     this.cachedBoxSizing = null;
+    this.cachedRowGap = INVALID_GAP_VALUE;
+    this.cachedColumnGap = INVALID_GAP_VALUE;
     // Should NOT invalidate parent render state.
   }
 
@@ -1424,6 +1426,7 @@ public class StyleSheetRenderState implements RenderState {
   }
 
   private static final String INVALID_FLEX_BASIS_VALUE = new String();
+  private static final String INVALID_GAP_VALUE = new String();
 
   private CSSProperty.FlexDirection cachedFlexDirection = null;
   private CSSProperty.FlexWrap cachedFlexWrap = null;
@@ -1437,6 +1440,8 @@ public class StyleSheetRenderState implements RenderState {
   private String cachedFlexBasisValue = INVALID_FLEX_BASIS_VALUE;
   private Integer cachedOrder = null;
   private CSSProperty.BoxSizing cachedBoxSizing = null;
+  private String cachedRowGap = INVALID_GAP_VALUE;
+  private String cachedColumnGap = INVALID_GAP_VALUE;
 
   private NodeData getNodeDataOrNull() {
     final JStyleProperties props = this.getCssProperties();
@@ -1684,5 +1689,43 @@ public class StyleSheetRenderState implements RenderState {
     }
     this.cachedBoxSizing = cached;
     return cached;
+  }
+
+  @Override
+  public String getRowGap() {
+    final String cached = this.cachedRowGap;
+    if (cached != INVALID_GAP_VALUE) {
+      return cached;
+    }
+    String result = null;
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.RowGap prop = nodeData == null ? null : nodeData.getProperty("row-gap");
+    if (prop == CSSProperty.RowGap.INHERIT) {
+      result = this.prevRenderState != null ? this.prevRenderState.getRowGap() : null;
+    } else if (prop == CSSProperty.RowGap.length && nodeData != null) {
+      final Term<?> val = nodeData.getValue(Term.class, "row-gap");
+      result = val == null ? null : val.toString().trim();
+    }
+    this.cachedRowGap = result;
+    return result;
+  }
+
+  @Override
+  public String getColumnGap() {
+    final String cached = this.cachedColumnGap;
+    if (cached != INVALID_GAP_VALUE) {
+      return cached;
+    }
+    String result = null;
+    final NodeData nodeData = getNodeDataOrNull();
+    final CSSProperty.ColumnGap prop = nodeData == null ? null : nodeData.getProperty("column-gap");
+    if (prop == CSSProperty.ColumnGap.INHERIT) {
+      result = this.prevRenderState != null ? this.prevRenderState.getColumnGap() : null;
+    } else if (prop == CSSProperty.ColumnGap.length && nodeData != null) {
+      final Term<?> val = nodeData.getValue(Term.class, "column-gap");
+      result = val == null ? null : val.toString().trim();
+    }
+    this.cachedColumnGap = result;
+    return result;
   }
 }

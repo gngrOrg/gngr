@@ -193,4 +193,138 @@ class FlexStyleTest {
     assertEquals(HtmlInsets.TYPE_AUTO, mTop.topType);
     assertEquals(7, mTopRs.getOrder());
   }
+
+  @Test
+  void gapLonghandsShorthandInheritInvalidationAndRejection() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml(
+        "<html><head><style>"
+        + "#def { display: flex; }"
+        + "#g1 { display: flex; gap: 10px; }"
+        + "#g2 { display: flex; gap: 12px 24px; }"
+        + "#gPct { display: flex; gap: 10% 5%; }"
+        + "#gNormal { display: flex; gap: 15px; gap: normal; }"
+        + "#gZero { display: flex; gap: 0; }"
+        + "#gNeg { display: flex; gap: 14px; gap: -10px; }"
+        + "#gLong { display: flex; row-gap: 8px; column-gap: 2em; }"
+        + "#gParent { display: flex; row-gap: 16px; column-gap: 32px; }"
+        + "#gChild { display: flex; row-gap: inherit; column-gap: inherit; }"
+        + "#gDyn { display: flex; gap: 6px 12px; }"
+        + "</style></head><body>"
+        + "<div id='def'></div><div id='g1'></div><div id='g2'></div>"
+        + "<div id='gPct'></div><div id='gNormal'></div><div id='gZero'></div>"
+        + "<div id='gNeg'></div><div id='gLong'></div>"
+        + "<div id='gParent'><div id='gChild'></div></div>"
+        + "<div id='gDyn'></div>"
+        + "</body></html>");
+
+    final RenderState defRs = byId(doc, "def").getRenderState();
+    assertNull(defRs.getRowGap());
+    assertNull(defRs.getColumnGap());
+
+    final RenderState g1Rs = byId(doc, "g1").getRenderState();
+    assertEquals("10px", g1Rs.getRowGap());
+    assertEquals("10px", g1Rs.getColumnGap());
+
+    // Ensures leading space from jStyleParser's TermLengthImpl.toString() is trimmed.
+    final RenderState g2Rs = byId(doc, "g2").getRenderState();
+    assertEquals("12px", g2Rs.getRowGap());
+    assertEquals("24px", g2Rs.getColumnGap());
+
+    final RenderState gPctRs = byId(doc, "gPct").getRenderState();
+    assertEquals("10.0%", gPctRs.getRowGap());
+    assertEquals("5.0%", gPctRs.getColumnGap());
+
+    final RenderState gNormalRs = byId(doc, "gNormal").getRenderState();
+    assertNull(gNormalRs.getRowGap());
+    assertNull(gNormalRs.getColumnGap());
+
+    final RenderState gZeroRs = byId(doc, "gZero").getRenderState();
+    assertEquals("0px", gZeroRs.getRowGap());
+    assertEquals("0px", gZeroRs.getColumnGap());
+
+    final RenderState gNegRs = byId(doc, "gNeg").getRenderState();
+    assertEquals("14px", gNegRs.getRowGap());
+    assertEquals("14px", gNegRs.getColumnGap());
+
+    final RenderState gLongRs = byId(doc, "gLong").getRenderState();
+    assertEquals("8px", gLongRs.getRowGap());
+    assertEquals("2em", gLongRs.getColumnGap());
+
+    final RenderState gChildRs = byId(doc, "gChild").getRenderState();
+    assertEquals("16px", gChildRs.getRowGap());
+    assertEquals("32px", gChildRs.getColumnGap());
+
+    final HTMLElementImpl gDyn = byId(doc, "gDyn");
+    final RenderState gDynRs = gDyn.getRenderState();
+    assertEquals("6px", gDynRs.getRowGap());
+    assertEquals("12px", gDynRs.getColumnGap());
+
+    gDyn.setAttribute("style", "row-gap: 18px; column-gap: normal;");
+    gDynRs.invalidate();
+    assertEquals("18px", gDynRs.getRowGap());
+    assertNull(gDynRs.getColumnGap());
+  }
+
+  @Test
+  void modernAlignmentKeywordsAndPlaceShorthandsCascade() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml(
+        "<html><head><style>"
+        + "#jEvenly { display: flex; justify-content: space-evenly; align-content: space-evenly; }"
+        + "#jStartEnd { display: flex; justify-content: start; align-content: end; align-items: start; }"
+        + "#jLeftRight { display: flex; justify-content: left; align-items: self-start; }"
+        + "#jRight { display: flex; justify-content: right; align-items: self-end; }"
+        + "#jNormal { display: flex; justify-content: normal; align-content: normal; align-items: normal; }"
+        + "#jStretch { display: flex; justify-content: stretch; align-content: start; }"
+        + "#sEnd { align-self: end; }"
+        + "#sStart { align-self: self-start; }"
+        + "#sSelfEnd { align-self: self-end; }"
+        + "#sNormal { align-self: normal; }"
+        + "#pCont { display: flex; place-content: space-evenly center; }"
+        + "#pItems { display: flex; place-items: start end; }"
+        + "#pSelf { place-self: end start; }"
+        + "</style></head><body>"
+        + "<div id='jEvenly'></div><div id='jStartEnd'></div><div id='jLeftRight'></div>"
+        + "<div id='jRight'></div><div id='jNormal'></div><div id='jStretch'></div>"
+        + "<div id='sEnd'></div><div id='sStart'></div><div id='sSelfEnd'></div><div id='sNormal'></div>"
+        + "<div id='pCont'></div><div id='pItems'></div><div id='pSelf'></div>"
+        + "</body></html>");
+
+    final RenderState jEvenly = byId(doc, "jEvenly").getRenderState();
+    assertEquals(CSSProperty.JustifyContent.SPACE_EVENLY, jEvenly.getJustifyContent());
+    assertEquals(CSSProperty.AlignContent.SPACE_EVENLY, jEvenly.getAlignContent());
+
+    final RenderState jStartEnd = byId(doc, "jStartEnd").getRenderState();
+    assertEquals(CSSProperty.JustifyContent.START, jStartEnd.getJustifyContent());
+    assertEquals(CSSProperty.AlignContent.END, jStartEnd.getAlignContent());
+    assertEquals(CSSProperty.AlignItems.START, jStartEnd.getAlignItems());
+
+    final RenderState jLeftRight = byId(doc, "jLeftRight").getRenderState();
+    assertEquals(CSSProperty.JustifyContent.LEFT, jLeftRight.getJustifyContent());
+    assertEquals(CSSProperty.AlignItems.SELF_START, jLeftRight.getAlignItems());
+
+    final RenderState jRight = byId(doc, "jRight").getRenderState();
+    assertEquals(CSSProperty.JustifyContent.RIGHT, jRight.getJustifyContent());
+    assertEquals(CSSProperty.AlignItems.SELF_END, jRight.getAlignItems());
+
+    final RenderState jNormal = byId(doc, "jNormal").getRenderState();
+    assertEquals(CSSProperty.JustifyContent.NORMAL, jNormal.getJustifyContent());
+    assertEquals(CSSProperty.AlignContent.NORMAL, jNormal.getAlignContent());
+    assertEquals(CSSProperty.AlignItems.NORMAL, jNormal.getAlignItems());
+
+    final RenderState jStretch = byId(doc, "jStretch").getRenderState();
+    assertEquals(CSSProperty.JustifyContent.STRETCH, jStretch.getJustifyContent());
+    assertEquals(CSSProperty.AlignContent.START, jStretch.getAlignContent());
+
+    assertEquals(CSSProperty.AlignSelf.END, byId(doc, "sEnd").getRenderState().getAlignSelf());
+    assertEquals(CSSProperty.AlignSelf.SELF_START, byId(doc, "sStart").getRenderState().getAlignSelf());
+    assertEquals(CSSProperty.AlignSelf.SELF_END, byId(doc, "sSelfEnd").getRenderState().getAlignSelf());
+    assertEquals(CSSProperty.AlignSelf.NORMAL, byId(doc, "sNormal").getRenderState().getAlignSelf());
+
+    final RenderState pCont = byId(doc, "pCont").getRenderState();
+    assertEquals(CSSProperty.AlignContent.SPACE_EVENLY, pCont.getAlignContent());
+    assertEquals(CSSProperty.JustifyContent.CENTER, pCont.getJustifyContent());
+
+    assertEquals(CSSProperty.AlignItems.START, byId(doc, "pItems").getRenderState().getAlignItems());
+    assertEquals(CSSProperty.AlignSelf.END, byId(doc, "pSelf").getRenderState().getAlignSelf());
+  }
 }

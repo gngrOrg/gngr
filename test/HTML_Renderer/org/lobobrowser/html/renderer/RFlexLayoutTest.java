@@ -1214,4 +1214,188 @@ class RFlexLayoutTest {
     assertEquals(px(200) - px(20) - px(40), absSelfFlex.getWidth());
     assertEquals(px(40), absSelfFlex.getHeight());
   }
+
+  @Test
+  void gapShorthandAndAxisMappingInRowAndColumnWithWrapping() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        // Row with wrap: column-gap=20px (main), row-gap=12px (cross). Container fits 2 items: 80 + 20 + 80 = 180.
+        + "<div id='row' style='display:flex; flex-wrap:wrap; gap:12px 20px; width:180px;'>"
+        + "  <div id='r1' style='width:80px; height:24px;'></div>"
+        + "  <div id='r2' style='width:80px; height:24px;'></div>"
+        + "  <div id='r3' style='width:80px; height:20px;'></div>"
+        + "</div>"
+        // Column with wrap: row-gap=12px (main), column-gap=20px (cross). Height fits 2 items: 40 + 12 + 40 = 92.
+        + "<div id='col' style='display:flex; flex-direction:column; flex-wrap:wrap; align-content:flex-start; gap:12px 20px; height:92px; width:200px;'>"
+        + "  <div id='c1' style='width:40px; height:40px;'></div>"
+        + "  <div id='c2' style='width:40px; height:40px;'></div>"
+        + "  <div id='c3' style='width:40px; height:40px;'></div>"
+        + "</div>"
+        // Row with flex-grow sharing free space minus 1 gap of 20px
+        + "<div id='growRow' style='display:flex; gap:20px; width:200px;'>"
+        + "  <div id='g1' style='flex:1; height:20px;'></div>"
+        + "  <div id='g2' style='flex:1; height:20px;'></div>"
+        + "</div>"
+        // Percentage gap resolves against definite width/height and becomes 0 on indefinite height
+        + "<div id='pctRow' style='display:flex; flex-wrap:wrap; align-content:flex-start; gap:10% 10%; width:200px; height:100px;'>"
+        + "  <div id='p1' style='width:120px; height:30px;'></div>"
+        + "  <div id='p2' style='width:120px; height:30px;'></div>"
+        + "</div>"
+        + "<div id='pctAutoH' style='display:flex; flex-wrap:wrap; row-gap:25%; width:200px;'>"
+        + "  <div id='pa1' style='width:120px; height:30px;'></div>"
+        + "  <div id='pa2' style='width:120px; height:30px;'></div>"
+        + "</div>"
+        + "</body></html>", 400, 600);
+
+    final BaseElementRenderable r1 = renderable(doc, "r1");
+    final BaseElementRenderable r2 = renderable(doc, "r2");
+    final BaseElementRenderable r3 = renderable(doc, "r3");
+    assertEquals(0, r1.getX());
+    assertEquals(px(80) + px(20), r2.getX());
+    assertEquals(0, r2.getY());
+    assertEquals(0, r3.getX());
+    assertEquals(px(24) + px(12), r3.getY());
+    assertEquals(px(24) + px(12) + px(20), renderable(doc, "row").getHeight());
+
+    final BaseElementRenderable c1 = renderable(doc, "c1");
+    final BaseElementRenderable c2 = renderable(doc, "c2");
+    final BaseElementRenderable c3 = renderable(doc, "c3");
+    assertEquals(0, c1.getY());
+    assertEquals(px(40) + px(12), c2.getY());
+    assertEquals(px(40) + px(20), c3.getX());
+    assertEquals(0, c3.getY());
+
+    // 1 gap of 20px between 2 items (largest-remainder rounding gives first item the extra pixel when odd)
+    final int growAvail = px(200) - px(20);
+    assertEquals((growAvail + 1) / 2, renderable(doc, "g1").getWidth());
+    assertEquals(growAvail / 2, renderable(doc, "g2").getWidth());
+    assertEquals(renderable(doc, "g1").getWidth() + px(20), renderable(doc, "g2").getX());
+
+    // pctRow: 10% of 100px height = 10px row-gap; pctAutoH: indefinite height -> 0 row-gap
+    assertEquals(px(30) + px(10), renderable(doc, "p2").getY());
+    assertEquals(px(30), renderable(doc, "pa2").getY());
+  }
+
+  @Test
+  void intrinsicWidthWithGapInInlineFlexFloatAndTableCell() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div><div id='ifRow' style='display:inline-flex; column-gap:20px;'>"
+        + "  <div style='width:40px; height:20px;'></div>"
+        + "  <div style='width:50px; height:20px;'></div>"
+        + "  <div style='width:30px; height:20px;'></div>"
+        + "</div></div>"
+        + "<div style='float:left;'><div id='flRow' style='display:flex; gap:16px;'>"
+        + "  <div style='width:40px; height:20px;'></div>"
+        + "  <div style='width:40px; height:20px;'></div>"
+        + "</div></div>"
+        + "<div style='clear:both;'></div>"
+        + "<table cellpadding='0' cellspacing='0' border='0'><tr><td id='td'>"
+        + "  <div id='tdRow' style='display:flex; column-gap:12px;'>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "    <div style='width:40px; height:20px;'></div>"
+        + "  </div>"
+        + "</td></tr></table>"
+        + "<div><div id='ifPct' style='display:inline-flex; column-gap:50%;'>"
+        + "  <div style='width:40px; height:20px;'></div>"
+        + "  <div style='width:40px; height:20px;'></div>"
+        + "</div></div>"
+        + "</body></html>", 400, 400);
+
+    assertEquals(px(40) + px(50) + px(30) + 2 * px(20), renderable(doc, "ifRow").getWidth());
+    assertEquals(2 * px(40) + px(16), renderable(doc, "flRow").getWidth());
+    assertEquals(2 * px(40) + px(12), renderable(doc, "tdRow").getWidth());
+    assertEquals(2 * px(40) + px(12), renderable(doc, "td").getWidth());
+    // Percentage column-gap on indefinite inline-flex resolves to 0
+    assertEquals(2 * px(40), renderable(doc, "ifPct").getWidth());
+  }
+
+  @Test
+  void modernAlignmentValuesAndPlaceShorthandsLayoutCorrectly() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        // justify-content: space-evenly (free = 200 - 100 = 100 across 3 gaps -> ~33px, 67px)
+        + "<div id='ev' style='display:flex; justify-content:space-evenly; width:200px; height:30px;'>"
+        + "  <div id='ev1' style='width:50px; height:20px;'></div>"
+        + "  <div id='ev2' style='width:50px; height:20px;'></div>"
+        + "</div>"
+        // row-reverse + justify-content: start / end stay physical left / right
+        + "<div style='display:flex; flex-direction:row-reverse; justify-content:start; width:200px; height:30px;'>"
+        + "  <div id='rrStart' style='width:50px; height:20px;'></div>"
+        + "</div>"
+        + "<div style='display:flex; flex-direction:row-reverse; justify-content:end; width:200px; height:30px;'>"
+        + "  <div id='rrEnd' style='width:50px; height:20px;'></div>"
+        + "</div>"
+        // column-reverse + justify-content: right falls back to start (physical top = 0)
+        + "<div style='display:flex; flex-direction:column-reverse; justify-content:right; width:100px; height:120px;'>"
+        + "  <div id='crRight' style='width:40px; height:20px;'></div>"
+        + "</div>"
+        // wrap-reverse + align-content: space-evenly & align-items: start / end
+        + "<div style='display:flex; flex-wrap:wrap-reverse; align-content:space-evenly; width:100px; height:100px;'>"
+        + "  <div id='acEv1' style='width:80px; height:20px;'></div>"
+        + "  <div id='acEv2' style='width:80px; height:20px;'></div>"
+        + "</div>"
+        + "<div style='display:flex; flex-wrap:wrap-reverse; align-items:start; width:200px; height:80px;'>"
+        + "  <div id='aiStart' style='width:40px; height:20px;'></div>"
+        + "  <div id='aiEnd' style='align-self:end; width:40px; height:20px;'></div>"
+        + "</div>"
+        // align-self: normal stretches even when container has align-items: flex-start
+        + "<div style='display:flex; align-items:flex-start; width:200px; height:60px;'>"
+        + "  <div id='asNormal' style='align-self:normal; width:40px;'></div>"
+        + "</div>"
+        // place-content / place-items / place-self shorthands
+        + "<div style='display:flex; flex-wrap:wrap; place-content:space-evenly center; width:200px; height:100px;'>"
+        + "  <div id='pc1' style='width:120px; height:20px;'></div>"
+        + "  <div id='pc2' style='width:120px; height:20px;'></div>"
+        + "</div>"
+        + "<div style='display:flex; place-items:start end; width:200px; height:80px;'>"
+        + "  <div id='pi1' style='width:40px; height:20px;'></div>"
+        + "  <div id='pi2' style='place-self:end start; width:40px; height:20px;'></div>"
+        + "</div>"
+        + "</body></html>", 400, 900);
+
+    final int freeEv = px(200) - 2 * px(50);
+    final int ev1X = (int) Math.round(freeEv / 3.0);
+    final int ev2X = px(50) + (int) Math.round(freeEv * (2.0 / 3.0));
+    assertEquals(ev1X, renderable(doc, "ev1").getX());
+    assertEquals(ev2X, renderable(doc, "ev2").getX());
+
+    assertEquals(0, renderable(doc, "rrStart").getX());
+    assertEquals(px(200) - px(50), renderable(doc, "rrEnd").getX());
+    assertEquals(0, renderable(doc, "crRight").getY());
+
+    // wrap-reverse + align-content: space-evenly: line1 at bottom, line2 above it
+    final int acFree = px(100) - 2 * px(20);
+    assertEquals(px(100) - px(20) - (int) Math.round(acFree / 3.0), renderable(doc, "acEv1").getY());
+    assertEquals(px(100) - 2 * px(20) - (int) Math.round(acFree * (2.0 / 3.0)), renderable(doc, "acEv2").getY());
+
+    assertEquals(0, renderable(doc, "aiStart").getY());
+    assertEquals(px(80) - px(20), renderable(doc, "aiEnd").getY());
+
+    assertEquals(px(60), renderable(doc, "asNormal").getHeight());
+
+    // place-content: space-evenly center
+    assertEquals((px(200) - px(120)) / 2, renderable(doc, "pc1").getX());
+    assertEquals((int) Math.round((px(100) - 2 * px(20)) / 3.0), renderable(doc, "pc1").getY());
+    assertEquals(px(20) + (int) Math.round((px(100) - 2 * px(20)) * (2.0 / 3.0)), renderable(doc, "pc2").getY());
+
+    // place-items: start end, place-self: end start
+    assertEquals(0, renderable(doc, "pi1").getY());
+    assertEquals(px(80) - px(20), renderable(doc, "pi2").getY());
+  }
+
+  @Test
+  void gapActivatesOverflowAutoScrollbars() throws Exception {
+    // 2 items of 40px each fit inside 100px width, but with column-gap:40px total width is 120px -> H scrollbar
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<html><body style='margin:0'>"
+        + "<div id='sc' style='display:flex; overflow:auto; column-gap:40px; width:100px; height:60px;'>"
+        + "  <div style='flex-shrink:0; width:40px; height:20px;'></div>"
+        + "  <div style='flex-shrink:0; width:40px; height:20px;'></div>"
+        + "</div></body></html>", 300, 200);
+
+    final RFlex sc = assertInstanceOf(RFlex.class, renderable(doc, "sc"));
+    assertTrue(sc.hasHScrollBar());
+    assertEquals(2 * px(40) + px(40), sc.getContentWidth());
+  }
 }

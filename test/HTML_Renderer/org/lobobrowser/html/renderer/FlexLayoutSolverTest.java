@@ -849,4 +849,265 @@ class FlexLayoutSolverTest {
     assertEquals(-40, overflowEnd.x);
     assertEquals(-30, overflowEnd.y);
   }
+
+  private static ContainerSpec gapContainer(final boolean isRow, final boolean mainReverse,
+      final boolean wrap, final boolean crossReverse,
+      final Integer mainSize, final Integer crossSize,
+      final JustifyContent justify, final AlignItems align, final AlignContent alignContent,
+      final int mainGap, final int crossGap) {
+    return new ContainerSpec(isRow, mainReverse, wrap, crossReverse, mainSize, crossSize,
+        null, null, null, null, justify, align, alignContent, mainGap, crossGap);
+  }
+
+  @Test
+  void mainGapAndCrossGapAffectSizingWrappingAutoMarginsAndReverseAxes() {
+    // Indefinite row & column containers include gaps
+    final LayoutResult indefRow = FlexLayoutSolver.solve(
+        gapContainer(true, false, false, false, null, null,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.STRETCH, 10, 0),
+        List.of(item(0, 0, 40, 20, 20), item(0, 0, 50, 20, 20), item(0, 0, 60, 20, 20)));
+    assertEquals(170, indefRow.containerInnerWidth); // 40+50+60 + 2*10
+    assertEquals(0, indefRow.items.get(0).x);
+    assertEquals(50, indefRow.items.get(1).x);
+    assertEquals(110, indefRow.items.get(2).x);
+
+    final LayoutResult indefCol = FlexLayoutSolver.solve(
+        gapContainer(false, false, false, false, null, null,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.STRETCH, 12, 0),
+        List.of(item(0, 0, 30, 50, 50), item(0, 0, 40, 50, 50)));
+    assertEquals(82, indefCol.containerInnerHeight); // 30+40+12
+    assertEquals(0, indefCol.items.get(0).y);
+    assertEquals(42, indefCol.items.get(1).y);
+
+    // flex-grow subtracts line gaps first: 200 - 2*10 = 180 / 3 = 60 each
+    final LayoutResult grow = FlexLayoutSolver.solve(
+        gapContainer(true, false, false, false, 200, 40,
+            JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 10, 0),
+        List.of(item(1, 1, 0, null, 20), item(1, 1, 0, null, 20), item(1, 1, 0, null, 20)));
+    assertEquals(60, grow.items.get(0).contentWidth);
+    assertEquals(70, grow.items.get(1).x);
+    assertEquals(60, grow.items.get(1).contentWidth);
+    assertEquals(140, grow.items.get(2).x);
+    assertEquals(60, grow.items.get(2).contentWidth);
+
+    // sumFlexFactors < 1 with mainGap: available = 200 - 20 = 180, base sum = 100 -> initialFree = 80 * 0.5 = 40
+    final MainAxisResult partialGrow = FlexLayoutSolver.resolveMainSizes(
+        gapContainer(true, false, false, false, 200, 40,
+            JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 20, 0),
+        List.of(item(0.25, 1, 50, null, 20), item(0.25, 1, 50, null, 20)));
+    assertArrayEquals(new int[] { 70, 70 }, partialGrow.contentMainSizes);
+
+    // flex-shrink with mainGap: 2x80 in 140px with 20px gap -> available = 120, overflow = 40 -> 60 each
+    final MainAxisResult shrink = FlexLayoutSolver.resolveMainSizes(
+        gapContainer(true, false, false, false, 140, 40,
+            JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 20, 0),
+        List.of(item(0, 1, 80, null, 20), item(0, 1, 80, null, 20)));
+    assertArrayEquals(new int[] { 60, 60 }, shrink.contentMainSizes);
+
+    // lineGaps > containerMain: availableMain is negative (50 - 60 = -10) and drives shrinking to 0
+    final MainAxisResult gapsExceedContainer = FlexLayoutSolver.resolveMainSizes(
+        gapContainer(true, false, false, false, 50, 40,
+            JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 60, 0),
+        List.of(item(0, 1, 30, null, 20), item(0, 1, 30, null, 20)));
+    assertArrayEquals(new int[] { 0, 0 }, gapsExceedContainer.contentMainSizes);
+
+    // Wrapping boundary triggered specifically by mainGap: 80 + 80 = 160 fits, 80 + 10 + 80 = 170 wraps
+    final LayoutResult wrapGap = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 160, null,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.FLEX_START, 10, 15),
+        List.of(item(0, 0, 80, 20, 20), item(0, 0, 80, 25, 25), item(0, 0, 50, 30, 30)));
+    assertEquals(160, wrapGap.containerInnerWidth);
+    assertEquals(65, wrapGap.containerInnerHeight); // line1=20 + crossGap=15 + line2=30
+    assertEquals(0, wrapGap.items.get(0).y);
+    assertEquals(35, wrapGap.items.get(1).y);
+    assertEquals(0, wrapGap.items.get(1).x);
+    assertEquals(90, wrapGap.items.get(2).x); // item1=80 + mainGap=10
+    assertEquals(35, wrapGap.items.get(2).y);
+
+    // margin: auto divides remaining space after subtracting mainGap
+    final LayoutResult autoGap = FlexLayoutSolver.solve(
+        gapContainer(true, false, false, false, 200, 40,
+            JustifyContent.SPACE_BETWEEN, AlignItems.FLEX_START, AlignContent.STRETCH, 10, 0),
+        List.of(item(0, 0, 50, 20, 20),
+            autoMarginItem(50, 20, 20, true, false, false, false, AlignSelf.AUTO)));
+    // remaining = 200 - 100 - 10 = 90 -> item0@0, item1@0+50+10+90=150
+    assertEquals(0, autoGap.items.get(0).x);
+    assertEquals(150, autoGap.items.get(1).x);
+
+    // Reverse directions with gaps
+    final LayoutResult rowRevGap = FlexLayoutSolver.solve(
+        gapContainer(true, true, true, true, 160, 100,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.FLEX_START, 10, 12),
+        List.of(item(0, 0, 60, 20, 20), item(0, 0, 60, 20, 20), item(0, 0, 80, 30, 30)));
+    // line1: [60, 60] at bottom (y=80), item0 x=100, item1 x=30 (gap=10)
+    // line2: [80] above line1 minus crossGap=12 (y=80-12-30=38), x=80
+    assertEquals(100, rowRevGap.items.get(0).x);
+    assertEquals(80, rowRevGap.items.get(0).y);
+    assertEquals(30, rowRevGap.items.get(1).x);
+    assertEquals(80, rowRevGap.items.get(1).y);
+    assertEquals(80, rowRevGap.items.get(2).x);
+    assertEquals(38, rowRevGap.items.get(2).y);
+  }
+
+  @Test
+  void alignContentDistributesFreeSpaceAfterCrossGap() {
+    final List<ItemSpec> threeLines = List.of(
+        item(0, 0, 80, null, 20),
+        item(0, 0, 80, null, 20),
+        item(0, 0, 80, null, 20));
+    // 3 lines * 20px + 2 * 10px crossGap = 80px used in 140px -> remainingCross = 60
+
+    final LayoutResult stretch = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 100, 140,
+            JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 0, 10),
+        threeLines);
+    // +20 per line -> heights 40, 40, 40; y: 0, 50, 100
+    assertEquals(40, stretch.items.get(0).contentHeight);
+    assertEquals(0, stretch.items.get(0).y);
+    assertEquals(50, stretch.items.get(1).y);
+    assertEquals(100, stretch.items.get(2).y);
+
+    final LayoutResult end = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 100, 140,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.FLEX_END, 0, 10),
+        threeLines);
+    assertEquals(60, end.items.get(0).y);
+    assertEquals(90, end.items.get(1).y);
+    assertEquals(120, end.items.get(2).y);
+
+    final LayoutResult center = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 100, 140,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.CENTER, 0, 10),
+        threeLines);
+    assertEquals(30, center.items.get(0).y);
+    assertEquals(60, center.items.get(1).y);
+    assertEquals(90, center.items.get(2).y);
+
+    final LayoutResult between = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 100, 140,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.SPACE_BETWEEN, 0, 10),
+        threeLines);
+    assertEquals(0, between.items.get(0).y);
+    assertEquals(60, between.items.get(1).y);
+    assertEquals(120, between.items.get(2).y);
+
+    final LayoutResult around = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 100, 140,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.SPACE_AROUND, 0, 10),
+        threeLines);
+    // 60 free across 3 lines -> 10 before, 20+10=30 gap between, 10 after -> y: 10, 60, 110
+    assertEquals(10, around.items.get(0).y);
+    assertEquals(60, around.items.get(1).y);
+    assertEquals(110, around.items.get(2).y);
+
+    final LayoutResult evenly = FlexLayoutSolver.solve(
+        gapContainer(true, false, true, false, 100, 140,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.SPACE_EVENLY, 0, 10),
+        threeLines);
+    // 60 free across 4 slots -> 15 each -> offsets 15, 30, 45 -> y: 15, 60, 105
+    assertEquals(15, evenly.items.get(0).y);
+    assertEquals(60, evenly.items.get(1).y);
+    assertEquals(105, evenly.items.get(2).y);
+  }
+
+  @Test
+  void intrinsicMainSizeIncludesMainGapRespectingWrap() {
+    final ItemSpec a = new ItemSpec(0, 1, 80, 30, null, null, 20, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final ItemSpec b = new ItemSpec(0, 1, 60, 40, null, null, 20, null, null,
+        0, 0, 0, 0, 0, 0, AlignSelf.AUTO);
+    final ContainerSpec nowrap = gapContainer(true, false, false, false, null, null,
+        JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 15, 0);
+    final ContainerSpec wrap = gapContainer(true, false, true, false, null, null,
+        JustifyContent.FLEX_START, AlignItems.STRETCH, AlignContent.STRETCH, 15, 0);
+
+    // nowrap min = 30 + 40 + 15 = 85; wrap min = max(30, 40) = 40 (no gap)
+    assertEquals(85, FlexLayoutSolver.resolveMinContentMainSize(nowrap, List.of(a, b)));
+    assertEquals(40, FlexLayoutSolver.resolveMinContentMainSize(wrap, List.of(a, b)));
+
+    // maxContent always sums items + gaps even when wrap=true: 80 + 60 + 15 = 155
+    assertEquals(155, FlexLayoutSolver.resolveMaxContentMainSize(nowrap, List.of(a, b)));
+    assertEquals(155, FlexLayoutSolver.resolveMaxContentMainSize(wrap, List.of(a, b)));
+
+    assertEquals(155, FlexLayoutSolver.resolveShrinkToFitMainSize(nowrap, List.of(a, b), 300));
+    assertEquals(85, FlexLayoutSolver.resolveShrinkToFitMainSize(nowrap, List.of(a, b), 50));
+    assertEquals(40, FlexLayoutSolver.resolveShrinkToFitMainSize(wrap, List.of(a, b), 20));
+  }
+
+  @Test
+  void spaceEvenlyStartAndEndWorkAcrossJustifyAlignAndStaticPosition() {
+    final List<ItemSpec> two50 = List.of(item(0, 0, 50, 20, 20), item(0, 0, 50, 20, 20));
+
+    // justify-content: space-evenly (free=100, 3 slots -> 33.33, 66.67 -> x: 33, 117)
+    final LayoutResult evenly = FlexLayoutSolver.solve(
+        rowContainer(200, 40, JustifyContent.SPACE_EVENLY, AlignItems.FLEX_START), two50);
+    assertEquals(33, evenly.items.get(0).x);
+    assertEquals(117, evenly.items.get(1).x);
+
+    // Single item with space-evenly -> centered
+    final LayoutResult singleEvenly = FlexLayoutSolver.solve(
+        rowContainer(200, 40, JustifyContent.SPACE_EVENLY, AlignItems.FLEX_START),
+        List.of(item(0, 0, 50, 20, 20)));
+    assertEquals(75, singleEvenly.items.get(0).x);
+
+    // Overflow with space-evenly -> centered (-20)
+    final LayoutResult overflowEvenly = FlexLayoutSolver.solve(
+        rowContainer(200, 40, JustifyContent.SPACE_EVENLY, AlignItems.FLEX_START),
+        List.of(item(0, 0, 120, 20, 20), item(0, 0, 120, 20, 20)));
+    assertEquals(-20, overflowEvenly.items.get(0).x);
+
+    // justify-content: start / end stay physical under row-reverse
+    final LayoutResult revStart = FlexLayoutSolver.solve(
+        new ContainerSpec(true, true, false, false, 200, 40, null, null, null, null,
+            JustifyContent.START, AlignItems.FLEX_START, AlignContent.STRETCH),
+        List.of(item(0, 0, 50, 20, 20)));
+    assertEquals(0, revStart.items.get(0).x);
+
+    final LayoutResult revEnd = FlexLayoutSolver.solve(
+        new ContainerSpec(true, true, false, false, 200, 40, null, null, null, null,
+            JustifyContent.END, AlignItems.FLEX_START, AlignContent.STRETCH),
+        List.of(item(0, 0, 50, 20, 20)));
+    assertEquals(150, revEnd.items.get(0).x);
+
+    // align-content: start / end stay physical under wrap-reverse
+    final LayoutResult acRevStart = FlexLayoutSolver.solve(
+        wrappedContainer(true, false, true, 100, 100,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.START),
+        List.of(item(0, 0, 80, 20, 20)));
+    assertEquals(0, acRevStart.items.get(0).y);
+
+    final LayoutResult acRevEnd = FlexLayoutSolver.solve(
+        wrappedContainer(true, false, true, 100, 100,
+            JustifyContent.FLEX_START, AlignItems.FLEX_START, AlignContent.END),
+        List.of(item(0, 0, 80, 20, 20)));
+    assertEquals(80, acRevEnd.items.get(0).y);
+
+    // align-items / align-self: start / end stay physical under wrap-reverse
+    final LayoutResult aiRev = FlexLayoutSolver.solve(
+        wrappedContainer(true, false, true, 200, 100,
+            JustifyContent.FLEX_START, AlignItems.START, AlignContent.STRETCH),
+        List.of(
+            item(0, 0, 50, 20, 20),
+            new ItemSpec(0, 0, 50, null, null, 20, 20, null, null,
+                0, 0, 0, 0, 0, 0, AlignSelf.END)));
+    assertEquals(0, aiRev.items.get(0).y);
+    assertEquals(80, aiRev.items.get(1).y);
+
+    // computeAbsoluteStaticPosition with SPACE_EVENLY, START, END
+    assertEquals(80, FlexLayoutSolver.computeAbsoluteStaticPosition(
+        rowContainer(200, 100, JustifyContent.SPACE_EVENLY, AlignItems.CENTER),
+        200, 100, 40, 20, AlignSelf.AUTO).x);
+    final StaticPosition revStaticStart = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        wrappedContainer(true, true, true, 200, 100,
+            JustifyContent.START, AlignItems.START, AlignContent.START),
+        200, 100, 40, 20, AlignSelf.AUTO);
+    assertEquals(0, revStaticStart.x);
+    assertEquals(0, revStaticStart.y);
+    final StaticPosition revStaticEnd = FlexLayoutSolver.computeAbsoluteStaticPosition(
+        wrappedContainer(true, true, true, 200, 100,
+            JustifyContent.END, AlignItems.END, AlignContent.START),
+        200, 100, 40, 20, AlignSelf.AUTO);
+    assertEquals(160, revStaticEnd.x);
+    assertEquals(80, revStaticEnd.y);
+  }
 }

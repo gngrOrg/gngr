@@ -201,4 +201,8 @@ public interface RenderState {
   public int getOrder();
 
   public CSSProperty.BoxSizing getBoxSizing();
+
+  public String getRowGap();
+
+  public String getColumnGap();
 }

@@ -279,4 +279,14 @@ public abstract class RenderStateDelegator implements RenderState {
   public CSSProperty.BoxSizing getBoxSizing() {
     return this.delegate.getBoxSizing();
   }
+
+  @Override
+  public String getRowGap() {
+    return this.delegate.getRowGap();
+  }
+
+  @Override
+  public String getColumnGap() {
+    return this.delegate.getColumnGap();
+  }
 }
