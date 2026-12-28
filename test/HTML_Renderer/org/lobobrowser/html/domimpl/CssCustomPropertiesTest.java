@@ -20,15 +20,14 @@
 package org.lobobrowser.html.domimpl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
 
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.html.parser.DocumentBuilderImpl;
 import org.lobobrowser.html.parser.InputSourceImpl;
+import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.test.FakeUserAgentContext;
 
 class CssCustomPropertiesTest {
@@ -98,7 +97,9 @@ class CssCustomPropertiesTest {
 
     final HTMLElementImpl sticky = (HTMLElementImpl) doc.getElementById("sticky");
     final HTMLElementImpl normal = (HTMLElementImpl) doc.getElementById("normal");
-    assertTrue(sticky.isPositionSticky());
-    assertFalse(normal.isPositionSticky());
+    assertEquals("sticky", sticky.getCurrentStyle().getPosition());
+    assertEquals(RenderState.POSITION_STICKY, sticky.getRenderState().getPosition());
+    assertEquals("relative", normal.getCurrentStyle().getPosition());
+    assertEquals(RenderState.POSITION_RELATIVE, normal.getRenderState().getPosition());
   }
 }

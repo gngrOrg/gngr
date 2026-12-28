@@ -27,7 +27,6 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -65,17 +64,13 @@ import cz.vutbr.web.css.CustomProperties;
 import cz.vutbr.web.css.Declaration;
 import cz.vutbr.web.css.MatchCondition;
 import cz.vutbr.web.css.NodeData;
-import cz.vutbr.web.css.RuleFactory;
 import cz.vutbr.web.css.RuleSet;
 import cz.vutbr.web.css.Selector;
 import cz.vutbr.web.css.Selector.PseudoClassType;
 import cz.vutbr.web.css.StyleSheet;
 import cz.vutbr.web.css.Term;
-import cz.vutbr.web.css.TermFactory;
-import cz.vutbr.web.css.TermIdent;
 import cz.vutbr.web.css.TermList;
 import cz.vutbr.web.css.TermNumeric;
-import cz.vutbr.web.css.TermString;
 import cz.vutbr.web.csskit.MatchConditionOnElements;
 import cz.vutbr.web.csskit.RuleFactoryImpl;
 import cz.vutbr.web.csskit.TermFactoryImpl;
@@ -119,8 +114,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedNodeData = null;
       this.lineHeightExplicitlyInherited = false;
-      this.positionSticky = false;
-      this.displayFlowRoot = false;
       //TODO to be removed during code cleanup
       /*
       this.currentStyleDeclarationState = null;
@@ -146,8 +139,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.cachedRules = null;
       this.cachedNodeData = null;
       this.lineHeightExplicitlyInherited = false;
-      this.positionSticky = false;
-      this.displayFlowRoot = false;
       if (deep) {
         final java.util.ArrayList<Node> nl = this.nodeList;
         if (nl != null) {
@@ -165,8 +156,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
   private volatile JStyleProperties currentStyle = null;
   private volatile boolean lineHeightExplicitlyInherited = false;
-  private volatile boolean positionSticky = false;
-  private volatile boolean displayFlowRoot = false;
 
   @HideFromJS
   public boolean isLineHeightExplicitlyInherited() {
@@ -175,24 +164,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
   void setLineHeightExplicitlyInherited(final boolean value) {
     this.lineHeightExplicitlyInherited = value;
-  }
-
-  @HideFromJS
-  public boolean isPositionSticky() {
-    return this.positionSticky;
-  }
-
-  void setPositionSticky(final boolean value) {
-    this.positionSticky = value;
-  }
-
-  @HideFromJS
-  public boolean isDisplayFlowRoot() {
-    return this.displayFlowRoot;
-  }
-
-  void setDisplayFlowRoot(final boolean value) {
-    this.displayFlowRoot = value;
   }
 
   /**
@@ -268,8 +239,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
           nodeData.concretize();
         }
         normalizeOutlineWidth(nodeData);
-        this.positionSticky = resolvePositionSticky(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
-        this.displayFlowRoot = resolveDisplayFlowRoot(doc, this, psuedoElement, mainRules, parentElement, nodeData.getCustomProperties());
 
         this.beforeNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.BEFORE, cachedRules, this);
         this.afterNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.AFTER, cachedRules, this);
@@ -302,8 +271,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       final GeneratedElement gen = new GeneratedElement(elem, genNodeData, content);
       gen.setLineHeightExplicitlyInherited((rawGenLh == CSSProperty.LineHeight.INHERIT)
           || (rawGenLh == CSSProperty.LineHeight.UNSET));
-      gen.setPositionSticky(resolvePositionSticky(doc, elem, decl, pseudoRules, elem, genNodeData.getCustomProperties()));
-      gen.setDisplayFlowRoot(resolveDisplayFlowRoot(doc, elem, decl, pseudoRules, elem, genNodeData.getCustomProperties()));
       return gen;
     } else {
       return null;
@@ -318,177 +285,6 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   @HideFromJS
   public NodeImpl getAfterNode() {
     return afterNode;
-  }
-
-  @HideFromJS
-  public static String parsePositionKeyword(final Declaration decl) {
-    if (decl == null || decl.size() != 1) {
-      return null;
-    }
-    final Term<?> term = decl.get(0);
-    if (!(term instanceof TermIdent)) {
-      return null;
-    }
-    final String kw = ((TermIdent) term).getValue();
-    if (kw == null) {
-      return null;
-    }
-    final String lower = kw.toLowerCase();
-    switch (lower) {
-    case "static":
-    case "relative":
-    case "absolute":
-    case "fixed":
-    case "sticky":
-    case "inherit":
-    case "initial":
-    case "unset":
-      return lower;
-    default:
-      return null;
-    }
-  }
-
-  @HideFromJS
-  public static String parseDisplayKeyword(final Declaration decl) {
-    if (decl == null || decl.size() != 1) {
-      return null;
-    }
-    final Term<?> term = decl.get(0);
-    if (!(term instanceof TermIdent)) {
-      return null;
-    }
-    final String kw = ((TermIdent) term).getValue();
-    if (kw == null) {
-      return null;
-    }
-    final String lower = kw.toLowerCase();
-    switch (lower) {
-    case "inline":
-    case "block":
-    case "list-item":
-    case "run-in":
-    case "inline-block":
-    case "flow-root":
-    case "table":
-    case "inline-table":
-    case "table-row-group":
-    case "table-header-group":
-    case "table-footer-group":
-    case "table-row":
-    case "table-column-group":
-    case "table-column":
-    case "table-cell":
-    case "table-caption":
-    case "flex":
-    case "inline-flex":
-    case "grid":
-    case "inline-grid":
-    case "contents":
-    case "none":
-    case "inherit":
-    case "initial":
-    case "unset":
-      return lower;
-    default:
-      return null;
-    }
-  }
-
-  private static Declaration resolveDeclarationVars(final Declaration decl, final CustomProperties customProperties) {
-    if (customProperties == null || customProperties.isEmpty()) {
-      return decl;
-    }
-    final List<Declaration> resolved = AnalyzerUtil.substituteVars(Collections.singletonList(decl), customProperties);
-    return (resolved != null && !resolved.isEmpty()) ? resolved.get(0) : decl;
-  }
-
-  private static boolean resolveKeywordPropertyMatch(final HTMLDocumentImpl doc, final HTMLElementImpl target,
-      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules,
-      final CustomProperties customProperties, final String propertyName, final String targetKeyword,
-      final boolean parentMatches, final java.util.function.Function<Declaration, String> keywordParser) {
-    boolean hasCandidate = false;
-    for (final OrderedRule or : mainRules) {
-      for (final Declaration decl : or.getRule()) {
-        if (propertyName.equalsIgnoreCase(decl.getProperty())) {
-          final String kw = keywordParser.apply(resolveDeclarationVars(decl, customProperties));
-          if (targetKeyword.equals(kw) || (parentMatches && "inherit".equals(kw))) {
-            hasCandidate = true;
-            break;
-          }
-        }
-      }
-      if (hasCandidate) {
-        break;
-      }
-    }
-    if (!hasCandidate) {
-      return false;
-    }
-
-    final RuleFactory rf = RuleFactoryImpl.getInstance();
-    final TermFactory tf = TermFactoryImpl.getInstance();
-    final ArrayList<OrderedRule> synthList = new ArrayList<>(mainRules.length);
-    for (final OrderedRule or : mainRules) {
-      final RuleSet origRule = or.getRule();
-      RuleSet synthRule = null;
-      for (final Declaration decl : origRule) {
-        if (!propertyName.equalsIgnoreCase(decl.getProperty())) {
-          continue;
-        }
-        final String kw = keywordParser.apply(resolveDeclarationVars(decl, customProperties));
-        if (kw == null) {
-          continue;
-        }
-        if (synthRule == null) {
-          synthRule = rf.createSet();
-          synthRule.unlock();
-          synthRule.setSelectors(Arrays.asList(origRule.getSelectors()));
-          synthRule.setStyleSheet(origRule.getStyleSheet());
-        }
-        final Declaration synthDecl = rf.createDeclaration();
-        synthDecl.unlock();
-        synthDecl.setProperty("content");
-        synthDecl.setImportant(decl.isImportant());
-        synthDecl.setSource(decl.getSource());
-        synthDecl.add(tf.createString(kw));
-        synthRule.add(synthDecl);
-      }
-      if (synthRule != null) {
-        synthList.add(new OrderedRule(synthRule, or.getOrder()));
-      }
-    }
-    if (synthList.isEmpty()) {
-      return false;
-    }
-    final NodeData resolved = AnalyzerUtil.getElementStyle(target, pseudo, doc.getMatcher(), elementMatchCondition,
-        synthList.toArray(new OrderedRule[synthList.size()]));
-    final TermList winning = resolved.getValue(TermList.class, "content", false);
-    if (winning == null || winning.isEmpty()) {
-      return false;
-    }
-    final Term<?> term = winning.get(0);
-    if (!(term instanceof TermString)) {
-      return false;
-    }
-    final String winner = ((TermString) term).getValue();
-    return targetKeyword.equals(winner) || (parentMatches && "inherit".equals(winner));
-  }
-
-  private static boolean resolvePositionSticky(final HTMLDocumentImpl doc, final HTMLElementImpl target,
-      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement,
-      final CustomProperties customProperties) {
-    final boolean parentSticky = (parentElement != null) && parentElement.isPositionSticky();
-    return resolveKeywordPropertyMatch(doc, target, pseudo, mainRules, customProperties,
-        "position", "sticky", parentSticky, HTMLElementImpl::parsePositionKeyword);
-  }
-
-  private static boolean resolveDisplayFlowRoot(final HTMLDocumentImpl doc, final HTMLElementImpl target,
-      final Selector.PseudoElementType pseudo, final OrderedRule[] mainRules, final HTMLElementImpl parentElement,
-      final CustomProperties customProperties) {
-    final boolean parentFlowRoot = (parentElement != null) && parentElement.isDisplayFlowRoot();
-    return resolveKeywordPropertyMatch(doc, target, pseudo, mainRules, customProperties,
-        "display", "flow-root", parentFlowRoot, HTMLElementImpl::parseDisplayKeyword);
   }
 
   /**

@@ -1,6 +1,5 @@
 package org.lobobrowser.html.style;
 
-import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.w3c.dom.DOMException;
 
 import cz.vutbr.web.css.NodeData;
@@ -8,42 +7,10 @@ import cz.vutbr.web.css.NodeData;
 public final class ComputedJStyleProperties extends JStyleProperties {
 
   final private NodeData nodeData;
-  final private CSS2PropertiesContext propsContext;
 
   public ComputedJStyleProperties(final CSS2PropertiesContext context, final NodeData nodeData, final boolean nullIfAbsent) {
     super(context, nullIfAbsent);
-    this.propsContext = context;
     this.nodeData = nodeData;
-  }
-
-  @Override
-  public String getPosition() {
-    if ((this.propsContext instanceof HTMLElementImpl) && ((HTMLElementImpl) this.propsContext).isPositionSticky()) {
-      return "sticky";
-    }
-    return super.getPosition();
-  }
-
-  @Override
-  public String getDisplay() {
-    if ((this.propsContext instanceof HTMLElementImpl) && ((HTMLElementImpl) this.propsContext).isDisplayFlowRoot()) {
-      return "flow-root";
-    }
-    return super.getDisplay();
-  }
-
-  @Override
-  public String getPropertyValue(final String string) {
-    if (this.propsContext instanceof HTMLElementImpl) {
-      final HTMLElementImpl el = (HTMLElementImpl) this.propsContext;
-      if ("position".equalsIgnoreCase(string) && el.isPositionSticky()) {
-        return "sticky";
-      }
-      if ("display".equalsIgnoreCase(string) && el.isDisplayFlowRoot()) {
-        return "flow-root";
-      }
-    }
-    return super.getPropertyValue(string);
   }
 
   //TODO need to implement all the unimplemented setters.
