@@ -91,7 +91,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     return decl;
   }
 
-  private static void normalizeOutlineWidth(final NodeData nodeData) {
+  static void normalizeOutlineWidth(final NodeData nodeData) {
     final CSSProperty.OutlineStyle style = nodeData.getProperty("outline-style", true);
     if (style == null || style == CSSProperty.OutlineStyle.NONE || style == CSSProperty.OutlineStyle.HIDDEN) {
       nodeData.push(ZERO_OUTLINE_WIDTH_DECL);
@@ -113,6 +113,9 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
       this.currentStyle = null;
       this.cachedNodeData = null;
+      this.cachedFirstLetterRules = null;
+      this.beforeNode = null;
+      this.afterNode = null;
       this.lineHeightExplicitlyInherited = false;
       //TODO to be removed during code cleanup
       /*
@@ -138,6 +141,9 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedRules = null;
       this.cachedNodeData = null;
+      this.cachedFirstLetterRules = null;
+      this.beforeNode = null;
+      this.afterNode = null;
       this.lineHeightExplicitlyInherited = false;
       if (deep) {
         final java.util.ArrayList<Node> nl = this.nodeList;
@@ -184,6 +190,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
   private NodeData cachedNodeData = null;
   private volatile OrderedRule[] cachedRules = null;
+  private volatile OrderedRule[] cachedFirstLetterRules = null;
 
   /** True if there is any hover rule that is applicable to this element or descendants.
    *  This is a very crude measure, but highly effective with most web-sites.
@@ -192,7 +199,10 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   private GeneratedElement beforeNode;
   private GeneratedElement afterNode;
 
-  private NodeData getNodeData(final Selector.PseudoElementType psuedoElement) {
+  private NodeData getNodeData(final Selector.PseudoElementType pseudoElement) {
+    if (pseudoElement != null) {
+      return getPseudoNodeData(pseudoElement);
+    }
     // The analyzer needs the tree lock, when traversing the DOM.
     // To break deadlocks, we take the tree lock before taking the element lock (priority based dead-lock break).
     synchronized (this.treeLock) {
@@ -226,11 +236,11 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
         final Node parent = this.parentNode;
         final HTMLElementImpl parentElement = (parent instanceof HTMLElementImpl) ? (HTMLElementImpl) parent : null;
-        final NodeData parentNodeData = (parentElement != null) ? parentElement.getNodeData(psuedoElement) : null;
+        final NodeData parentNodeData = (parentElement != null) ? parentElement.getNodeData(null) : null;
         final CustomProperties parentVars = (parentNodeData != null) ? parentNodeData.getCustomProperties() : CustomProperties.EMPTY;
 
-        final OrderedRule[] mainRules = filterRulesForPseudo(doc, cachedRules, psuedoElement);
-        final NodeData nodeData = AnalyzerUtil.getElementStyle(this, psuedoElement, doc.getMatcher(), elementMatchCondition, mainRules, parentVars);
+        final OrderedRule[] mainRules = filterRulesForPseudo(doc, cachedRules, null);
+        final NodeData nodeData = AnalyzerUtil.getElementStyle(this, null, doc.getMatcher(), elementMatchCondition, mainRules, parentVars);
         final CSSProperty.LineHeight rawLineHeightProp = nodeData.getProperty("line-height", false);
         this.lineHeightExplicitlyInherited = (rawLineHeightProp == CSSProperty.LineHeight.INHERIT)
             || (rawLineHeightProp == CSSProperty.LineHeight.UNSET);
@@ -242,6 +252,9 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
         this.beforeNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.BEFORE, cachedRules, this);
         this.afterNode = setupGeneratedNode(doc, nodeData, Selector.PseudoElementType.AFTER, cachedRules, this);
+        final OrderedRule[] rawFlRules = filterRulesForPseudo(doc, cachedRules, Selector.PseudoElementType.FIRST_LETTER);
+        final OrderedRule[] filteredFlRules = FirstLetterElement.filterFirstLetterRules(rawFlRules);
+        this.cachedFirstLetterRules = filteredFlRules.length == 0 ? null : filteredFlRules;
 
         cachedNodeData = nodeData;
         // System.out.println("In " + this);
@@ -249,6 +262,64 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
         return nodeData;
       }
     }
+  }
+
+  private NodeData getPseudoNodeData(final Selector.PseudoElementType pseudoElement) {
+    synchronized (this.treeLock) {
+      synchronized (this) {
+        final NodeData elemNodeData = getNodeData(null);
+        final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
+        final OrderedRule[] rules = cachedRules;
+        final OrderedRule[] pseudoRules;
+        if (pseudoElement == Selector.PseudoElementType.FIRST_LETTER) {
+          pseudoRules = cachedFirstLetterRules != null ? cachedFirstLetterRules : EMPTY_RULES;
+        } else {
+          pseudoRules = rules != null ? filterRulesForPseudo(doc, rules, pseudoElement) : EMPTY_RULES;
+        }
+        final NodeData pData = AnalyzerUtil.getElementStyle(
+            this, pseudoElement, doc.getMatcher(), elementMatchCondition, pseudoRules, elemNodeData.getCustomProperties());
+        pData.inheritFrom(elemNodeData);
+        pData.concretize();
+        normalizeOutlineWidth(pData);
+        return pData;
+      }
+    }
+  }
+
+  @HideFromJS
+  public boolean hasFirstLetterRules() {
+    synchronized (this.treeLock) {
+      synchronized (this) {
+        if (cachedNodeData == null) {
+          getNodeData(null);
+        }
+        final OrderedRule[] flRules = this.cachedFirstLetterRules;
+        return flRules != null && flRules.length > 0;
+      }
+    }
+  }
+
+  @HideFromJS
+  public NodeData computeRawFirstLetterNodeData() {
+    synchronized (this.treeLock) {
+      synchronized (this) {
+        final NodeData elemNodeData = getNodeData(null);
+        final OrderedRule[] flRules = this.cachedFirstLetterRules;
+        if (flRules == null || flRules.length == 0) {
+          return null;
+        }
+        final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
+        final NodeData raw = AnalyzerUtil.getElementStyle(
+            this, Selector.PseudoElementType.FIRST_LETTER, doc.getMatcher(), elementMatchCondition, flRules,
+            elemNodeData.getCustomProperties());
+        return raw.getPropertyNames().isEmpty() ? null : raw;
+      }
+    }
+  }
+
+  @HideFromJS
+  public NodeData getResolvedNodeData() {
+    return getNodeData(null);
   }
 
   private static GeneratedElement setupGeneratedNode(final HTMLDocumentImpl doc, final NodeData nodeData, final Selector.PseudoElementType decl, final OrderedRule[] rules, final HTMLElementImpl elem) {
@@ -331,6 +402,8 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       flag = HTMLDocumentImpl.RULE_FLAG_BEFORE;
     } else if (pseudo == Selector.PseudoElementType.AFTER) {
       flag = HTMLDocumentImpl.RULE_FLAG_AFTER;
+    } else if (pseudo == Selector.PseudoElementType.FIRST_LETTER) {
+      flag = HTMLDocumentImpl.RULE_FLAG_FIRST_LETTER;
     } else {
       flag = 0;
     }
@@ -407,7 +480,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       }
       final Selector.PseudoElementType[] pseudoDeclarations = Selector.PseudoElementType.values();
       for (final Selector.PseudoElementType pd : pseudoDeclarations) {
-        if (pd.getName().equals(choppedPseudoElement)) {
+        if (pd.getName().equalsIgnoreCase(choppedPseudoElement)) {
           return pd;
         }
       }

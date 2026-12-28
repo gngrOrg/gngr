@@ -809,6 +809,13 @@ public class HtmlParser {
             safeAppendChild(parent, doc.createComment(decText.toString()));
 
             return TOKEN_COMMENT;
+          } else if (this.isXML && ("!" + CDATA_START).equals(tag)) {
+            final StringBuffer cdata = new StringBuffer();
+            readCData(reader, cdata);
+            if (cdata.length() > 0) {
+              safeAppendChild(parent, doc.createCDATASection(cdata.toString()));
+            }
+            return TOKEN_TEXT;
           } else if ("!DOCTYPE".equals(tag)) {
             final String doctypeStr = this.parseEndOfTag(reader);
             final Matcher doctypeMatcher = doctypePattern.matcher(doctypeStr);
@@ -1194,6 +1201,25 @@ public class HtmlParser {
                   cont = false;
                 }
               } else {
+                cont = false;
+              }
+            } else if (ch == '[' && this.isXML) {
+              sb.append('[');
+              int matched = 1;
+              while (matched < CDATA_START.length()) {
+                chInt = reader.read();
+                if (chInt == -1) {
+                  cont = false;
+                  break;
+                }
+                ch = (char) chInt;
+                if (ch != CDATA_START.charAt(matched)) {
+                  break;
+                }
+                sb.append(ch);
+                matched++;
+              }
+              if (matched == CDATA_START.length()) {
                 cont = false;
               }
             }

@@ -35,6 +35,7 @@ import java.awt.event.AdjustmentEvent;
 import java.awt.event.AdjustmentListener;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -341,6 +342,12 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
    * @param useCache
    *          For testing. Should always be true.
    */
+  private @Nullable List<HTMLElementImpl> inheritedFirstLetterOrigins = null;
+
+  void setInheritedFirstLetterOrigins(final @Nullable List<HTMLElementImpl> origins) {
+    this.inheritedFirstLetterOrigins = origins;
+  }
+
   public void doLayout(final int availWidth, final int availHeight, final boolean expandWidth, final boolean expandHeight,
       final FloatingBoundsSource floatBoundsSource,
       final int defaultOverflowX, final int defaultOverflowY, final boolean sizeOnly, final boolean useCache) {
@@ -351,7 +358,8 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     // Having whiteSpace == NOWRAP and having a NOWRAP override
     // are not exactly the same thing.
     final boolean overrideNoWrap = RenderThreadState.getState().overrideNoWrap;
-    final boolean hasOverrides = this.hasLayoutOverrides();
+    final boolean hasOverrides = this.hasLayoutOverrides()
+        || (this.inheritedFirstLetterOrigins != null && !this.inheritedFirstLetterOrigins.isEmpty());
     final int nodeLayoutVersion = (this.modelNode instanceof NodeImpl) ? ((NodeImpl) this.modelNode).getLayoutVersion() : 0;
     final int docGlobalLayoutVersion = getDocGlobalLayoutVersion(this.modelNode);
     final LayoutKey key = new LayoutKey(availWidth, availHeight, expandWidth, expandHeight, floatBoundsSource, defaultOverflowX,
@@ -640,6 +648,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       final boolean hasDefiniteHeight = (declaredHeight != -1) || (this.modelNode instanceof HTMLDocumentImpl);
       this.setActiveDefiniteContentHeight(hasDefiniteHeight);
     }
+    bodyLayout.setInheritedFirstLetterOrigins(this.inheritedFirstLetterOrigins);
     try {
 
     // Remove all GUI components previously added by descendents
@@ -963,6 +972,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
         this.collapsedMarginBottomPos, this.collapsedMarginBottomNeg,
         this.selfCollapsed, this.canCollapseBottomWithChild, this.collapsibleThrough);
     } finally {
+      bodyLayout.setInheritedFirstLetterOrigins(null);
       if (trackDefiniteHeight) {
         this.clearActiveDefiniteContentHeight();
       }

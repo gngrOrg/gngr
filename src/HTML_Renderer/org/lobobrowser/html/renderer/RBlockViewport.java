@@ -43,6 +43,7 @@ import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.HtmlObject;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.DocumentFragmentImpl;
+import org.lobobrowser.html.domimpl.FirstLetterElement;
 import org.lobobrowser.html.domimpl.HTMLBaseInputElement;
 import org.lobobrowser.html.domimpl.HTMLCanvasElementImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
@@ -132,6 +133,13 @@ public class RBlockViewport extends BaseRCollection {
 
   private boolean firstElementProcessed = false;
   private boolean lastElementBeingProcessed = false;
+  private @Nullable List<HTMLElementImpl> inheritedFirstLetterOrigins = null;
+  private FirstLetterLocator.@Nullable Plan firstLetterPlan = null;
+  private boolean floatedFirstLetterEmitted = false;
+
+  void setInheritedFirstLetterOrigins(final @Nullable List<HTMLElementImpl> origins) {
+    this.inheritedFirstLetterOrigins = origins;
+  }
 
   private static final Map<String, MarkupLayout> elementLayout;
   private static final MarkupLayout commonLayout = new CommonLayout();
@@ -331,6 +339,26 @@ public class RBlockViewport extends BaseRCollection {
 
     this.cachedVisualHeight = null;
     this.cachedVisualWidth = null;
+
+    // Pre-scan for CSS ::first-letter when active.
+    this.firstLetterPlan = null;
+    this.floatedFirstLetterEmitted = false;
+    final List<HTMLElementImpl> inheritedOrigins = this.inheritedFirstLetterOrigins;
+    final boolean hasInherited = (inheritedOrigins != null) && !inheritedOrigins.isEmpty();
+    final boolean selfHasFirstLetter = FirstLetterLocator.isEligibleBlockContainer(rootNode)
+        && ((HTMLElementImpl) rootNode).hasFirstLetterRules();
+    if (hasInherited || selfHasFirstLetter) {
+      final ArrayList<HTMLElementImpl> activeOrigins = new ArrayList<>(
+          (hasInherited ? inheritedOrigins.size() : 0) + (selfHasFirstLetter ? 1 : 0));
+      if (hasInherited) {
+        activeOrigins.addAll(inheritedOrigins);
+      }
+      if (selfHasFirstLetter) {
+        activeOrigins.add((HTMLElementImpl) rootNode);
+      }
+      this.firstLetterPlan = FirstLetterLocator.locate(rootNode, activeOrigins, this.userAgentContext);
+    }
+
     // Call addLine after setting margins
     this.currentLine = this.addLine(rootNode, null, this.paddingInsets.top);
 
@@ -640,7 +668,7 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
-  private static boolean isFloatableAlignTag(final String upperTag) {
+  static boolean isFloatableAlignTag(final String upperTag) {
     return "TABLE".equals(upperTag) || "IMG".equals(upperTag) || "INPUT".equals(upperTag)
         || "SELECT".equals(upperTag) || "TEXTAREA".equals(upperTag) || "IFRAME".equals(upperTag)
         || "OBJECT".equals(upperTag) || "APPLET".equals(upperTag) || "EMBED".equals(upperTag);
@@ -730,7 +758,7 @@ public class RBlockViewport extends BaseRCollection {
       for (int i = 0; i < length; i++) {
         final NodeImpl child = childrenArray[i];
         final short nodeType = child.getNodeType();
-        if (nodeType == Node.TEXT_NODE) {
+        if ((nodeType == Node.TEXT_NODE) || (nodeType == Node.CDATA_SECTION_NODE)) {
           this.layoutText(child);
         } else if (nodeType == Node.ELEMENT_NODE) {
           final HTMLElementImpl htmlChild = (HTMLElementImpl) child;
@@ -945,7 +973,16 @@ public class RBlockViewport extends BaseRCollection {
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
-    this.positionRBlock(markupElement, renderable);
+    if ((this.firstLetterPlan != null) && (this.firstLetterPlan.delegateToBlock == markupElement)) {
+      renderable.setInheritedFirstLetterOrigins(this.firstLetterPlan.origins);
+      try {
+        this.positionRBlock(markupElement, renderable);
+      } finally {
+        renderable.setInheritedFirstLetterOrigins(null);
+      }
+    } else {
+      this.positionRBlock(markupElement, renderable);
+    }
   }
 
   private final void layoutRTable(final HTMLElementImpl markupElement) {
@@ -988,7 +1025,16 @@ public class RBlockViewport extends BaseRCollection {
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
-    this.positionRBlock(markupElement, renderable);
+    if ((this.firstLetterPlan != null) && (this.firstLetterPlan.delegateToBlock == markupElement)) {
+      renderable.setInheritedFirstLetterOrigins(this.firstLetterPlan.origins);
+      try {
+        this.positionRBlock(markupElement, renderable);
+      } finally {
+        renderable.setInheritedFirstLetterOrigins(null);
+      }
+    } else {
+      this.positionRBlock(markupElement, renderable);
+    }
   }
 
   private final void layoutList(final HTMLElementImpl markupElement) {
@@ -1002,7 +1048,16 @@ public class RBlockViewport extends BaseRCollection {
       markupElement.setUINode(renderable);
     }
     renderable.setOriginalParent(this);
-    this.positionRBlock(markupElement, renderable);
+    if ((this.firstLetterPlan != null) && (this.firstLetterPlan.delegateToBlock == markupElement)) {
+      renderable.setInheritedFirstLetterOrigins(this.firstLetterPlan.origins);
+      try {
+        this.positionRBlock(markupElement, renderable);
+      } finally {
+        renderable.setInheritedFirstLetterOrigins(null);
+      }
+    } else {
+      this.positionRBlock(markupElement, renderable);
+    }
   }
 
   // private void addParagraphBreak(ModelNode startNode) {
@@ -1741,7 +1796,48 @@ public class RBlockViewport extends BaseRCollection {
 
   private void layoutText(final NodeImpl textNode) {
     final String text = textNode.getNodeValue();
-    final int length = text.length();
+    final FirstLetterLocator.Plan plan = this.firstLetterPlan;
+    if (plan == null) {
+      layoutTextSlice(textNode, text, 0, text.length(), false);
+      return;
+    }
+    final FirstLetterLocator.Segment seg = plan.findSegment(textNode);
+    if (seg == null) {
+      layoutTextSlice(textNode, text, 0, text.length(), false);
+      return;
+    }
+    if (seg.startOffset > 0) {
+      layoutTextSlice(textNode, text, 0, seg.startOffset, false);
+    }
+    final FirstLetterElement flElem = new FirstLetterElement(
+        seg.enclosingElement, plan.origins, text.substring(seg.startOffset, seg.endOffset));
+    final RenderState flRs = flElem.getRenderState();
+    if (flRs.getFloat() != RenderState.FLOAT_NONE) {
+      if (!this.floatedFirstLetterEmitted) {
+        this.floatedFirstLetterEmitted = true;
+        final FirstLetterElement floatElem = (plan.segments.size() == 1)
+            ? flElem
+            : new FirstLetterElement(seg.enclosingElement, plan.origins, plan.combinedText());
+        commonLayout.layoutMarkup(this, floatElem);
+      }
+    } else {
+      this.currentLine.addStyleChanger(new RStyleChanger(flElem));
+      commonLayout.layoutMarkup(this, flElem);
+      this.currentLine.addStyleChanger(new RStyleChanger(seg.enclosingElement));
+    }
+    if (seg.endOffset < text.length()) {
+      final boolean suppressCap = (seg.endOffset > seg.startOffset)
+          && !Character.isWhitespace(text.charAt(seg.endOffset));
+      layoutTextSlice(textNode, text, seg.endOffset, text.length(), suppressCap);
+    }
+  }
+
+  private void layoutTextSlice(
+      final NodeImpl textNode,
+      final String text,
+      final int start,
+      final int end,
+      final boolean suppressFirstWordCapitalize) {
     final RenderState renderState = textNode.getRenderState();
     final FontMetrics fm = renderState.getFontMetrics();
     final int descent = fm.getDescent();
@@ -1751,18 +1847,21 @@ public class RBlockViewport extends BaseRCollection {
     final int blankWidth = fm.charWidth(' ');
     final int whiteSpace = this.overrideNoWrap ? RenderState.WS_NOWRAP : renderState.getWhiteSpace();
     final int textTransform = renderState.getTextTransform();
+    boolean suppressCap = suppressFirstWordCapitalize && (textTransform == RenderState.TEXTTRANSFORM_CAPITALIZE);
     if (whiteSpace != RenderState.WS_PRE) {
       final boolean prevAllowOverflow = this.currentLine.isAllowOverflow();
       final boolean allowOverflow = whiteSpace == RenderState.WS_NOWRAP;
       this.currentLine.setAllowOverflow(allowOverflow);
       try {
         final StringBuffer word = new StringBuffer(12);
-        for (int i = 0; i < length; i++) {
+        for (int i = start; i < end; i++) {
           char ch = text.charAt(i);
           if (Character.isWhitespace(ch)) {
             final int wlen = word.length();
             if (wlen > 0) {
-              final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
+              final int wordTransform = suppressCap ? RenderState.TEXTTRANSFORM_NONE : textTransform;
+              suppressCap = false;
+              final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, wordTransform);
               this.addWordToLine(rword);
               word.delete(0, wlen);
             }
@@ -1771,7 +1870,7 @@ public class RBlockViewport extends BaseRCollection {
               final RBlank rblank = new RBlank(textNode, fm, container, descent, ascentPlusLeading, blankWidth, wordHeight, lineHeight);
               line.addBlank(rblank);
             }
-            for (i++; i < length; i++) {
+            for (i++; i < end; i++) {
               ch = text.charAt(i);
               if (!Character.isWhitespace(ch)) {
                 word.append(ch);
@@ -1783,7 +1882,8 @@ public class RBlockViewport extends BaseRCollection {
           }
         }
         if (word.length() > 0) {
-          final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
+          final int wordTransform = suppressCap ? RenderState.TEXTTRANSFORM_NONE : textTransform;
+          final RWord rword = new RWord(textNode, word.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, wordTransform);
           this.addWordToLine(rword);
         }
       } finally {
@@ -1792,14 +1892,18 @@ public class RBlockViewport extends BaseRCollection {
     } else {
       boolean lastCharSlashR = false;
       final StringBuffer line = new StringBuffer();
-      for (int i = 0; i < length; i++) {
+      for (int i = start; i < end; i++) {
         final char ch = text.charAt(i);
         switch (ch) {
         case '\r':
           lastCharSlashR = true;
           break;
         case '\n':
-          final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
+          final int nlWordTransform = (suppressCap && line.length() > 0) ? RenderState.TEXTTRANSFORM_NONE : textTransform;
+          if (line.length() > 0) {
+            suppressCap = false;
+          }
+          final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, nlWordTransform);
           this.addWordToLine(rword);
           line.delete(0, line.length());
           final RLine prevLine = this.currentLine;
@@ -1833,7 +1937,8 @@ public class RBlockViewport extends BaseRCollection {
         }
       }
       if (line.length() > 0) {
-        final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, textTransform);
+        final int endWordTransform = suppressCap ? RenderState.TEXTTRANSFORM_NONE : textTransform;
+        final RWord rword = new RWord(textNode, line.toString(), container, fm, descent, ascentPlusLeading, wordHeight, lineHeight, endWordTransform);
         this.addWordToLine(rword);
       }
     }
@@ -2907,30 +3012,30 @@ public class RBlockViewport extends BaseRCollection {
     protected abstract RElement createRenderable(RBlockViewport bodyLayout, HTMLElementImpl markupElement);
   }
 
+  static int blockifyDisplay(final int display) {
+    switch (display) {
+    case RenderState.DISPLAY_INLINE_TABLE:
+      return RenderState.DISPLAY_TABLE;
+    case RenderState.DISPLAY_INLINE_FLEX:
+      return RenderState.DISPLAY_FLEX;
+    case RenderState.DISPLAY_INLINE:
+    case RenderState.DISPLAY_INLINE_BLOCK:
+    case RenderState.DISPLAY_TABLE_ROW_GROUP:
+    case RenderState.DISPLAY_TABLE_COLUMN:
+    case RenderState.DISPLAY_TABLE_COLUMN_GROUP:
+    case RenderState.DISPLAY_TABLE_HEADER_GROUP:
+    case RenderState.DISPLAY_TABLE_FOOTER_GROUP:
+    case RenderState.DISPLAY_TABLE_ROW:
+    case RenderState.DISPLAY_TABLE_CELL:
+    case RenderState.DISPLAY_TABLE_CAPTION:
+      return RenderState.DISPLAY_BLOCK;
+    default:
+      return display;
+    }
+  }
+
   private static final class CommonLayout implements MarkupLayout {
     public CommonLayout() {
-    }
-
-    private static int blockifyDisplay(final int display) {
-      switch (display) {
-      case RenderState.DISPLAY_INLINE_TABLE:
-        return RenderState.DISPLAY_TABLE;
-      case RenderState.DISPLAY_INLINE_FLEX:
-        return RenderState.DISPLAY_FLEX;
-      case RenderState.DISPLAY_INLINE:
-      case RenderState.DISPLAY_INLINE_BLOCK:
-      case RenderState.DISPLAY_TABLE_ROW_GROUP:
-      case RenderState.DISPLAY_TABLE_COLUMN:
-      case RenderState.DISPLAY_TABLE_COLUMN_GROUP:
-      case RenderState.DISPLAY_TABLE_HEADER_GROUP:
-      case RenderState.DISPLAY_TABLE_FOOTER_GROUP:
-      case RenderState.DISPLAY_TABLE_ROW:
-      case RenderState.DISPLAY_TABLE_CELL:
-      case RenderState.DISPLAY_TABLE_CAPTION:
-        return RenderState.DISPLAY_BLOCK;
-      default:
-        return display;
-      }
     }
 
     public void layoutMarkup(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {

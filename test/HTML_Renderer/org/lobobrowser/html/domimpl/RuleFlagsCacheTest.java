@@ -42,7 +42,10 @@ class RuleFlagsCacheTest {
         + ".top { color: #112233; }"
         + "@layer outer { @layer inner { .before-target::before { content: '['; } } }"
         + "@layer wrapped { @media screen { .after-target::after { content: ']'; } } }"
-        + "@media screen { @layer inmedia { .hover-target:hover { color: #ff0000; } } }";
+        + "@media screen { @layer inmedia { .hover-target:hover { color: #ff0000; } } }"
+        + ".fl-single:first-letter { color: green; }"
+        + ".fl-double::first-letter { color: blue; }"
+        + ".fl-mixed:fIrSt-LeTter { color: purple; }";
 
     final StyleSheet sheet = CSSFactory.parseString(css, null);
     final List<RuleSet> expectedRules = new ArrayList<>();
@@ -57,10 +60,16 @@ class RuleFlagsCacheTest {
     final RuleMedia outerMedia = (RuleMedia) sheet.get(4);
     final RuleLayer inMediaLayer = (RuleLayer) outerMedia.get(0);
     final RuleSet hoverRule = (RuleSet) inMediaLayer.get(0);
+    final RuleSet flSingleRule = (RuleSet) sheet.get(5);
+    final RuleSet flDoubleRule = (RuleSet) sheet.get(6);
+    final RuleSet flMixedRule = (RuleSet) sheet.get(7);
     expectedRules.add(topRule);
     expectedRules.add(beforeRule);
     expectedRules.add(afterRule);
     expectedRules.add(hoverRule);
+    expectedRules.add(flSingleRule);
+    expectedRules.add(flDoubleRule);
+    expectedRules.add(flMixedRule);
 
     final IdentityHashMap<RuleSet, Integer> cache = HTMLDocumentImpl.buildRuleFlagsCache(List.of(sheet));
 
@@ -69,6 +78,9 @@ class RuleFlagsCacheTest {
     assertEquals(HTMLDocumentImpl.RULE_FLAG_BEFORE, cache.get(beforeRule).intValue());
     assertEquals(HTMLDocumentImpl.RULE_FLAG_AFTER, cache.get(afterRule).intValue());
     assertEquals(HTMLDocumentImpl.RULE_FLAG_NORMAL | HTMLDocumentImpl.RULE_FLAG_HOVER, cache.get(hoverRule).intValue());
+    assertEquals(HTMLDocumentImpl.RULE_FLAG_FIRST_LETTER, cache.get(flSingleRule).intValue());
+    assertEquals(HTMLDocumentImpl.RULE_FLAG_FIRST_LETTER, cache.get(flDoubleRule).intValue());
+    assertEquals(HTMLDocumentImpl.RULE_FLAG_FIRST_LETTER, cache.get(flMixedRule).intValue());
 
     final String html = "<!DOCTYPE html><html><head><style>" + css + "</style></head>"
         + "<body>"
