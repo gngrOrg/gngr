@@ -185,6 +185,11 @@ public class DefaultBrowserWindow extends AbstractBrowserWindow {
       @Override
       public void tabRemoved(final TabNode tab, final @Nullable TabNode oldParent, final int oldChildIndex) {
         runOnEdt(() -> {
+          final TabNode currentActive = tabModel.getActiveTab();
+          if ((currentActive != null) && (currentActive != tab)) {
+            cardLayout.show(tabContentDeck, cardKey(currentActive));
+          }
+          tab.getFramePanel().setVisible(false);
           tabContentDeck.remove(tab.getFramePanel());
           tabContentDeck.revalidate();
           tabContentDeck.repaint();

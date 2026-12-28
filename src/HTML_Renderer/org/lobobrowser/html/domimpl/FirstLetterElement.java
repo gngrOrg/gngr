@@ -291,6 +291,12 @@ public class FirstLetterElement extends HTMLElementImpl {
   }
 
   @Override
+  @HideFromJS
+  public NodeData computeRawFirstLetterNodeData() {
+    return null;
+  }
+
+  @Override
   public NodeImpl[] getChildrenArray() {
     return this.children;
   }

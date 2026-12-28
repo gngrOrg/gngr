@@ -529,4 +529,24 @@ class FirstLetterTest {
     assertEquals(RenderState.POSITION_STATIC, res.words.get(0).node.getRenderState().getPosition());
     assertNull(el.getBeforeNode());
   }
+
+  @Test
+  void blockifiedGeneratedElementWithStructuralPseudoClassDoesNotThrow() throws Exception {
+    final LayoutResult res = layoutHtml(
+        "<!DOCTYPE html><html><head><style>"
+            + "*:first-child { color: blue; }"
+            + "#box { position: relative; }"
+            + "#box::before { content: \"y\"; display: block; }"
+            + "#box::after { content: \"x\"; position: absolute; top: 0; left: 0; }"
+            + "</style></head><body><div id='box'>Content</div></body></html>");
+    final HTMLElementImpl el = (HTMLElementImpl) res.doc.getElementById("box");
+    final HTMLElementImpl before = (HTMLElementImpl) el.getBeforeNode();
+    final HTMLElementImpl after = (HTMLElementImpl) el.getAfterNode();
+    assertNotNull(before);
+    assertNotNull(after);
+    assertFalse(before.hasFirstLetterRules());
+    assertNull(before.computeRawFirstLetterNodeData());
+    assertFalse(after.hasFirstLetterRules());
+    assertNull(after.computeRawFirstLetterNodeData());
+  }
 }

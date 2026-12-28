@@ -55,6 +55,18 @@ public class GeneratedElement extends HTMLElementImpl {
   }
 
   @Override
+  @HideFromJS
+  public boolean hasFirstLetterRules() {
+    return false;
+  }
+
+  @Override
+  @HideFromJS
+  public NodeData computeRawFirstLetterNodeData() {
+    return null;
+  }
+
+  @Override
   public NodeImpl[] getChildrenArray() {
     synchronized (this) {
       if (this.cachedChildren != null) {

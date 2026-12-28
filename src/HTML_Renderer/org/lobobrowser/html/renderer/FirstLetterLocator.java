@@ -27,6 +27,7 @@ import java.util.Set;
 
 import org.lobobrowser.html.domimpl.DocumentFragmentImpl;
 import org.lobobrowser.html.domimpl.FirstLetterElement;
+import org.lobobrowser.html.domimpl.GeneratedElement;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.NodeImpl;
 import org.lobobrowser.html.style.RenderState;
@@ -141,7 +142,8 @@ final class FirstLetterLocator {
   }
 
   static boolean isEligibleBlockContainer(final NodeImpl node) {
-    if (!(node instanceof HTMLElementImpl) || (node instanceof FirstLetterElement)) {
+    if (!(node instanceof HTMLElementImpl) || (node instanceof FirstLetterElement)
+        || (node instanceof GeneratedElement)) {
       return false;
     }
     final HTMLElementImpl el = (HTMLElementImpl) node;
