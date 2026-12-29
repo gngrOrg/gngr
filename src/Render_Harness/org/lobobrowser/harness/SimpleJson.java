@@ -20,6 +20,7 @@
 package org.lobobrowser.harness;
 
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -224,7 +225,7 @@ public final class SimpleJson {
           break;
         default:
           if (c < 0x20) {
-            sb.append(String.format("\\u%04x", (int) c));
+            sb.append("\\u").append(HexFormat.of().toHexDigits(c));
           } else {
             sb.append(c);
           }

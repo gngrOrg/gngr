@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.javatuples.Pair;
@@ -157,7 +156,7 @@ public class PermissionSystem {
     }
 
     public List<Entry<String, PermissionRow>> getRows() {
-      return requestHostMap.entrySet().stream().collect(Collectors.toList());
+      return requestHostMap.entrySet().stream().toList();
     }
 
     public PermissionRow getHeaderRow() {
@@ -173,7 +172,7 @@ public class PermissionSystem {
           final Optional<PermissionRow> headerRowOpt,
           final Optional<PermissionRow> fallbackRowOpt, final boolean hostCanBeUndecidable) {
         this.requestHost = requestHost;
-        final List<PermissionCell> hostParentList = headerRowOpt.map(r -> r.hostCell).stream().collect(Collectors.toList());
+        final List<PermissionCell> hostParentList = headerRowOpt.map(r -> r.hostCell).stream().toList();
         final Permission hostPermission = initialRequestPermissions.getValue0();
         final Permission[] kindPermissions = initialRequestPermissions.getValue1();
         hostCell = new PermissionCell(Optional.empty(), hostPermission, hostParentList, fallbackRowOpt.map(r -> r.hostCell),

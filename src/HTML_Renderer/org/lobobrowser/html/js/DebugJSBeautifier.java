@@ -11,6 +11,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -149,11 +150,7 @@ public final class DebugJSBeautifier {
     try {
       final MessageDigest md = MessageDigest.getInstance("SHA-256");
       final byte[] digest = md.digest(input.getBytes(StandardCharsets.UTF_8));
-      final StringBuilder hex = new StringBuilder(8);
-      for (int i = 0; i < 4; i++) {
-        hex.append(String.format("%02x", digest[i] & 0xff));
-      }
-      return hex.toString();
+      return HexFormat.of().formatHex(digest, 0, 4);
     } catch (final NoSuchAlgorithmException err) {
       return Integer.toHexString(input.hashCode());
     }

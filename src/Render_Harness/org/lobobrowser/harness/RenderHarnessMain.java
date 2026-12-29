@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.HexFormat;
 import java.util.Base64;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -103,11 +104,7 @@ public final class RenderHarnessMain {
     if (grinderKey == null || grinderKey.isEmpty()) {
       final byte[] randomBytes = new byte[32];
       new SecureRandom().nextBytes(randomBytes);
-      final StringBuilder sb = new StringBuilder();
-      for (byte b : randomBytes) {
-        sb.append(String.format("%02x", b));
-      }
-      grinderKey = sb.toString();
+      grinderKey = HexFormat.of().formatHex(randomBytes);
       System.err.println("Notice: No grinder key specified. Using generated key: " + grinderKey);
     }
 

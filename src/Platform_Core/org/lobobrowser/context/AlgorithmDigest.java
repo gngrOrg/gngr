@@ -6,7 +6,6 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 final class AlgorithmDigest implements Comparable<AlgorithmDigest> {
 
@@ -76,8 +75,7 @@ final class AlgorithmDigest implements Comparable<AlgorithmDigest> {
   public static List<AlgorithmDigest> strongestAlgDigests(final List<AlgorithmDigest> hashes) {
     Collections.sort(hashes, (a, b) -> a.compareTo(b));
     final Integer strongest = hashes.get(0).strength;
-    final List<AlgorithmDigest> result = hashes.stream().filter((h) -> h.strength == strongest)
-        .collect(Collectors.toList());
+    final List<AlgorithmDigest> result = hashes.stream().filter((h) -> h.strength == strongest).toList();
     return result;
   }
 
