@@ -73,7 +73,7 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
     setBorder(plainBorder);
 
     permissionResult = cell.getEffectivePermission();
-    assert (permissionResult.permission.isDecided());
+    assert (permissionResult.permission().isDecided());
 
     setHorizontalAlignment(alignRight ? SwingConstants.RIGHT : SwingConstants.CENTER);
     addMouseMotionListener(this);
@@ -83,8 +83,8 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
   }
 
   private void updateBackground() {
-    final boolean isDefault = permissionResult.isDefault;
-    setBackground(switch (permissionResult.permission) {
+    final boolean isDefault = permissionResult.isDefault();
+    setBackground(switch (permissionResult.permission()) {
     case Allow -> isDefault ? LIGHT_GREEN_OPAQUE : GREEN_OPAQUE;
     case Deny -> isDefault ? LIGHT_RED_OPAQUE : RED_OPAQUE;
     case Undecided -> throw new RuntimeException("Unexpected undecided state");
@@ -104,7 +104,7 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
     super.paintComponent(g);
 
     if (mouseIn) {
-      if (permissionResult.isDefault || !canBeUndecidable) {
+      if (permissionResult.isDefault() || !canBeUndecidable) {
         g.setColor(mouseOnLeft ? RED_TRANSPARENT : GREEN_TRANSPARENT);
         final int leftEdge = mouseOnLeft ? 0 : getWidth() / 2;
         final int rightEdge = mouseOnLeft ? getWidth() / 2 : getWidth();
@@ -151,7 +151,7 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
       repaint();
     } else if (e.getID() == MouseEvent.MOUSE_CLICKED) {
       assert (mouseIn);
-      if (!permissionResult.isDefault && canBeUndecidable) {
+      if (!permissionResult.isDefault() && canBeUndecidable) {
         cell.setPermission(Permission.Undecided);
       } else {
         if (mouseOnLeft) {

@@ -23,15 +23,7 @@ public class PermissionSystem {
     }
   }
 
-  static final class PermissionResult {
-    final Permission permission;
-    final boolean isDefault;
-
-    public PermissionResult(final Permission permission, final boolean isDefault) {
-      this.permission = permission;
-      this.isDefault = isDefault;
-    }
-
+  record PermissionResult(Permission permission, boolean isDefault) {
     public PermissionResult makeDefault() {
       return new PermissionResult(permission, true);
     }
@@ -214,14 +206,14 @@ public class PermissionSystem {
       }
 
       public boolean isUnsecuredHTTPPermitted() {
-        return requestCells[RequestKind.UnsecuredHTTP.ordinal()].getEffectivePermission().permission == Permission.Allow;
+        return requestCells[RequestKind.UnsecuredHTTP.ordinal()].getEffectivePermission().permission() == Permission.Allow;
       }
 
       public void dump() {
         Arrays.stream(requestCells).forEach(c -> {
           final PermissionResult permissionResult = c.getEffectivePermission();
-          final String permStr = permissionResult.permission.toString().substring(0, 1);
-          final String permFmtStr = permissionResult.isDefault ? " " + permStr + " " : "[" + permStr + "]";
+          final String permStr = permissionResult.permission().toString().substring(0, 1);
+          final String permFmtStr = permissionResult.isDefault() ? " " + permStr + " " : "[" + permStr + "]";
           System.out.print(String.format(" %s%d", permFmtStr, c.parentCells.size()));
         });
       }
@@ -230,8 +222,8 @@ public class PermissionSystem {
         StringBuilder rowPermissionState = new StringBuilder();
         Arrays.stream(requestCells).forEach(c -> {
           final PermissionResult permissionResult = c.getEffectivePermission();
-          final String permStr = permissionResult.permission.toString().substring(0, 1);
-          final String permFmtStr = permissionResult.isDefault ? " " + permStr + " " : "[" + permStr + "]";
+          final String permStr = permissionResult.permission().toString().substring(0, 1);
+          final String permFmtStr = permissionResult.isDefault() ? " " + permStr + " " : "[" + permStr + "]";
           rowPermissionState.append(permFmtStr);
         });
         return rowPermissionState.toString();
@@ -287,9 +279,9 @@ public class PermissionSystem {
           } else {
             return grandParentCellOpt
                 .map(PermissionCell::getEffectivePermission)
-                .filter(gp -> !gp.isDefault)
-                .map(gp -> gp.permission)
-                .or(() -> fallbackCellOpt.map(c -> c.getEffectivePermission().permission))
+                .filter(gp -> !gp.isDefault())
+                .map(PermissionResult::permission)
+                .or(() -> fallbackCellOpt.map(c -> c.getEffectivePermission().permission()))
                 .orElse(Permission.Undecided);
           }
         }
@@ -297,7 +289,7 @@ public class PermissionSystem {
         private boolean parentExistsFor(final Permission permission) {
           return parentCells.stream().anyMatch(cell -> {
             final PermissionResult effectivePermission = cell.getEffectivePermission();
-            return (effectivePermission.permission == permission) && !effectivePermission.isDefault;
+            return (effectivePermission.permission() == permission) && !effectivePermission.isDefault();
           });
         }
 

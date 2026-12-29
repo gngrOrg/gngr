@@ -262,15 +262,7 @@ final class FlexLayoutSolver {
     }
   }
 
-  static final class FlexLine {
-    final int startIndex;
-    final int endIndex;
-
-    FlexLine(final int startIndex, final int endIndex) {
-      this.startIndex = startIndex;
-      this.endIndex = endIndex;
-    }
-
+  record FlexLine(int startIndex, int endIndex) {
     int size() {
       return this.endIndex - this.startIndex;
     }
@@ -319,15 +311,7 @@ final class FlexLayoutSolver {
     }
   }
 
-  static final class StaticPosition {
-    final int x;
-    final int y;
-
-    StaticPosition(final int x, final int y) {
-      this.x = x;
-      this.y = y;
-    }
-  }
+  record StaticPosition(int x, int y) {}
 
   private FlexLayoutSolver() {
   }
@@ -400,7 +384,7 @@ final class FlexLayoutSolver {
       int maxLineOuter = 0;
       for (final FlexLine line : lines) {
         int lineSum = 0;
-        for (int i = line.startIndex; i < line.endIndex; i++) {
+        for (int i = line.startIndex(); i < line.endIndex(); i++) {
           lineSum += outerHypotheticalMain[i];
         }
         if (line.size() > 1) {
@@ -414,7 +398,7 @@ final class FlexLayoutSolver {
 
     final int[] resolved = new int[n];
     for (final FlexLine line : lines) {
-      resolveLineMainSizes(items, line.startIndex, line.endIndex, containerMain, container.mainGap,
+      resolveLineMainSizes(items, line.startIndex(), line.endIndex(), containerMain, container.mainGap,
           minMain, maxMain, hypotheticalMain, outerExtraMain, resolved);
     }
 
@@ -789,7 +773,7 @@ final class FlexLayoutSolver {
       boolean hasBl = false;
       int maxAscent = Integer.MIN_VALUE;
       int maxDescent = Integer.MIN_VALUE;
-      for (int i = line.startIndex; i < line.endIndex; i++) {
+      for (int i = line.startIndex(); i < line.endIndex(); i++) {
         if (isBaseline[i]) {
           hasBl = true;
           maxAscent = Math.max(maxAscent, baselineFromCrossStart[i]);
@@ -808,7 +792,7 @@ final class FlexLayoutSolver {
       for (int l = 0; l < lineCount; l++) {
         final FlexLine line = lines.get(l);
         int maxNonBaselineOuter = 0;
-        for (int i = line.startIndex; i < line.endIndex; i++) {
+        for (int i = line.startIndex(); i < line.endIndex(); i++) {
           if (!isBaseline[i]) {
             maxNonBaselineOuter = Math.max(maxNonBaselineOuter, outerHypoCross[i]);
           }
@@ -869,7 +853,7 @@ final class FlexLayoutSolver {
       final FlexLine line = lines.get(l);
       int lineTotalOuterMain = 0;
       int mainAutoCount = 0;
-      for (int i = line.startIndex; i < line.endIndex; i++) {
+      for (int i = line.startIndex(); i < line.endIndex(); i++) {
         final ItemSpec item = items.get(i);
         lineTotalOuterMain += resolvedMain[i] + outerExtraMain[i];
         if (item.marginMainStartAuto) {
@@ -888,7 +872,7 @@ final class FlexLayoutSolver {
       int autoIdx = 0;
       int runningMain = 0;
 
-      for (int i = line.startIndex; i < line.endIndex; i++) {
+      for (int i = line.startIndex(); i < line.endIndex(); i++) {
         final ItemSpec item = items.get(i);
         final AlignSelf effectiveAlign = effectiveAligns[i];
         final boolean hasCrossAuto = hasCrossAutos[i];
@@ -910,7 +894,7 @@ final class FlexLayoutSolver {
           flowMainPos = runningMain + addStart;
           runningMain += addStart + outerMain + addEnd + container.mainGap;
         } else {
-          final int mainOffset = computeJustifyOffset(container.justifyContent, i - line.startIndex, line.size(),
+          final int mainOffset = computeJustifyOffset(container.justifyContent, i - line.startIndex(), line.size(),
               remainingMain, container.mainReverse);
           flowMainPos = runningMain + mainOffset;
           runningMain += outerMain + container.mainGap;

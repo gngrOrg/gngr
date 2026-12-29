@@ -36,7 +36,6 @@ import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-import org.javatuples.Pair;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.security.StoreHostPermission;
 import org.lobobrowser.store.StorageManager;
@@ -53,7 +52,9 @@ public class CookieStore {
 
   private static final Logger logger = Logger.getLogger(CookieStore.class.getName());
 
-  private final Map<String, Map<Pair<String, String>, CookieValue>> transientMapByHost = new HashMap<>();
+  private record CookieKey(String name, String path) {}
+
+  private final Map<String, Map<CookieKey, CookieValue>> transientMapByHost = new HashMap<>();
   private final Supplier<UserDataStore> dataStoreSupplier;
 
   private CookieStore() {
@@ -114,7 +115,7 @@ public class CookieStore {
         hostMap = new HashMap<>(2);
         this.transientMapByHost.put(domainTL, hostMap);
       }
-      hostMap.put(new Pair<>(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
+      hostMap.put(new CookieKey(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
     }
     expiresLongOpt.ifPresent(expiresLong -> {
       final UserDataStore dataStore = this.dataStoreSupplier.get();
@@ -183,7 +184,7 @@ public class CookieStore {
     final boolean secureProtocol = "https".equalsIgnoreCase(protocol);
     final boolean liflag = logger.isLoggable(Level.INFO);
     // final Set<String> transientCookieNames = new HashSet<>();
-    final var transientCookieNames = new HashSet<Pair<String, String>>();
+    final var transientCookieNames = new HashSet<CookieKey>();
     final List<CookieValue> selectedCookies = new LinkedList<>();
     synchronized (this) {
       final var hostMap = this.transientMapByHost.get(hostNameTL);
@@ -227,7 +228,7 @@ public class CookieStore {
           storedCookie.isSecure(),
           storedCookie.isHttpOnly(),
           storedCookie.getCreationTime());
-      if (!transientCookieNames.contains(new Pair<>(cookieName, cookieValue.getPath()))) {
+      if (!transientCookieNames.contains(new CookieKey(cookieName, cookieValue.getPath()))) {
         if (cookieValue.isExpired()) {
           if (logger.isLoggable(Level.INFO)) {
             logger.info("getCookiesStrict(): Cookie " + cookieName + " from " + hostNameTL + " expired: " + cookieValue.getExpires());
@@ -241,7 +242,7 @@ public class CookieStore {
               hostMap = new HashMap<>();
               this.transientMapByHost.put(hostNameTL, hostMap);
             }
-            hostMap.put(new Pair<>(cookieName, cookieValue.getPath()), cookieValue);
+            hostMap.put(new CookieKey(cookieName, cookieValue.getPath()), cookieValue);
           }
           if (pathMatch(cookieValue.getPath(), path)) {
             if (cookieValue.checkSecure(secureProtocol)) {

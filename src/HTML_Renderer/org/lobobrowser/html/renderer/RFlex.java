@@ -895,7 +895,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
           if (isRow && !mainResult.lines.isEmpty()) {
             final FlexLayoutSolver.FlexLine firstLine = mainResult.lines.get(crossReverse ? (mainResult.lines.size() - 1) : 0);
             if (isBaselineParticipant != null) {
-              for (int i = firstLine.startIndex; i < firstLine.endIndex; i++) {
+              for (int i = firstLine.startIndex(); i < firstLine.endIndex(); i++) {
                 if (isBaselineParticipant[i]) {
                   chosen = this.flexItems.get(i);
                   break;
@@ -903,7 +903,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
               }
             }
             if (chosen == null) {
-              chosen = this.flexItems.get(firstLine.startIndex);
+              chosen = this.flexItems.get(firstLine.startIndex());
             }
           } else {
             chosen = this.flexItems.get(0);

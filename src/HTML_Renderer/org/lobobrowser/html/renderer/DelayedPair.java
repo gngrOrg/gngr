@@ -416,8 +416,8 @@ public class DelayedPair {
           child.getHeight(),
           this.flexStaticPos.alignSelf);
       tp = computeStaticPositionPoint(parent,
-          this.flexStaticPos.padLeft + staticPos.x,
-          this.flexStaticPos.padTop + staticPos.y);
+          this.flexStaticPos.padLeft + staticPos.x(),
+          this.flexStaticPos.padTop + staticPos.y());
     } else if (precomputedStaticTp != null) {
       tp = precomputedStaticTp;
     } else {
