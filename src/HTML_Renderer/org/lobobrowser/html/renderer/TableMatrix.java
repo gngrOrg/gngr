@@ -397,7 +397,7 @@ final class TableMatrix {
     }
 
     int getCellBorderRightMost() {
-      return getCSSInsets(getLeftMostCell().getActualCell().getRenderState()).right;
+      return getCSSInsets(getRightMostCell().getActualCell().getRenderState()).right;
     }
 
     int getCellBorderLeftMost() {
