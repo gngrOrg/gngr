@@ -20,7 +20,7 @@
  */
 package org.lobobrowser.html.renderer;
 
-class CombinedFloatingBounds implements FloatingBounds {
+final class CombinedFloatingBounds implements FloatingBounds {
   private final FloatingBounds floatBounds1;
   private final FloatingBounds floatBounds2;
 

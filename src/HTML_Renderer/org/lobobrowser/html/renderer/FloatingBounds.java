@@ -20,7 +20,7 @@
  */
 package org.lobobrowser.html.renderer;
 
-interface FloatingBounds {
+sealed interface FloatingBounds permits CombinedFloatingBounds, FloatingViewportBounds, ShiftedFloatingBounds {
   /**
    * The offset from the left at the given Y, not counting insets.
    */

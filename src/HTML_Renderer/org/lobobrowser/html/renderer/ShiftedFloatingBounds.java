@@ -20,7 +20,7 @@
  */
 package org.lobobrowser.html.renderer;
 
-class ShiftedFloatingBounds implements FloatingBounds {
+final class ShiftedFloatingBounds implements FloatingBounds {
   private final FloatingBounds prevBounds;
   private final int shiftLeft;
   private final int shiftRight;

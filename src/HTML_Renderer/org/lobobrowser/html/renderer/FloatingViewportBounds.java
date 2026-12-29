@@ -20,7 +20,7 @@
  */
 package org.lobobrowser.html.renderer;
 
-class FloatingViewportBounds implements FloatingBounds {
+final class FloatingViewportBounds implements FloatingBounds {
   private final FloatingBounds prevBounds;
   private final boolean leftFloat;
   private final int y;
