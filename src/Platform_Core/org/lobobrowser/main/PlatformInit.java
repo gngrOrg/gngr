@@ -365,7 +365,7 @@ public class PlatformInit {
       System.exit(1);
       return false;
     }
-    try {
+    try (relStream) {
       relProps.load(relStream);
       final String dateStr = relProps.getProperty(RELEASE_VERSION_RELEASE_DATE);
       final SimpleDateFormat yyyyMMDDFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
@@ -383,12 +383,6 @@ public class PlatformInit {
       e.printStackTrace();
       System.exit(1);
       return false;
-    } finally {
-      try {
-        relStream.close();
-      } catch (final IOException ioe) {
-        ioe.printStackTrace();
-      }
     }
   }
 

@@ -121,7 +121,7 @@ public class Strings {
   }
 
   public static boolean isBlank(final String text) {
-    return (text == null) || "".equals(text);
+    return (text == null) || text.isBlank();
   }
 
   public static int countLines(final String text) {

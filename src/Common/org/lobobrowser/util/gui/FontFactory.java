@@ -70,7 +70,7 @@ public class FontFactory {
       throw new IllegalArgumentException("maxCacheSize cannot be negative: " + maxCacheSize);
     }
     this.maxCacheSize = maxCacheSize;
-    this.fontMap = new LinkedHashMap<FontKey, Font>(64, 0.75f, true) {
+    this.fontMap = new LinkedHashMap<>(64, 0.75f, true) {
       private static final long serialVersionUID = 1L;
 
       @Override

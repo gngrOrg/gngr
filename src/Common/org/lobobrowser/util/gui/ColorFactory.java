@@ -207,7 +207,7 @@ public class ColorFactory {
       throw new IllegalArgumentException("maxCacheSize cannot be negative: " + maxCacheSize);
     }
     this.maxCacheSize = maxCacheSize;
-    this.colorCache = new LinkedHashMap<String, Color>(64, 0.75f, true) {
+    this.colorCache = new LinkedHashMap<>(64, 0.75f, true) {
       private static final long serialVersionUID = 1L;
 
       @Override
