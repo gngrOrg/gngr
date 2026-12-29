@@ -159,7 +159,7 @@ final class FloatingViewportBounds implements FloatingBounds {
     }
     final FloatingBounds prev = this.prevBounds;
     if (prev != null) {
-      final int pcy = prev.getRightClearY(y);
+      final int pcy = prev.getLeftClearY(y);
       if (pcy > cleary) {
         cleary = pcy;
       }
