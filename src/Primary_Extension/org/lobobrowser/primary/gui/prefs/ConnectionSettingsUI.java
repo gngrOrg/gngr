@@ -201,17 +201,12 @@ public class ConnectionSettingsUI extends AbstractSettingsUI {
 
   private void loadSettings() {
     final ConnectionSettings settings = this.settings;
-    switch (settings.getProxyType()) {
-    case DIRECT:
-      this.noProxyRadioButton.setSelected(true);
-      break;
-    case HTTP:
-      this.httpProxyRadioButton.setSelected(true);
-      break;
-    case SOCKS:
-      this.socksProxyRadioButton.setSelected(true);
-      break;
-    }
+    final var selectedButton = switch (settings.getProxyType()) {
+    case DIRECT -> this.noProxyRadioButton;
+    case HTTP -> this.httpProxyRadioButton;
+    case SOCKS -> this.socksProxyRadioButton;
+    };
+    selectedButton.setSelected(true);
     this.authenticatedCheckBox.setSelected(settings.isAuthenticated());
     this.userNameField.setValue(settings.getUserName());
     this.passwordField.setValue(settings.getPassword());

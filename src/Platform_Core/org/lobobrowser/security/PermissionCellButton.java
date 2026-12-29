@@ -84,16 +84,11 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
 
   private void updateBackground() {
     final boolean isDefault = permissionResult.isDefault;
-    switch (permissionResult.permission) {
-    case Allow:
-      setBackground(isDefault ? LIGHT_GREEN_OPAQUE : GREEN_OPAQUE);
-      break;
-    case Deny:
-      setBackground(isDefault ? LIGHT_RED_OPAQUE : RED_OPAQUE);
-      break;
-    case Undecided:
-      throw new RuntimeException("Unexpected undecided state");
-    }
+    setBackground(switch (permissionResult.permission) {
+    case Allow -> isDefault ? LIGHT_GREEN_OPAQUE : GREEN_OPAQUE;
+    case Deny -> isDefault ? LIGHT_RED_OPAQUE : RED_OPAQUE;
+    case Undecided -> throw new RuntimeException("Unexpected undecided state");
+    });
     /*
      * if (state.isKnownState()) { switch (defaultState) { case Disabled:
      * setBorder(redCompoundBorder); break; case Enabled:

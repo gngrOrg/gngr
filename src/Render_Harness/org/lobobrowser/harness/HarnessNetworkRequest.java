@@ -135,22 +135,12 @@ public class HarnessNetworkRequest implements NetworkRequest {
     if (cp <= 0x20 || cp >= 0x7F) {
       return true;
     }
-    switch (cp) {
-      case '"':
-      case '<':
-      case '>':
-        return true;
-      case '{':
-      case '}':
-      case '|':
-      case '^':
-      case '`':
-        return isPath;
-      case '#':
-        return !isPath;
-      default:
-        return false;
-    }
+    return switch (cp) {
+    case '"', '<', '>' -> true;
+    case '{', '}', '|', '^', '`' -> isPath;
+    case '#' -> !isPath;
+    default -> false;
+    };
   }
 
   public static int getActiveRequestCount() {

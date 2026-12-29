@@ -931,28 +931,15 @@ final class FlexLayoutSolver {
             itemCrossOffset = container.crossReverse ? crossFree : 0;
           }
         } else {
-          switch (effectiveAlign) {
-          case FLEX_END:
-            itemCrossOffset = crossFree;
-            break;
-          case START:
-            itemCrossOffset = container.crossReverse ? crossFree : 0;
-            break;
-          case END:
-            itemCrossOffset = container.crossReverse ? 0 : crossFree;
-            break;
-          case CENTER:
-            itemCrossOffset = crossFree / 2;
-            break;
-          case BASELINE:
-            itemCrossOffset = isBaseline[i] ? (lineMaxBaselineAscent[l] - baselineFromCrossStart[i]) : 0;
-            break;
-          case FLEX_START:
-          case STRETCH:
-          default:
-            itemCrossOffset = 0;
-            break;
-          }
+          itemCrossOffset = switch (effectiveAlign) {
+          case FLEX_END -> crossFree;
+          case START -> container.crossReverse ? crossFree : 0;
+          case END -> container.crossReverse ? 0 : crossFree;
+          case CENTER -> crossFree / 2;
+          case BASELINE -> isBaseline[i] ? (lineMaxBaselineAscent[l] - baselineFromCrossStart[i]) : 0;
+          case FLEX_START, STRETCH -> 0;
+          default -> 0;
+          };
         }
         final int flowCrossPos = lineCrossPos[l] + itemCrossOffset;
 
@@ -974,91 +961,52 @@ final class FlexLayoutSolver {
 
   private static int computeAlignContentOffset(final AlignContent alignContent, final int index, final int count,
       final int remainingCross, final boolean crossReverse) {
-    final JustifyContent mapped;
-    switch (alignContent) {
-    case FLEX_END:
-      mapped = JustifyContent.FLEX_END;
-      break;
-    case START:
-      mapped = JustifyContent.START;
-      break;
-    case END:
-      mapped = JustifyContent.END;
-      break;
-    case CENTER:
-      mapped = JustifyContent.CENTER;
-      break;
-    case SPACE_BETWEEN:
-      mapped = JustifyContent.SPACE_BETWEEN;
-      break;
-    case SPACE_AROUND:
-      mapped = JustifyContent.SPACE_AROUND;
-      break;
-    case SPACE_EVENLY:
-      mapped = JustifyContent.SPACE_EVENLY;
-      break;
-    case STRETCH:
-    case FLEX_START:
-    default:
-      mapped = JustifyContent.FLEX_START;
-      break;
-    }
+    final JustifyContent mapped = switch (alignContent) {
+    case FLEX_END -> JustifyContent.FLEX_END;
+    case START -> JustifyContent.START;
+    case END -> JustifyContent.END;
+    case CENTER -> JustifyContent.CENTER;
+    case SPACE_BETWEEN -> JustifyContent.SPACE_BETWEEN;
+    case SPACE_AROUND -> JustifyContent.SPACE_AROUND;
+    case SPACE_EVENLY -> JustifyContent.SPACE_EVENLY;
+    case STRETCH, FLEX_START -> JustifyContent.FLEX_START;
+    };
     return computeJustifyOffset(mapped, index, count, remainingCross, crossReverse);
   }
 
   private static int computeJustifyOffset(final JustifyContent justify, final int index, final int count,
       final int remainingMain, final boolean reverse) {
-    switch (justify) {
-    case FLEX_END:
-      return remainingMain;
-    case START:
-      return reverse ? remainingMain : 0;
-    case END:
-      return reverse ? 0 : remainingMain;
-    case CENTER:
-      return remainingMain / 2;
-    case SPACE_BETWEEN:
-      if (count <= 1 || remainingMain <= 0) {
-        return 0;
-      }
-      return (int) Math.round(remainingMain * ((double) index / (count - 1)));
-    case SPACE_AROUND:
-      if (remainingMain <= 0) {
-        return remainingMain / 2;
-      }
-      return (int) Math.round(remainingMain * ((2.0 * index + 1.0) / (2.0 * count)));
-    case SPACE_EVENLY:
-      if (remainingMain <= 0) {
-        return remainingMain / 2;
-      }
-      return (int) Math.round(remainingMain * ((double) (index + 1) / (count + 1)));
-    case FLEX_START:
-    default:
-      return 0;
-    }
+    return switch (justify) {
+    case FLEX_END -> remainingMain;
+    case START -> reverse ? remainingMain : 0;
+    case END -> reverse ? 0 : remainingMain;
+    case CENTER -> remainingMain / 2;
+    case SPACE_BETWEEN -> (count <= 1 || remainingMain <= 0)
+        ? 0
+        : (int) Math.round(remainingMain * ((double) index / (count - 1)));
+    case SPACE_AROUND -> (remainingMain <= 0)
+        ? remainingMain / 2
+        : (int) Math.round(remainingMain * ((2.0 * index + 1.0) / (2.0 * count)));
+    case SPACE_EVENLY -> (remainingMain <= 0)
+        ? remainingMain / 2
+        : (int) Math.round(remainingMain * ((double) (index + 1) / (count + 1)));
+    case FLEX_START -> 0;
+    };
   }
 
   static AlignSelf resolveEffectiveAlign(final AlignSelf itemAlign, final AlignItems containerAlign) {
     if (itemAlign != AlignSelf.AUTO) {
       return itemAlign;
     }
-    switch (containerAlign) {
-    case FLEX_START:
-      return AlignSelf.FLEX_START;
-    case FLEX_END:
-      return AlignSelf.FLEX_END;
-    case START:
-      return AlignSelf.START;
-    case END:
-      return AlignSelf.END;
-    case CENTER:
-      return AlignSelf.CENTER;
-    case BASELINE:
-      return AlignSelf.BASELINE;
-    case STRETCH:
-    default:
-      return AlignSelf.STRETCH;
-    }
+    return switch (containerAlign) {
+    case FLEX_START -> AlignSelf.FLEX_START;
+    case FLEX_END -> AlignSelf.FLEX_END;
+    case START -> AlignSelf.START;
+    case END -> AlignSelf.END;
+    case CENTER -> AlignSelf.CENTER;
+    case BASELINE -> AlignSelf.BASELINE;
+    case STRETCH -> AlignSelf.STRETCH;
+    };
   }
 
   /**
@@ -1075,52 +1023,24 @@ final class FlexLayoutSolver {
     final int childCross = container.isRow ? childOuterHeight : childOuterWidth;
 
     final int freeMain = containerMain - childMain;
-    final int flowMainPos;
-    switch (container.justifyContent) {
-    case FLEX_END:
-      flowMainPos = freeMain;
-      break;
-    case START:
-      flowMainPos = container.mainReverse ? freeMain : 0;
-      break;
-    case END:
-      flowMainPos = container.mainReverse ? 0 : freeMain;
-      break;
-    case CENTER:
-    case SPACE_AROUND:
-    case SPACE_EVENLY:
-      flowMainPos = freeMain / 2;
-      break;
-    case SPACE_BETWEEN:
-    case FLEX_START:
-    default:
-      flowMainPos = 0;
-      break;
-    }
+    final int flowMainPos = switch (container.justifyContent) {
+    case FLEX_END -> freeMain;
+    case START -> container.mainReverse ? freeMain : 0;
+    case END -> container.mainReverse ? 0 : freeMain;
+    case CENTER, SPACE_AROUND, SPACE_EVENLY -> freeMain / 2;
+    case SPACE_BETWEEN, FLEX_START -> 0;
+    };
 
     final int freeCross = containerCross - childCross;
     final AlignSelf effectiveAlign = resolveEffectiveAlign(childAlignSelf, container.alignItems);
-    final int flowCrossPos;
-    switch (effectiveAlign) {
-    case FLEX_END:
-      flowCrossPos = freeCross;
-      break;
-    case START:
-      flowCrossPos = container.crossReverse ? freeCross : 0;
-      break;
-    case END:
-      flowCrossPos = container.crossReverse ? 0 : freeCross;
-      break;
-    case CENTER:
-      flowCrossPos = freeCross / 2;
-      break;
-    case STRETCH:
-    case BASELINE:
-    case FLEX_START:
-    default:
-      flowCrossPos = 0;
-      break;
-    }
+    final int flowCrossPos = switch (effectiveAlign) {
+    case FLEX_END -> freeCross;
+    case START -> container.crossReverse ? freeCross : 0;
+    case END -> container.crossReverse ? 0 : freeCross;
+    case CENTER -> freeCross / 2;
+    case STRETCH, BASELINE, FLEX_START -> 0;
+    default -> 0;
+    };
 
     final int physMainPos = container.mainReverse ? (containerMain - (flowMainPos + childMain)) : flowMainPos;
     final int physCrossPos = container.crossReverse ? (containerCross - (flowCrossPos + childCross)) : flowCrossPos;

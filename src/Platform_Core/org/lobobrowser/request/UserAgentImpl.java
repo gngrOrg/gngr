@@ -76,18 +76,12 @@ public class UserAgentImpl implements UserAgent {
     if (mode == null) {
       return "";
     }
-    switch (mode) {
-    case NONE:
-      return null;
-    case EMPTY:
-      return "";
-    case GNGR_VERSION:
-      return gngrVersionUserAgent;
-    case CUSTOM:
-      return customUserAgent != null ? customUserAgent : "";
-    default:
-      return "";
-    }
+    return switch (mode) {
+    case NONE -> null;
+    case EMPTY -> "";
+    case GNGR_VERSION -> gngrVersionUserAgent;
+    case CUSTOM -> customUserAgent != null ? customUserAgent : "";
+    };
   }
 
   @Override

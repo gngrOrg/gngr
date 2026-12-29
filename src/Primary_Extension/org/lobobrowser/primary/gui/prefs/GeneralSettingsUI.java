@@ -218,21 +218,13 @@ public class GeneralSettingsUI extends AbstractSettingsUI {
   private void loadSettings() {
     final GeneralSettings settings = this.settings;
     this.startupPagesStringListControl.setStrings(settings.getStartupURLs());
-    switch (settings.getUserAgentMode()) {
-    case NONE:
-      this.noneUserAgentRadioButton.setSelected(true);
-      break;
-    case GNGR_VERSION:
-      this.gngrVersionUserAgentRadioButton.setSelected(true);
-      break;
-    case CUSTOM:
-      this.customUserAgentRadioButton.setSelected(true);
-      break;
-    case EMPTY:
-    default:
-      this.emptyUserAgentRadioButton.setSelected(true);
-      break;
-    }
+    final JRadioButton selectedButton = switch (settings.getUserAgentMode()) {
+    case NONE -> this.noneUserAgentRadioButton;
+    case GNGR_VERSION -> this.gngrVersionUserAgentRadioButton;
+    case CUSTOM -> this.customUserAgentRadioButton;
+    case EMPTY -> this.emptyUserAgentRadioButton;
+    };
+    selectedButton.setSelected(true);
     this.customUserAgentField.setText(settings.getCustomUserAgent());
     this.updateUserAgentEnabling();
   }
@@ -246,22 +238,12 @@ public class GeneralSettingsUI extends AbstractSettingsUI {
   }
 
   void selectUserAgentModeForTest(final UserAgentMode mode) {
-    final JRadioButton button;
-    switch (mode) {
-    case NONE:
-      button = this.noneUserAgentRadioButton;
-      break;
-    case GNGR_VERSION:
-      button = this.gngrVersionUserAgentRadioButton;
-      break;
-    case CUSTOM:
-      button = this.customUserAgentRadioButton;
-      break;
-    case EMPTY:
-    default:
-      button = this.emptyUserAgentRadioButton;
-      break;
-    }
+    final JRadioButton button = switch (mode) {
+    case NONE -> this.noneUserAgentRadioButton;
+    case GNGR_VERSION -> this.gngrVersionUserAgentRadioButton;
+    case CUSTOM -> this.customUserAgentRadioButton;
+    case EMPTY -> this.emptyUserAgentRadioButton;
+    };
     button.doClick();
   }
 

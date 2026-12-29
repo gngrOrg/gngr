@@ -720,28 +720,24 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     final ParameterInfo paramInfo = event.getParamInfo();
     final RequestType requestType = event.getRequestType();
     switch (type) {
-    case PARENT:
+    case PARENT -> {
       final NavigatorFrame parent = this.getParentFrame();
       if (parent != null) {
         parent.navigate(url, method, paramInfo, TargetType.SELF, requestType, this);
       } else {
         this.navigateLocal(event);
       }
-      break;
-    case TOP:
+    }
+    case TOP -> {
       final NavigatorFrame top = this.getTopFrame();
       if (top == this) {
         this.navigateLocal(event);
       } else {
         top.navigate(url, method, paramInfo, TargetType.SELF, requestType, this);
       }
-      break;
-    case SELF:
-      this.navigateLocal(event);
-      break;
-    case BLANK:
-      this.open(url, method, paramInfo);
-      break;
+    }
+    case SELF -> this.navigateLocal(event);
+    case BLANK -> this.open(url, method, paramInfo);
     }
   }
 

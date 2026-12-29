@@ -158,26 +158,17 @@ public class ClientletRequestHandler extends AbstractRequestHandler {
 
   public static String getProgressMessage(final ProgressType progressType, final @NonNull URL url) {
     final String urlText = Urls.getNoRefForm(url);
-    switch (progressType) {
-    case CONNECTING:
+    return switch (progressType) {
+    case CONNECTING -> {
       final String host = url.getHost();
-      if ((host == null) || "".equals(host)) {
-        return "Opening " + urlText;
-      } else {
-        return "Contacting " + host;
-      }
-    case SENDING:
-      return "Sending data to " + urlText;
-    case WAITING_FOR_RESPONSE:
-      return "Waiting on " + urlText;
-    case CONTENT_LOADING:
-      return "Loading " + urlText;
-    case BUILDING:
-      return "Building " + urlText;
-    case DONE:
-      return "Processed " + urlText;
-    default:
-      return "[?]" + urlText;
+      yield ((host == null) || "".equals(host)) ? "Opening " + urlText : "Contacting " + host;
     }
+    case SENDING -> "Sending data to " + urlText;
+    case WAITING_FOR_RESPONSE -> "Waiting on " + urlText;
+    case CONTENT_LOADING -> "Loading " + urlText;
+    case BUILDING -> "Building " + urlText;
+    case DONE -> "Processed " + urlText;
+    default -> "[?]" + urlText;
+    };
   }
 }

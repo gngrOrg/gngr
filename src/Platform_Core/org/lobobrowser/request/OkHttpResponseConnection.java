@@ -70,25 +70,13 @@ final class OkHttpResponseConnection extends HttpURLConnection {
   }
 
   private static String formatStatusLine(final Protocol protocol, final int code, final String message) {
-    final String protocolText;
-    switch (protocol) {
-    case HTTP_1_0:
-      protocolText = "HTTP/1.0";
-      break;
-    case HTTP_1_1:
-      protocolText = "HTTP/1.1";
-      break;
-    case HTTP_2:
-    case H2_PRIOR_KNOWLEDGE:
-      protocolText = "HTTP/2.0";
-      break;
-    case HTTP_3:
-      protocolText = "HTTP/3.0";
-      break;
-    default:
-      protocolText = protocol.toString();
-      break;
-    }
+    final String protocolText = switch (protocol) {
+    case HTTP_1_0 -> "HTTP/1.0";
+    case HTTP_1_1 -> "HTTP/1.1";
+    case HTTP_2, H2_PRIOR_KNOWLEDGE -> "HTTP/2.0";
+    case HTTP_3 -> "HTTP/3.0";
+    default -> protocol.toString();
+    };
     if ((message != null) && !message.isEmpty()) {
       return protocolText + " " + code + " " + message;
     }

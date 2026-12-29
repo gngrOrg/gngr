@@ -63,18 +63,12 @@ public class JSURL extends AbstractScriptableDelegate {
   }
 
   private static int defaultPortForScheme(final String schemeLower) {
-    switch (schemeLower) {
-      case "http":
-      case "ws":
-        return 80;
-      case "https":
-      case "wss":
-        return 443;
-      case "ftp":
-        return 21;
-      default:
-        return -1;
-    }
+    return switch (schemeLower) {
+    case "http", "ws" -> 80;
+    case "https", "wss" -> 443;
+    case "ftp" -> 21;
+    default -> -1;
+    };
   }
 
   private static String toJavaURLScheme(final String schemeLower) {

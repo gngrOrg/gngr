@@ -41,14 +41,13 @@ public class ProgressBar extends JProgressBar {
 
   public void updateProgress(final ProgressType progressType, final int value, final int max) {
     switch (progressType) {
-    case NONE:
-    case DONE:
+    case NONE, DONE -> {
       this.setString("");
       this.setIndeterminate(false);
       this.setValue(0);
       this.setMaximum(0);
-      break;
-    default:
+    }
+    default -> {
       final int safeValue = Math.max(0, value);
       if (max < 0 || safeValue > max) {
         this.setIndeterminate(true);
@@ -64,7 +63,7 @@ public class ProgressBar extends JProgressBar {
           this.setString(percent + "%");
         }
       }
-      break;
+    }
     }
   }
 

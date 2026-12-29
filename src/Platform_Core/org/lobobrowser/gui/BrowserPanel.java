@@ -554,23 +554,13 @@ public class BrowserPanel extends JPanel implements NavigatorWindow, BrowserWind
       final NavigatorEvent ne = (NavigatorEvent) event;
       final NavigatorWindowListener nwl = (NavigatorWindowListener) listener;
       switch (ne.getEventType()) {
-      case DOCUMENT_ACCESSED:
-        nwl.documentAccessed((NavigatorWindowEvent) ne);
-        break;
-      case DOCUMENT_RENDERING:
-        nwl.documentRendering((NavigatorWindowEvent) ne);
-        break;
-      case PROGRESS_UPDATED:
-        nwl.progressUpdated((NavigatorProgressEvent) ne);
-        break;
-      case STATUS_UPDATED:
-        nwl.statusUpdated((NavigatorWindowEvent) ne);
-        break;
-      case DEFAULT_STATUS_UPDATED:
-        nwl.defaultStatusUpdated((NavigatorWindowEvent) ne);
-        break;
-      default:
-        break;
+      case DOCUMENT_ACCESSED -> nwl.documentAccessed((NavigatorWindowEvent) ne);
+      case DOCUMENT_RENDERING -> nwl.documentRendering((NavigatorWindowEvent) ne);
+      case PROGRESS_UPDATED -> nwl.progressUpdated((NavigatorProgressEvent) ne);
+      case STATUS_UPDATED -> nwl.statusUpdated((NavigatorWindowEvent) ne);
+      case DEFAULT_STATUS_UPDATED -> nwl.defaultStatusUpdated((NavigatorWindowEvent) ne);
+      default -> {
+      }
       }
     }
   }
