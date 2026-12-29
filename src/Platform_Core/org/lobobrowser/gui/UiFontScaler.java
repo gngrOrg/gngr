@@ -195,11 +195,10 @@ public final class UiFontScaler {
     if ((root == null) || (root instanceof FramePanel)) {
       return;
     }
-    if (root instanceof JComponent) {
-      ((JComponent) root).updateUI();
+    if (root instanceof JComponent jc) {
+      jc.updateUI();
     }
-    if (root instanceof JMenu) {
-      final JMenu menu = (JMenu) root;
+    if (root instanceof JMenu menu) {
       final JPopupMenu popup = menu.getPopupMenu();
       if (popup != null) {
         updateChromeTreeUI(popup);
@@ -211,15 +210,14 @@ public final class UiFontScaler {
         }
       }
     } else {
-      if (root instanceof JComboBox) {
-        final JComboBox<?> combo = (JComboBox<?>) root;
+      if (root instanceof JComboBox<?> combo) {
         final ComboBoxEditor editor = combo.getEditor();
         if (combo.isEditable() && (editor != null)) {
           updateChromeTreeUI(editor.getEditorComponent());
         }
       }
-      if (root instanceof Container) {
-        final Component[] children = ((Container) root).getComponents();
+      if (root instanceof Container container) {
+        final Component[] children = container.getComponents();
         if (children != null) {
           for (final Component child : children) {
             updateChromeTreeUI(child);
@@ -242,9 +240,9 @@ public final class UiFontScaler {
     final int count = bar.getComponentCount();
     for (int i = 0; i < count; i++) {
       Component child = bar.getComponent(i);
-      if ((child instanceof FillerComponent) && (((Container) child).getComponentCount() > 0)) {
+      if ((child instanceof FillerComponent filler) && (filler.getComponentCount() > 0)) {
         // FillerComponent overrides preferred size to (0,0), so measure its wrapped component.
-        child = ((Container) child).getComponent(0);
+        child = filler.getComponent(0);
       }
       final Dimension pref = child.getPreferredSize();
       if ((pref != null) && (pref.height > maxChildHeight)) {

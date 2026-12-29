@@ -50,8 +50,7 @@ public class SwingTasks {
     final int count = component.getComponentCount();
     for (int i = 0; i < count; i++) {
       final Component child = component.getComponent(i);
-      if (child instanceof JComponent) {
-        final JComponent jchild = (JComponent) child;
+      if (child instanceof JComponent jchild) {
         if (enabled) {
           final Boolean nestedEnabling = (Boolean) jchild.getClientProperty(NESTED_ENABLING);
           if ((nestedEnabling == null) || nestedEnabling.booleanValue()) {

@@ -125,13 +125,11 @@ public class DefaultWindowFactory implements WindowFactory {
     }
     synchronized (this) {
       for (final Frame frame : this.frames) {
-        if ((frame instanceof DefaultBrowserWindow) && frame.isDisplayable()) {
-          final DefaultBrowserWindow dbw = (DefaultBrowserWindow) frame;
+        if ((frame instanceof DefaultBrowserWindow dbw) && frame.isDisplayable()) {
           final WindowCallback wc = dbw.getWindowCallback();
-          if (wc instanceof NavigatorWindowImpl) {
-            if (((NavigatorWindowImpl) wc).getTabTreeModel().getTabByWindowId(windowId) != null) {
-              return dbw;
-            }
+          if ((wc instanceof NavigatorWindowImpl impl)
+              && (impl.getTabTreeModel().getTabByWindowId(windowId) != null)) {
+            return dbw;
           }
         }
       }

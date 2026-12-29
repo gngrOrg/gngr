@@ -294,8 +294,7 @@ public class ClientletResponseImpl implements ClientletResponse {
   public void ensureReachedEOF() throws IOException {
     // Don't get cached inputStream - could be null here.
     final InputStream in = this.getInputStream();
-    if (in instanceof RecordedInputStream) {
-      final RecordedInputStream rin = (RecordedInputStream) in;
+    if (in instanceof RecordedInputStream rin) {
       if (!rin.hasReachedEOF()) {
         rin.consumeToEOF();
       }
@@ -306,8 +305,7 @@ public class ClientletResponseImpl implements ClientletResponse {
     // Should call ensureReachedEOF() which will also ensure
     // inputStream is not null.
     final InputStream in = this.inputStream;
-    if (in instanceof RecordedInputStream) {
-      final RecordedInputStream rin = (RecordedInputStream) in;
+    if (in instanceof RecordedInputStream rin) {
       if (rin.hasReachedEOF()) {
         try {
           return rin.getBytesRead();

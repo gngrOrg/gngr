@@ -216,26 +216,24 @@ public class ExtensionImpl implements NavigatorExtension {
   }
 
   private static String getExceptionMeaning(final java.net.URL url, final Throwable exception) {
-    if (exception instanceof org.lobobrowser.clientlet.JavaVersionException) {
-      final JavaVersionException jve = (JavaVersionException) exception;
+    if (exception instanceof JavaVersionException jve) {
       return "This exception is thrown when the content expects the user's Java Virtual Machine "
           + "to be more up to date than it currently is. In this case the content is " + "expecting version " + jve.getExpectingVersion()
           + " whereas the version running " + "the browser is " + System.getProperty("java.version") + ".";
-    } else if (exception instanceof NavigatorVersionException) {
-      final NavigatorVersionException nve = (NavigatorVersionException) exception;
+    } else if (exception instanceof NavigatorVersionException nve) {
       return "This exception is thrown when the content expects the browser version "
           + "to be more up to date than it currently is. In this case the content is " + "expecting version " + nve.getExpectingVersion()
           + " whereas the user agent " + "version is " + UserAgentImpl.getInstance().getVersion() + ".";
     } else {
       Throwable cause = exception;
-      if (exception instanceof ClientletException) {
-        cause = ((ClientletException) exception).getCause();
+      if (exception instanceof ClientletException ce) {
+        cause = ce.getCause();
         if (cause == null) {
           // oops
           cause = exception;
         }
-      } else if (exception instanceof java.lang.reflect.InvocationTargetException) {
-        cause = ((java.lang.reflect.InvocationTargetException) exception).getCause();
+      } else if (exception instanceof java.lang.reflect.InvocationTargetException ite) {
+        cause = ite.getCause();
       }
       if (cause instanceof java.net.MalformedURLException) {
         return "A URL or URI was not formatted correctly.";

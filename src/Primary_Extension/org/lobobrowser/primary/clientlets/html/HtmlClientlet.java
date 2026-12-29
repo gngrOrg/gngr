@@ -396,8 +396,7 @@ public final class HtmlClientlet implements Clientlet {
 
     public void nodeLoaded(final NodeImpl node) {
       // We can expect this to occur only in the parser thread.
-      if (node instanceof HTMLElement) {
-        final HTMLElement element = (HTMLElement) node;
+      if (node instanceof HTMLElement element) {
         final String tagName = element.getTagName();
         if ("meta".equalsIgnoreCase(tagName)) {
           final String httpEquiv = element.getAttribute("http-equiv");
@@ -457,8 +456,7 @@ public final class HtmlClientlet implements Clientlet {
     }
 
     private final static boolean mayBeVisibleElement(final NodeImpl node) {
-      if (node instanceof HTMLElement) {
-        final HTMLElement element = (HTMLElement) node;
+      if (node instanceof HTMLElement element) {
         final boolean visible = !NON_VISIBLE_ELEMENTS.contains(element.getTagName().toLowerCase());
         if (visible && logger.isLoggable(Level.INFO)) {
           logger.info("mayBeVisibleElement(): Found possibly visible element: " + element.getTagName());

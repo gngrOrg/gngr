@@ -76,8 +76,8 @@ public class GeneratedElement extends HTMLElementImpl {
       final int baseDepth = computeBaseQuoteDepth();
       int localDepth = 0;
       for (final var c : content) {
-        if (c instanceof TermIdent) {
-          final String ident = ((TermIdent) c).getValue();
+        if (c instanceof TermIdent ti) {
+          final String ident = ti.getValue();
           if ("open-quote".equalsIgnoreCase(ident)) {
             final String q = resolveQuote(true, baseDepth + localDepth);
             localDepth++;
@@ -91,12 +91,11 @@ public class GeneratedElement extends HTMLElementImpl {
           } else if ("no-close-quote".equalsIgnoreCase(ident)) {
             localDepth--;
           }
-        } else if (c instanceof TermString) {
-          appendTextChild(nodeList, ((TermString) c).getValue());
+        } else if (c instanceof TermString ts) {
+          appendTextChild(nodeList, ts.getValue());
         } else if (c instanceof TermURI) {
           // TODO
-        } else if (c instanceof TermFunction) {
-          final TermFunction f = (TermFunction) c;
+        } else if (c instanceof TermFunction f) {
           if (f.getFunctionName().equals("attr")) {
             final var params = f.getValue();
             if (params.size() > 0) {
@@ -127,8 +126,8 @@ public class GeneratedElement extends HTMLElementImpl {
   private int computeQuoteDelta() {
     int delta = 0;
     for (final Term<?> c : this.content) {
-      if (c instanceof TermIdent) {
-        final String ident = ((TermIdent) c).getValue();
+      if (c instanceof TermIdent ti) {
+        final String ident = ti.getValue();
         if ("open-quote".equalsIgnoreCase(ident) || "no-open-quote".equalsIgnoreCase(ident)) {
           delta++;
         } else if ("close-quote".equalsIgnoreCase(ident) || "no-close-quote".equalsIgnoreCase(ident)) {
@@ -142,20 +141,18 @@ public class GeneratedElement extends HTMLElementImpl {
   private int computeBaseQuoteDepth() {
     int depth = 0;
     final Node parent = getParentNode();
-    if (!(parent instanceof HTMLElementImpl)) {
+    if (!(parent instanceof HTMLElementImpl owner)) {
       return 0;
     }
-    final HTMLElementImpl owner = (HTMLElementImpl) parent;
     final NodeImpl ownerBefore = owner.getBeforeNode();
-    if ((this == owner.getAfterNode()) && (ownerBefore instanceof GeneratedElement)) {
-      depth += ((GeneratedElement) ownerBefore).computeQuoteDelta();
+    if ((this == owner.getAfterNode()) && (ownerBefore instanceof GeneratedElement beforeGe)) {
+      depth += beforeGe.computeQuoteDelta();
     }
     Node cur = owner.getParentNode();
-    while (cur instanceof HTMLElementImpl) {
-      final HTMLElementImpl anc = (HTMLElementImpl) cur;
+    while (cur instanceof HTMLElementImpl anc) {
       final NodeImpl ancBefore = anc.getBeforeNode();
-      if (ancBefore instanceof GeneratedElement) {
-        depth += ((GeneratedElement) ancBefore).computeQuoteDelta();
+      if (ancBefore instanceof GeneratedElement ancGe) {
+        depth += ancGe.computeQuoteDelta();
       }
       cur = anc.getParentNode();
     }

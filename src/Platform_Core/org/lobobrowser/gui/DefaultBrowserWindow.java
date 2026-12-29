@@ -408,8 +408,7 @@ public class DefaultBrowserWindow extends AbstractBrowserWindow {
 
   @Override
   public void update(final Graphics g) {
-    if (g instanceof Graphics2D) {
-      final Graphics2D g2 = (Graphics2D) g;
+    if (g instanceof Graphics2D g2) {
       g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
     }
     super.update(g);

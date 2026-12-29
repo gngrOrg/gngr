@@ -103,8 +103,7 @@ public class HtmlContent implements ComponentContent {
     final int length = nodeList.getLength();
     for (int i = 0; i < length; i++) {
       final Node node = nodeList.item(i);
-      if (node instanceof HTMLElement) {
-        final HTMLElement element = (HTMLElement) node;
+      if (node instanceof HTMLElement element) {
         final String name = element.getAttribute("name");
         if ((name != null) && name.equalsIgnoreCase("description")) {
           return element.getAttribute("description");

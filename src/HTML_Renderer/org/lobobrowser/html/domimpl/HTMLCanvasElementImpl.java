@@ -340,13 +340,13 @@ public class HTMLCanvasElementImpl extends HTMLAbstractUIElement implements HTML
 
     // TODO: Check if polymorphism can be handled in JavaObjectWrapper
     public void setFillStyle(final Object style) {
-      if (style instanceof String) {
-        final Color parsed = parseColor((String) style);
+      if (style instanceof String str) {
+        final Color parsed = parseColor(str);
         if (parsed != null) {
           currDrawingState.paintFill = parsed;
         }
-      } else if (style instanceof CanvasGradient) {
-        currDrawingState.paintFill = ((CanvasGradient) style).toPaint();
+      } else if (style instanceof CanvasGradient gradient) {
+        currDrawingState.paintFill = gradient.toPaint();
       } else {
         throw new UnsupportedOperationException("Fill style not recognized");
       }
@@ -369,8 +369,7 @@ public class HTMLCanvasElementImpl extends HTMLAbstractUIElement implements HTML
     }
 
     private Object formatStyle(final Paint paint) {
-      if (paint instanceof Color) {
-        final Color color = (Color) paint;
+      if (paint instanceof Color color) {
         if (color.getAlpha() == 1) {
           return toHex(color.getRed(), color.getGreen(), color.getBlue());
         } else {
@@ -384,13 +383,13 @@ public class HTMLCanvasElementImpl extends HTMLAbstractUIElement implements HTML
 
     // TODO: Check if polymorphism can be handled in JavaObjectWrapper
     public void setStrokeStyle(final Object style) {
-      if (style instanceof String) {
-        final Color parsed = parseColor((String) style);
+      if (style instanceof String str) {
+        final Color parsed = parseColor(str);
         if (parsed != null) {
           currDrawingState.paintStroke = parsed;
         }
-      } else if (style instanceof CanvasGradient) {
-        currDrawingState.paintStroke = ((CanvasGradient) style).toPaint();
+      } else if (style instanceof CanvasGradient gradient) {
+        currDrawingState.paintStroke = gradient.toPaint();
       } else {
         throw new UnsupportedOperationException("Stroke style not recognized");
       }

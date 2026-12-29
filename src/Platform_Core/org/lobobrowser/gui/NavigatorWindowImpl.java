@@ -929,8 +929,7 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
       final DefaultBrowserWindow otherWindow = DefaultWindowFactory.getInstance().findWindowForTabId(tabWindowId);
       if ((otherWindow != null) && (otherWindow != this.browserWindow)) {
         final WindowCallback otherWc = otherWindow.getWindowCallback();
-        if (otherWc instanceof NavigatorWindowImpl) {
-          final NavigatorWindowImpl otherImpl = (NavigatorWindowImpl) otherWc;
+        if (otherWc instanceof NavigatorWindowImpl otherImpl) {
           final TabNode existingRemote = otherImpl.getTabTreeModel().getTabByWindowId(tabWindowId);
           if (existingRemote != null) {
             otherImpl.selectTab(existingRemote.getFramePanel());
