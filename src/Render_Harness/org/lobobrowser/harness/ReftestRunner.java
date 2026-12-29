@@ -506,42 +506,42 @@ public final class ReftestRunner {
     }
 
     public static String usage() {
-      return String.join("\n",
-          "Usage: ReftestRunner [options]",
-          "Input modes:",
-          "  --test=<url|file> --ref=<url|file> [--mismatch] [--id=<name>]",
-          "  --urls=<u1,u2,...> | --url-file=<path>",
-          "  --manifest=<url|file> | --server=<http://127.0.0.1:3010>",
-          "Filtering & baseline:",
-          "  --baseline=<url|file|ref>    URL, file, or shorthand when --server is set:",
-          "                                 official | official/<browser> | latest | <runId>",
-          "                                 (default with --server: official/gngr, fallback latest)",
-          "  --no-baseline                Skip auto-fetching baseline in --server mode",
-          "  --only-baseline-fail         Run only tests that failed in baseline",
-          "  --only-baseline-pass         Run only tests that passed in baseline",
-          "  --filter=<regex>             Regex matching test id",
-          "  --glob=<pattern>             Glob matching test id (* and ?)",
-          "  --tests=<id1,id2>            Comma-separated test ids",
-          "  --tests-file=<path>          File with one test id per line",
-          "  --tag=<tag>                  Require manifest tag",
-          "  --flag=<flag>                Require manifest flag",
-          "  --exclude-flag=<flag>        Exclude manifest flag",
-          "  --include-all-flags          Do not skip dom/script/interact/animated/paged by default",
-          "  --limit=<N>                  Stop after N filtered tests",
-          "Viewport & comparison (default 800x800, grinder-fuzzy):",
-          "  --width=<W> --height=<H>     Override manifest/default viewport",
-          "  --exact                      Require exact ARGB pixel match",
-          "  --failure-scale=<double>     Override Grinder failureThreshold scale",
-          "Execution & output:",
-          "  --workers=<N>                Worker sessions (default 2)",
-          "  --ref-cache-size=<N>         LRU ref image cache entries (default 24)",
-          "  --out=<dir>                  Write failure PNGs (and results.json) here",
-          "  --save-all                   Write PNGs for passing tests too",
-          "  --dump-layout                Dump render tree layout for all tests",
-          "  --dump-layout-on-fail        Dump render tree layout for failing tests",
-          "  --fail-on-regression         Exit 1 only if regressions or errors occur",
-          "  --fail-on-failure            Exit 1 in manifest mode if any test fails",
-          "  --quiet                      Suppress [PASS] lines");
+      return """
+          Usage: ReftestRunner [options]
+          Input modes:
+            --test=<url|file> --ref=<url|file> [--mismatch] [--id=<name>]
+            --urls=<u1,u2,...> | --url-file=<path>
+            --manifest=<url|file> | --server=<http://127.0.0.1:3010>
+          Filtering & baseline:
+            --baseline=<url|file|ref>    URL, file, or shorthand when --server is set:
+                                           official | official/<browser> | latest | <runId>
+                                           (default with --server: official/gngr, fallback latest)
+            --no-baseline                Skip auto-fetching baseline in --server mode
+            --only-baseline-fail         Run only tests that failed in baseline
+            --only-baseline-pass         Run only tests that passed in baseline
+            --filter=<regex>             Regex matching test id
+            --glob=<pattern>             Glob matching test id (* and ?)
+            --tests=<id1,id2>            Comma-separated test ids
+            --tests-file=<path>          File with one test id per line
+            --tag=<tag>                  Require manifest tag
+            --flag=<flag>                Require manifest flag
+            --exclude-flag=<flag>        Exclude manifest flag
+            --include-all-flags          Do not skip dom/script/interact/animated/paged by default
+            --limit=<N>                  Stop after N filtered tests
+          Viewport & comparison (default 800x800, grinder-fuzzy):
+            --width=<W> --height=<H>     Override manifest/default viewport
+            --exact                      Require exact ARGB pixel match
+            --failure-scale=<double>     Override Grinder failureThreshold scale
+          Execution & output:
+            --workers=<N>                Worker sessions (default 2)
+            --ref-cache-size=<N>         LRU ref image cache entries (default 24)
+            --out=<dir>                  Write failure PNGs (and results.json) here
+            --save-all                   Write PNGs for passing tests too
+            --dump-layout                Dump render tree layout for all tests
+            --dump-layout-on-fail        Dump render tree layout for failing tests
+            --fail-on-regression         Exit 1 only if regressions or errors occur
+            --fail-on-failure            Exit 1 in manifest mode if any test fails
+            --quiet                      Suppress [PASS] lines""";
     }
   }
 

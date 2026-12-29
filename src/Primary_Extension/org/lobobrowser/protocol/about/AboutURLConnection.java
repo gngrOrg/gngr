@@ -109,14 +109,15 @@ public class AboutURLConnection extends URLConnection {
     } else if ("confirmSearch".equals(path)) {
       return AboutURLConnection.getSearchConfirmation(decodeQuery(url.getQuery()));
     } else {
-      return "<p>Unknown about path: " + Html.escapeHtml(path) + "</p>" +
-          "<h3>Known paths are:</h3>" +
-          "<ul>" +
-          "<li><a href='about:blank'>about:blank</a></li>" +
-          "<li><a href='about:bookmarks'>about:bookmarks</a></li>" +
-          "<li><a href='about:bookmark-search?term'>about:bookmark-search?term</a></li>" +
-          "<li><a href='about:java-properties'>about:java-properties</a></li>" +
-          "</ul>";
+      return """
+          <p>Unknown about path: %s</p>\
+          <h3>Known paths are:</h3>\
+          <ul>\
+          <li><a href='about:blank'>about:blank</a></li>\
+          <li><a href='about:bookmarks'>about:bookmarks</a></li>\
+          <li><a href='about:bookmark-search?term'>about:bookmark-search?term</a></li>\
+          <li><a href='about:java-properties'>about:java-properties</a></li>\
+          </ul>""".formatted(Html.escapeHtml(path));
     }
   }
 
@@ -195,70 +196,61 @@ public class AboutURLConnection extends URLConnection {
     final String releaseDate = Html.escapeHtml(rawReleaseDate == null ? "" : rawReleaseDate);
 
     final String oldVersionBanner = releaseOld
-        ? "<div style='padding:1em;margin:1em auto;width:50em;background:#fdd;border:1px solid #c66;color:#600'>"
-            + "<h3 style='margin-top:0'>This version of gngr is old</h3>"
-            + "<p>This version (" + version + ", released on " + releaseDate + ") is more than "
-            + PlatformInit.RELEASE_TIMEOUT_DAYS + " days old and was not intended for long-time use.</p>"
-            + "<p style='margin-bottom:0'>Please check if a newer version is available at "
-            + "<a href='https://gngr.info'>https://gngr.info</a>.</p>"
-            + "</div>"
+        ? """
+            <div style='padding:1em;margin:1em auto;width:50em;background:#fdd;border:1px solid #c66;color:#600'>\
+            <h3 style='margin-top:0'>This version of gngr is old</h3>\
+            <p>This version (%s, released on %s) is more than %d days old and was not intended for long-time use.</p>\
+            <p style='margin-bottom:0'>Please check if a newer version is available at \
+            <a href='https://gngr.info'>https://gngr.info</a>.</p>\
+            </div>""".formatted(version, releaseDate, PlatformInit.RELEASE_TIMEOUT_DAYS)
         : "";
 
-    return
-        "<div style='max-width:900px;margin:0 auto;text-align:center;'>"
-        +
-        "<h1>Welcome to gngr</h1>" +
-        "<p>Version: " + version + "<br/>" +
-        "Published on: " + releaseDate + "</p>" +
-        oldVersionBanner +
-        "<p><b><a href='https://gngr.info'>gngr</a></b> is a browser that cares deeply about privacy.</p>"
-        +
-        "<p>It is currently a proof-of-concept, and not very stable or secure.</p>"
-        +
-        "<div style='text-align:left;padding:1em;margin:1em auto; width:50em;background:#ffd;border:1px solid #bbb'>"
-        +
-        "<p>We recommend that you use this version for casual browsing only and follow the project's <a href='https://blog.gngr.info'>blog</a> to stay abreast of changes.</p>"
-        +
-        "<p>Other ways of reaching us:</p>" +
-        "<ul>" +
-          "<li style='margin:1em 0'><a href='https://github.com/gngrOrg/gngr'>Source code and issues</a> on GitHub</li>" +
-          "<li style='margin:1em 0'>#gngr and #gngr-dev on Freenode IRC</li>" +
-          "<li style='margin:1em 0'><a href='https://reddit.com/r/gngr'>/r/gngr</a> on Reddit</li>" +
-          "<li style='margin:1em 0'><a href='https://twitter.com/gngrInfo'>@gngrInfo</a> on Twitter</li>" +
-        "</ul>" +
-        "</div>"
-        +
-        "<div style='padding:1em;border:1px solid #bbb;background:#efe;width:50em;margin:0 auto'>" +
-        "<p><span style='border-bottom:2px solid red; font-weight:bold'>Tip:</span> Checkout the Request Manager button on the right of the URL bar. " +
-        "The Request Manager allows you to control which URL requests are allowed on a given webpage.</p>" +
-        "<p>By default, cookies, scripts and frames are disabled on all websites. " +
-        "You can change these rules as per your preferences.</p>" +
-        "<p>Note: the button is disabled on this page since it is an internal page and there are no external requests.</p>" +
-        "<div style='position:fixed; right: 0; top: 0; background: #efe; color:#595; padding: 0.33em 1em; border:2px dotted #9f9; border-top:0'>" +
-          "<p style='margin:0; font-weight:bold; text-align:right; font-size:120% '>&#11014;</p>" +
-          "<p style='margin:0; font-weight:bold'>Request Manager</p>" +
-          "<p style='margin:0; font-size: 90%'>(read the tip below)</p>" +
-        "</div>" +
-        "</div>" +
-        "</div>";
+    return """
+        <div style='max-width:900px;margin:0 auto;text-align:center;'>\
+        <h1>Welcome to gngr</h1>\
+        <p>Version: %s<br/>\
+        Published on: %s</p>\
+        %s\
+        <p><b><a href='https://gngr.info'>gngr</a></b> is a browser that cares deeply about privacy.</p>\
+        <p>It is currently a proof-of-concept, and not very stable or secure.</p>\
+        <div style='text-align:left;padding:1em;margin:1em auto; width:50em;background:#ffd;border:1px solid #bbb'>\
+        <p>We recommend that you use this version for casual browsing only and follow the project's <a href='https://blog.gngr.info'>blog</a> to stay abreast of changes.</p>\
+        <p>Other ways of reaching us:</p>\
+        <ul>\
+        <li style='margin:1em 0'><a href='https://github.com/gngrOrg/gngr'>Source code and issues</a> on GitHub</li>\
+        <li style='margin:1em 0'>#gngr and #gngr-dev on Freenode IRC</li>\
+        <li style='margin:1em 0'><a href='https://reddit.com/r/gngr'>/r/gngr</a> on Reddit</li>\
+        <li style='margin:1em 0'><a href='https://twitter.com/gngrInfo'>@gngrInfo</a> on Twitter</li>\
+        </ul>\
+        </div>\
+        <div style='padding:1em;border:1px solid #bbb;background:#efe;width:50em;margin:0 auto'>\
+        <p><span style='border-bottom:2px solid red; font-weight:bold'>Tip:</span> Checkout the Request Manager button on the right of the URL bar. \
+        The Request Manager allows you to control which URL requests are allowed on a given webpage.</p>\
+        <p>By default, cookies, scripts and frames are disabled on all websites. \
+        You can change these rules as per your preferences.</p>\
+        <p>Note: the button is disabled on this page since it is an internal page and there are no external requests.</p>\
+        <div style='position:fixed; right: 0; top: 0; background: #efe; color:#595; padding: 0.33em 1em; border:2px dotted #9f9; border-top:0'>\
+        <p style='margin:0; font-weight:bold; text-align:right; font-size:120%% '>&#11014;</p>\
+        <p style='margin:0; font-weight:bold'>Request Manager</p>\
+        <p style='margin:0; font-size: 90%%'>(read the tip below)</p>\
+        </div>\
+        </div>\
+        </div>""".formatted(version, releaseDate, oldVersionBanner);
   }
 
   private static String getSystemProperties() {
-    final StringWriter swriter = new StringWriter();
-    final PrintWriter writer = new PrintWriter(swriter);
-    writer.println("<html>");
-    writer.println("<head><title>Java Properties</title></head>");
-    writer.println("<body>");
-    writer.println("<pre>");
     final Properties properties = System.getProperties();
     final StringWriter propsWriter = new StringWriter();
     properties.list(new PrintWriter(propsWriter, true));
-    writer.print(Html.escapeHtml(propsWriter.toString()));
-    writer.println("</pre>");
-    writer.println("</body>");
-    writer.println("</html>");
-    writer.flush();
-    return swriter.toString();
+    return """
+        <html>
+        <head><title>Java Properties</title></head>
+        <body>
+        <pre>
+        %s</pre>
+        </body>
+        </html>
+        """.formatted(Html.escapeHtml(propsWriter.toString()));
   }
 
   private static String getBookmarks() {

@@ -109,45 +109,45 @@ class ReftestRunnerTest {
         }
         return;
       }
-      send(ex, "application/json; charset=utf-8",
-          "{\n"
-              + "  \"runId\": \"official/gngr\",\n"
-              + "  \"kind\": \"official\",\n"
-              + "  \"browser\": \"gngr\",\n"
-              + "  \"results\": {\n"
-              + "    \"pass-green.xht\": \"FAIL\",\n"
-              + "    \"fail-red.xht\": \"PASS\",\n"
-              + "    \"near-green.xht\": \"PASS\",\n"
-              + "    \"pass-green-2.xht\": \"PASS\"\n"
-              + "  }\n"
-              + "}");
+      send(ex, "application/json; charset=utf-8", """
+          {
+            "runId": "official/gngr",
+            "kind": "official",
+            "browser": "gngr",
+            "results": {
+              "pass-green.xht": "FAIL",
+              "fail-red.xht": "PASS",
+              "near-green.xht": "PASS",
+              "pass-green-2.xht": "PASS"
+            }
+          }""");
     });
 
     server.createContext("/api/baselines/official/firefox/results.json", ex -> send(ex,
-        "application/json; charset=utf-8",
-        "{\n"
-            + "  \"runId\": \"official/firefox\",\n"
-            + "  \"kind\": \"official\",\n"
-            + "  \"browser\": \"firefox\",\n"
-            + "  \"results\": {\n"
-            + "    \"pass-green.xht\": \"PASS\",\n"
-            + "    \"fail-red.xht\": \"FAIL\",\n"
-            + "    \"near-green.xht\": \"PASS\",\n"
-            + "    \"pass-green-2.xht\": \"PASS\"\n"
-            + "  }\n"
-            + "}"));
+        "application/json; charset=utf-8", """
+            {
+              "runId": "official/firefox",
+              "kind": "official",
+              "browser": "firefox",
+              "results": {
+                "pass-green.xht": "PASS",
+                "fail-red.xht": "FAIL",
+                "near-green.xht": "PASS",
+                "pass-green-2.xht": "PASS"
+              }
+            }"""));
 
-    server.createContext("/api/baselines/latest/results.json", ex -> send(ex, "application/json; charset=utf-8",
-        "{\n"
-            + "  \"runId\": \"20261215-000001\",\n"
-            + "  \"browser\": \"gngr\",\n"
-            + "  \"results\": {\n"
-            + "    \"pass-green.xht\": \"PASS\",\n"
-            + "    \"fail-red.xht\": \"PASS\",\n"
-            + "    \"near-green.xht\": \"PASS\",\n"
-            + "    \"pass-green-2.xht\": \"PASS\"\n"
-            + "  }\n"
-            + "}"));
+    server.createContext("/api/baselines/latest/results.json", ex -> send(ex, "application/json; charset=utf-8", """
+        {
+          "runId": "20261215-000001",
+          "browser": "gngr",
+          "results": {
+            "pass-green.xht": "PASS",
+            "fail-red.xht": "PASS",
+            "near-green.xht": "PASS",
+            "pass-green-2.xht": "PASS"
+          }
+        }"""));
 
     server.start();
   }

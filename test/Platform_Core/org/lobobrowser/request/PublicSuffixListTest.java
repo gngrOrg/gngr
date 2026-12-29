@@ -135,15 +135,15 @@ class PublicSuffixListTest {
 
   @Test
   void syntheticListHandlesCommentsPrecedenceAndInteriorWildcard() throws IOException {
-    final String rules = String.join("\n",
-        "// Full-line comment",
-        "",
-        "   ",
-        "com // inline comment",
-        "*.ck",
-        "!www.ck",
-        "a.*.c",
-        "");
+    final String rules = """
+        // Full-line comment
+
+          \s
+        com // inline comment
+        *.ck
+        !www.ck
+        a.*.c
+        """;
     final PublicSuffixList synthetic = PublicSuffixList.parse(new StringReader(rules));
 
     assertEquals(4, synthetic.getRuleCount());
