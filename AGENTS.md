@@ -23,5 +23,6 @@ Consult the relevant doc in docs/ before exploring a module or writing/running t
 - [docs/Primary_Extension.md](docs/Primary_Extension.md) — src/Primary_Extension/: browser chrome/menus/address bar, HTML/image/text/download clientlets, about:/data: protocols, history/bookmarks, search engines, preferences UI.
 - [docs/Render_Harness.md](docs/Render_Harness.md) — src/Render_Harness/: standalone offscreen Grinder rendering harness (run-harness) for fast CSS/layout tests without chrome, firewall, or JS.
 - [docs/XAMJ_Build.md](docs/XAMJ_Build.md) — src/XAMJ_Build/: shared third-party JARs (JDT annotations, ext/*.jar), -Dext.dirs classloading, LocalSecurityPolicy version-sync notes, legacy Lobo packaging.
+- [docs/security.md](docs/security.md) — Local-access isolation: 5-tier `AddressSpace` lattice, subresource/pre-cache/DNS/socket/proxy/redirect gates, `RequestType.CHROME` provenance, and modal confirmation dialog.
 - [docs/render-n-ui-tests.md](docs/render-n-ui-tests.md) — Running one-off GUI and rendering tests under Xvfb with Grinder (misc/GrinderTestClient.java, misc/runTest.sh).
 - [docs/unit-testing.md](docs/unit-testing.md) — Writing and running JUnit 5 unit tests via Ant (test/, layout, @Tag rules, isolation).

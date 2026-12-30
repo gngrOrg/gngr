@@ -8,7 +8,7 @@ JUnit 5 (`junit-platform-console-standalone` in `test/lib/`) running via Ant (`t
 |---|---|
 | `ant test` | Build all modules and run headless tests (`--exclude-tag=gui`, plus isolated `db`/`isolated` forks). |
 | `ant test -Dmodule=<Module>` | Compile & test one module (`Common`, `Platform_Public_API`, `Platform_Core`, `HTML_Renderer`, `Primary_Extension`, `Render_Harness`). |
-| `ant test -Dtest=<Class>` | Run one test class (or `<Class>#<method>`); combine with `-Dmodule=<Module>` to scope compilation/classpath. |
+| `ant test -Dtest=<FQCN>` | Run one test class using its fully qualified class name (or `<FQCN>#<method>`); combine with `-Dmodule=<Module>` to scope compilation/classpath. |
 | `ant test-gui` | Run `@Tag("gui")` tests without `-Djava.awt.headless=true` (run under Xvfb when headless). |
 | `ant clean` | Remove `src/*/bin`, `test/bin/`, `test/reports/`, and `test/tmp-profile/`. |
 
@@ -27,6 +27,7 @@ JUnit XML reports are written under `test/reports/`.
 - **No external network:** Never contact external hosts or DNS. Use `com.sun.net.httpserver.HttpServer` on `new InetSocketAddress("127.0.0.1", 0)` and stop it in `@AfterEach`.
 - **No `Thread.sleep()`:** Synchronize async/pool tests with `CountDownLatch` or `CompletableFuture` and bound with `@Timeout(5)`.
 - **Profile isolation:** Forked test JVMs pass `-Dfile.encoding=UTF-8` and a wiped `-Dgngr.profile` under `test/tmp-profile/`; never read or mutate `~/.gngr/default`.
+- **Custom URL schemes in untagged tests:** `about:`, `data:`, `res:`, and `vc:` handlers are not registered in plain unit tests. Construct them with `new URL(null, spec, dummyHandler)` rather than calling `URL.setURLStreamHandlerFactory` (which requires `@Tag("isolated")`).
 - **Headless renderer tests (72 DPI):** Headless JVMs scale CSS `px` by `0.75` (`HtmlValues.getPixelSize(n + "px", null, 0)`), while `root.layout(w, h, ...)` takes raw device pixels. Derive compound expectations from constituent `getPixelSize` values (and integer-truncated `%` insets), pick overflow test sizes that exceed bounds at both 72 DPI and 96 DPI, and set `OVERFLOW_AUTO` on root `RBlock` when testing viewport scrollbars.
 - **Bug fixes:** Write a failing regression test reproducing the bug first, fix production code, and keep the test in `test/`.
 
