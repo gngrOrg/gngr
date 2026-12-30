@@ -196,7 +196,7 @@ public class FrameSetPanel extends JComponent implements NodeRenderer {
           final Dimension size = this.getSize();
           final Insets insets = this.getInsets();
           final int width = size.width - insets.left - insets.right;
-          final int height = size.height - insets.left - insets.right;
+          final int height = size.height - insets.top - insets.bottom;
           final int[] absColLengths = getAbsoluteLengths(chl, width);
           final int[] absRowLengths = getAbsoluteLengths(rhl, height);
           this.add(this.getSplitPane(this.htmlContext, absColLengths, 0, absColLengths.length, absRowLengths, 0, absRowLengths.length, fc));
