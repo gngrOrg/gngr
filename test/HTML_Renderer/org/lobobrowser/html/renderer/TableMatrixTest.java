@@ -325,4 +325,102 @@ class TableMatrixTest {
     assertFalse(r2c1.borderOverrider.rightOverridden);
     assertEquals(px(16), r2c1.getBorderInsets().right);
   }
+
+  @Test
+  void rowGroupBottomBorderOverridesThinnerLastRowDespiteThickFirstRow() throws Exception {
+    final String html = "<html><body>"
+        + "<table id=\"t\">"
+        + "<tbody id=\"tb\" style=\"border-bottom: 8px solid red;\">"
+        + "<tr><td id=\"r1c1\" style=\"border-bottom: 16px solid blue;\">R1</td></tr>"
+        + "<tr><td id=\"r2c1\" style=\"border-bottom: 4px solid green;\">R2</td></tr>"
+        + "</tbody>"
+        + "</table>"
+        + "</body></html>";
+
+    final HTMLDocumentImpl doc = layoutHtml(html, 400, 300);
+    final RTable table = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("t")).getUINode());
+    final RTableRowGroup rGroup = findRowGroup(table, (HTMLElementImpl) doc.getElementById("tb"));
+    assertNotNull(rGroup);
+    final RTableCell r1c1 = findCell(doc, "r1c1");
+    final RTableCell r2c1 = findCell(doc, "r2c1");
+
+    assertFalse(rGroup.borderOverrider.bottomOverridden);
+    assertEquals(px(8), rGroup.getBorderInsets().bottom);
+
+    assertTrue(r2c1.borderOverrider.bottomOverridden);
+    assertEquals(0, r2c1.getBorderInsets().bottom);
+
+    assertFalse(r1c1.borderOverrider.bottomOverridden);
+    assertEquals(px(16), r1c1.getBorderInsets().bottom);
+  }
+
+  @Test
+  void thickerLastRowOverridesRowGroupBottomBorderDespiteThinFirstRow() throws Exception {
+    final String html = "<html><body>"
+        + "<table id=\"t\">"
+        + "<tbody id=\"tb\" style=\"border-bottom: 8px solid red;\">"
+        + "<tr><td id=\"r1c1\" style=\"border-bottom: 4px solid blue;\">R1</td></tr>"
+        + "<tr><td id=\"r2c1\" style=\"border-bottom: 16px solid green;\">R2</td></tr>"
+        + "</tbody>"
+        + "</table>"
+        + "</body></html>";
+
+    final HTMLDocumentImpl doc = layoutHtml(html, 400, 300);
+    final RTable table = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("t")).getUINode());
+    final RTableRowGroup rGroup = findRowGroup(table, (HTMLElementImpl) doc.getElementById("tb"));
+    assertNotNull(rGroup);
+    final RTableCell r1c1 = findCell(doc, "r1c1");
+    final RTableCell r2c1 = findCell(doc, "r2c1");
+
+    assertTrue(rGroup.borderOverrider.bottomOverridden);
+    assertEquals(0, rGroup.getBorderInsets().bottom);
+
+    assertFalse(r2c1.borderOverrider.bottomOverridden);
+    assertEquals(px(16), r2c1.getBorderInsets().bottom);
+
+    assertFalse(r1c1.borderOverrider.bottomOverridden);
+    assertEquals(px(4), r1c1.getBorderInsets().bottom);
+  }
+
+  @Test
+  void multiColumnLastRowUsesMinimumBottomBorderAcrossLastRowCells() throws Exception {
+    final String html = "<html><body>"
+        + "<table id=\"t\">"
+        + "<tbody id=\"tb\" style=\"border-bottom: 8px solid red;\">"
+        + "<tr>"
+        + "<td id=\"r1c1\" style=\"border-bottom: 16px solid blue;\">R1L</td>"
+        + "<td id=\"r1c2\" style=\"border-bottom: 16px solid blue;\">R1R</td>"
+        + "</tr>"
+        + "<tr>"
+        + "<td id=\"r2c1\" style=\"border-bottom: 16px solid green;\">R2L</td>"
+        + "<td id=\"r2c2\" style=\"border-bottom: 4px solid green;\">R2R</td>"
+        + "</tr>"
+        + "</tbody>"
+        + "</table>"
+        + "</body></html>";
+
+    final HTMLDocumentImpl doc = layoutHtml(html, 400, 300);
+    final RTable table = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("t")).getUINode());
+    final RTableRowGroup rGroup = findRowGroup(table, (HTMLElementImpl) doc.getElementById("tb"));
+    assertNotNull(rGroup);
+    final RTableCell r1c1 = findCell(doc, "r1c1");
+    final RTableCell r1c2 = findCell(doc, "r1c2");
+    final RTableCell r2c1 = findCell(doc, "r2c1");
+    final RTableCell r2c2 = findCell(doc, "r2c2");
+
+    assertFalse(rGroup.borderOverrider.bottomOverridden);
+    assertEquals(px(8), rGroup.getBorderInsets().bottom);
+
+    assertTrue(r2c1.borderOverrider.bottomOverridden);
+    assertEquals(0, r2c1.getBorderInsets().bottom);
+
+    assertTrue(r2c2.borderOverrider.bottomOverridden);
+    assertEquals(0, r2c2.getBorderInsets().bottom);
+
+    assertFalse(r1c1.borderOverrider.bottomOverridden);
+    assertEquals(px(16), r1c1.getBorderInsets().bottom);
+
+    assertFalse(r1c2.borderOverrider.bottomOverridden);
+    assertEquals(px(16), r1c2.getBorderInsets().bottom);
+  }
 }

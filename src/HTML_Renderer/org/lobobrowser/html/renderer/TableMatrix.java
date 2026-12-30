@@ -319,7 +319,7 @@ final class TableMatrix {
         }
       }
       final int minCellBorderTop = rows.get(0).minCellBorderTop;
-      final int minCellBorderBottom = rows.get(0).minCellBorderBottom;
+      final int minCellBorderBottom = rows.get(rows.size() - 1).minCellBorderBottom;
 
       final Insets groupBorderInsets = rowGroupElem == null ? null : getCSSInsets(rowGroupElem.getRenderState());
 
