@@ -61,6 +61,7 @@ import org.lobobrowser.request.NetworkContext;
 import org.lobobrowser.request.RequestEngine;
 import org.lobobrowser.request.RequestHandler;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.security.GenericLocalPermission;
 import org.lobobrowser.security.RequestManager;
 import org.lobobrowser.ua.NavigationEntry;
@@ -1500,6 +1501,25 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     }
     if (oldContext != null) {
       oldContext.disposeAsync();
+    }
+  }
+
+  public AddressSpace getFrameAddressSpace() {
+    return requestManager.getFrameAddressSpace();
+  }
+
+  public void updateResolvedAddressSpace(final AddressSpace resolvedSpace) {
+    final AddressSpace previous = this.requestManager.getFrameAddressSpace();
+    this.requestManager.updateResolvedAddressSpace(resolvedSpace);
+    if ((this.getTopFrame() == this) && (resolvedSpace != null) && (resolvedSpace != previous)) {
+      NetworkContext oldContext = null;
+      synchronized (this.networkContextLock) {
+        oldContext = this.networkContext;
+        this.networkContext = SecurityUtil.doPrivileged(NetworkContext::new);
+      }
+      if (oldContext != null) {
+        oldContext.disposeAsync();
+      }
     }
   }
 

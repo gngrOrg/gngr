@@ -4,6 +4,7 @@ import java.security.Policy;
 import java.util.Set;
 
 import org.lobobrowser.gui.FramePanel;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NetworkRequest;
@@ -166,6 +167,13 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
   NetworkContext getNetworkContext() {
     if (this.frame instanceof FramePanel) {
       return ((FramePanel) this.frame).getNetworkContext();
+    }
+    return null;
+  }
+
+  AddressSpace getFrameAddressSpace() {
+    if (this.frame instanceof FramePanel) {
+      return ((FramePanel) this.frame).getFrameAddressSpace();
     }
     return null;
   }

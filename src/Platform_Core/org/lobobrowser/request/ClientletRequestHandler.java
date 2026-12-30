@@ -25,6 +25,7 @@ package org.lobobrowser.request;
 
 import java.io.IOException;
 import java.net.URL;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -39,6 +40,7 @@ import org.lobobrowser.context.ClientletContextImpl;
 import org.lobobrowser.context.ClientletFactory;
 import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.gui.WindowCallback;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.security.LocalSecurityManager;
 import org.lobobrowser.ua.NavigatorProgressEvent;
 import org.lobobrowser.ua.ProgressType;
@@ -53,6 +55,7 @@ import org.lobobrowser.util.Urls;
 public class ClientletRequestHandler extends AbstractRequestHandler {
   private final WindowCallback windowCallback;
   private final FramePanel frame;
+  private final AddressSpace initiatorAddressSpace;
 
   /**
    * For progress events, but a null event is also fired when the content is
@@ -62,9 +65,20 @@ public class ClientletRequestHandler extends AbstractRequestHandler {
 
   public ClientletRequestHandler(final ClientletRequest request, final WindowCallback clientletUI, final FramePanel frame,
       final UserAgentContext uaContext) {
+    this(request, clientletUI, frame, uaContext, AddressSpace.BROWSER_INTERNAL);
+  }
+
+  public ClientletRequestHandler(final ClientletRequest request, final WindowCallback clientletUI, final FramePanel frame,
+      final UserAgentContext uaContext, final AddressSpace initiatorAddressSpace) {
     super(request, frame.getComponent(), uaContext);
     this.windowCallback = clientletUI;
     this.frame = frame;
+    this.initiatorAddressSpace = initiatorAddressSpace;
+  }
+
+  @Override
+  public Optional<AddressSpace> getInitiatorAddressSpace() {
+    return Optional.ofNullable(this.initiatorAddressSpace);
   }
 
   FramePanel getFrame() {

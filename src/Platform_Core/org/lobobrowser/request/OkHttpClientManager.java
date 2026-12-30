@@ -18,7 +18,9 @@
  */
 package org.lobobrowser.request;
 
+import java.net.InetAddress;
 import java.net.Proxy;
+import java.net.URL;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -27,7 +29,11 @@ import javax.net.ssl.X509TrustManager;
 
 import org.lobobrowser.main.TrustManager;
 import org.lobobrowser.main.TrustManager.SSLInfo;
+import org.lobobrowser.security.AddressSpace;
+import org.lobobrowser.security.LocalAccessBlockedException;
+import org.lobobrowser.security.LocalAccessPolicy;
 
+import okhttp3.Connection;
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -46,6 +52,49 @@ public final class OkHttpClientManager {
     private OmitUserAgentTag() {
     }
   }
+
+  static final class ResolvedAddressHolder {
+    private volatile InetAddress address;
+
+    void set(final InetAddress address) {
+      this.address = address;
+    }
+
+    InetAddress get() {
+      return this.address;
+    }
+  }
+
+  static final class ConstrainedAddressSpace {
+    final AddressSpace initiatorSpace;
+    final URL targetUrl;
+
+    ConstrainedAddressSpace(final AddressSpace initiatorSpace, final URL targetUrl) {
+      this.initiatorSpace = initiatorSpace;
+      this.targetUrl = targetUrl;
+    }
+  }
+
+  private static final Interceptor LOCAL_ACCESS_NETWORK_INTERCEPTOR = chain -> {
+    final okhttp3.Request req = chain.request();
+    final Connection conn = chain.connection();
+    if ((conn != null) && (conn.route().proxy().type() == Proxy.Type.DIRECT) && (conn.socket() != null)) {
+      final InetAddress remoteAddress = conn.socket().getInetAddress();
+      if (remoteAddress != null) {
+        final ResolvedAddressHolder holder = req.tag(ResolvedAddressHolder.class);
+        if (holder != null) {
+          holder.set(remoteAddress);
+        }
+        final ConstrainedAddressSpace constraint = req.tag(ConstrainedAddressSpace.class);
+        if ((constraint != null)
+            && !LocalAccessPolicy.isResolvedAddressAllowed(constraint.initiatorSpace, remoteAddress)) {
+          throw new LocalAccessBlockedException(
+              constraint.targetUrl, constraint.initiatorSpace, AddressSpace.classify(remoteAddress));
+        }
+      }
+    }
+    return chain.proceed(req);
+  };
 
   private static final Interceptor OMIT_USER_AGENT_INTERCEPTOR = chain -> {
     final okhttp3.Request req = chain.request();
@@ -69,6 +118,7 @@ public final class OkHttpClientManager {
         .protocols(DEFAULT_PROTOCOLS)
         .followRedirects(false)
         .followSslRedirects(false)
+        .addNetworkInterceptor(LOCAL_ACCESS_NETWORK_INTERCEPTOR)
         .addNetworkInterceptor(OMIT_USER_AGENT_INTERCEPTOR);
   }
 

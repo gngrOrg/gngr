@@ -32,6 +32,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.ClientletRequest;
 import org.lobobrowser.clientlet.ClientletResponse;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.ua.ProgressType;
 import org.lobobrowser.ua.RequestType;
 import org.lobobrowser.ua.UserAgentContext;
@@ -85,6 +86,14 @@ public interface RequestHandler {
     final UserAgentContext ctx = getContext();
     if (ctx instanceof SilentUserAgentContextImpl) {
       return Optional.ofNullable(((SilentUserAgentContextImpl) ctx).getNetworkContext());
+    }
+    return Optional.empty();
+  }
+
+  default public Optional<AddressSpace> getInitiatorAddressSpace() {
+    final UserAgentContext ctx = getContext();
+    if (ctx instanceof SilentUserAgentContextImpl) {
+      return Optional.ofNullable(((SilentUserAgentContextImpl) ctx).getFrameAddressSpace());
     }
     return Optional.empty();
   }

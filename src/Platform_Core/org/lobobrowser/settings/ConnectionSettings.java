@@ -92,9 +92,17 @@ public class ConnectionSettings implements java.io.Serializable {
   }
 
   /**
-   * Gets a non-<code>null</code> <code>Proxy</code> insteance.
+   * Gets a non-<code>null</code> <code>Proxy</code> instance.
    */
   public Proxy getProxy(final String host) {
+    return getProxy(host, true);
+  }
+
+  /**
+   * Gets a non-<code>null</code> <code>Proxy</code> instance, optionally
+   * allowing the configured local-address proxy bypass.
+   */
+  public Proxy getProxy(final String host, final boolean allowLocalBypass) {
     synchronized (this) {
       if (this.proxy == null) {
         final InetSocketAddress sa = this.socketAddress;
@@ -105,7 +113,7 @@ public class ConnectionSettings implements java.io.Serializable {
         }
       }
       Proxy proxy = this.proxy;
-      if ((proxy != Proxy.NO_PROXY) && this.disableProxyForLocalAddresses) {
+      if ((proxy != Proxy.NO_PROXY) && allowLocalBypass && this.disableProxyForLocalAddresses) {
         if (NetRoutines.isLocalAddress(host)) {
           proxy = Proxy.NO_PROXY;
         }

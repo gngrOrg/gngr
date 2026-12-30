@@ -53,6 +53,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.StringTokenizer;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -72,6 +73,9 @@ import org.lobobrowser.clientlet.Header;
 import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.main.ExtensionManager;
 import org.lobobrowser.main.PlatformInit;
+import org.lobobrowser.security.AddressSpace;
+import org.lobobrowser.security.LocalAccessBlockedException;
+import org.lobobrowser.security.LocalAccessPolicy;
 import org.lobobrowser.settings.BooleanSettings;
 import org.lobobrowser.settings.CacheSettings;
 import org.lobobrowser.settings.ConnectionSettings;
@@ -894,8 +898,13 @@ public final class RequestEngine {
     return null;
   }
 
+  private static boolean isConstrainedAddressSpace(final AddressSpace space) {
+    return (space == AddressSpace.PUBLIC) || (space == AddressSpace.PRIVATE);
+  }
+
   private okhttp3.Request buildOkHttpRequest(final URL connectionUrl, final ClientletRequest request, final CacheInfo cacheInfo,
-      final String requestMethod, final RequestHandler rhandler) throws IOException {
+      final String requestMethod, final RequestHandler rhandler, final Optional<AddressSpace> initiatorSpaceOpt,
+      final OkHttpClientManager.ResolvedAddressHolder resolvedAddressHolder) throws IOException {
     final boolean isPost = "POST".equalsIgnoreCase(requestMethod);
     final List<NameValuePair> reqHeaders = new ArrayList<>();
     final UserAgent userAgent = request.getUserAgent();
@@ -959,6 +968,11 @@ public final class RequestEngine {
     }
 
     final okhttp3.Request.Builder reqBuilder = new okhttp3.Request.Builder().url(connectionUrl);
+    reqBuilder.tag(OkHttpClientManager.ResolvedAddressHolder.class, resolvedAddressHolder);
+    if (initiatorSpaceOpt.map(RequestEngine::isConstrainedAddressSpace).orElse(false)) {
+      reqBuilder.tag(OkHttpClientManager.ConstrainedAddressSpace.class,
+          new OkHttpClientManager.ConstrainedAddressSpace(initiatorSpaceOpt.get(), connectionUrl));
+    }
     boolean hasUserAgentHeader = false;
     for (final NameValuePair pair : reqHeaders) {
       if ("User-Agent".equalsIgnoreCase(pair.name)) {
@@ -994,12 +1008,14 @@ public final class RequestEngine {
     return reqBuilder.build();
   }
 
-  private OkHttpClient buildPerRequestClient(final URL connectionUrl, final String protocol, final RequestHandler rhandler) {
+  private OkHttpClient buildPerRequestClient(final URL connectionUrl, final String protocol, final RequestHandler rhandler,
+      final Optional<AddressSpace> initiatorSpaceOpt) {
     final OkHttpClient baseClient = rhandler.getNetworkContext()
         .map(NetworkContext::getClient)
         .orElseGet(OkHttpClientManager::getClient);
+    final boolean constrained = initiatorSpaceOpt.map(RequestEngine::isConstrainedAddressSpace).orElse(false);
     final String host = connectionUrl.getHost();
-    final Proxy proxy = ((host != null) && !host.isEmpty()) ? this.connectionSettings.getProxy(host) : Proxy.NO_PROXY;
+    final Proxy proxy = ((host != null) && !host.isEmpty()) ? this.connectionSettings.getProxy(host, !constrained) : Proxy.NO_PROXY;
     final boolean needsProxyOverride = !Objects.equals(proxy, baseClient.proxy());
     final HostnameVerifier hv = "https".equalsIgnoreCase(protocol) ? rhandler.getHostnameVerifier() : null;
     final boolean needsVerifierOverride = (hv != null) && !hv.equals(baseClient.hostnameVerifier());
@@ -1007,7 +1023,8 @@ public final class RequestEngine {
     final int readTimeoutMillis = (int) TimeUnit.SECONDS.toMillis(OkHttpClientManager.DEFAULT_READ_TIMEOUT_SECONDS);
     final boolean needsTimeoutOverride = (baseClient.connectTimeoutMillis() != connectTimeoutMillis)
         || (baseClient.readTimeoutMillis() != readTimeoutMillis);
-    if (!needsProxyOverride && !needsVerifierOverride && !needsTimeoutOverride) {
+    final boolean needsDnsOverride = constrained;
+    if (!needsProxyOverride && !needsVerifierOverride && !needsTimeoutOverride && !needsDnsOverride) {
       return baseClient;
     }
     final OkHttpClient.Builder builder = baseClient.newBuilder();
@@ -1020,6 +1037,9 @@ public final class RequestEngine {
     }
     if (needsVerifierOverride) {
       builder.hostnameVerifier(hv);
+    }
+    if (needsDnsOverride) {
+      builder.dns(new AddressSpaceValidatingDns(initiatorSpaceOpt.get(), baseClient.dns(), connectionUrl));
     }
     return builder.build();
   }
@@ -1140,6 +1160,20 @@ public final class RequestEngine {
       requestURL = url;
       final String protocol = url.getProtocol();
       final URL connectionUrl = makeConnectionURL(url, protocol);
+      final Optional<AddressSpace> initiatorSpaceOpt = rhandler.getInitiatorAddressSpace();
+      if (initiatorSpaceOpt.isPresent()) {
+        final AddressSpace initiatorSpace = initiatorSpaceOpt.get();
+        if (rhandler.getRequestKind().isPresent()) {
+          if (!LocalAccessPolicy.isSubresourceAllowed(initiatorSpace, url)) {
+            throw new LocalAccessBlockedException(url, initiatorSpace, AddressSpace.classifyUrl(url));
+          }
+        } else if (isConstrainedAddressSpace(initiatorSpace)) {
+          final AddressSpace targetSpace = AddressSpace.classifyUrl(url);
+          if (targetSpace.isMoreLocalThan(initiatorSpace)) {
+            throw new LocalAccessBlockedException(url, initiatorSpace, targetSpace);
+          }
+        }
+      }
       final CacheInfo cacheInfo = getCacheInfo(rhandler, connectionUrl, isGet);
       try {
         URLConnection connection = getCachedURLConnection(connectionUrl, rhandler, cacheInfo);
@@ -1147,9 +1181,13 @@ public final class RequestEngine {
         final boolean useOkHttp = !isContentCached && isHttpProtocol(protocol);
 
         Call okCall = null;
+        final OkHttpClientManager.ResolvedAddressHolder resolvedAddressHolder = useOkHttp
+            ? new OkHttpClientManager.ResolvedAddressHolder()
+            : null;
         if (useOkHttp) {
-          final OkHttpClient perRequestClient = buildPerRequestClient(connectionUrl, protocol, rhandler);
-          final okhttp3.Request okRequest = buildOkHttpRequest(connectionUrl, request, cacheInfo, method, rhandler);
+          final OkHttpClient perRequestClient = buildPerRequestClient(connectionUrl, protocol, rhandler, initiatorSpaceOpt);
+          final okhttp3.Request okRequest = buildOkHttpRequest(connectionUrl, request, cacheInfo, method, rhandler,
+              initiatorSpaceOpt, resolvedAddressHolder);
           okCall = perRequestClient.newCall(okRequest);
           rinfo = new RequestInfo(okCall, rhandler);
         } else {
@@ -1172,8 +1210,20 @@ public final class RequestEngine {
           rhandler.handleProgress(ProgressType.CONNECTING, url, method, 0, -1);
 
           if (useOkHttp) {
-            final Response okResponse = okCall.execute();
-            final OkHttpResponseConnection okConn = new OkHttpResponseConnection(connectionUrl, okCall, okResponse);
+            final Response okResponse;
+            try {
+              okResponse = okCall.execute();
+            } catch (final IOException ioe) {
+              if (ioe instanceof LocalAccessBlockedException) {
+                throw ioe;
+              }
+              if (ioe.getCause() instanceof LocalAccessBlockedException blocked) {
+                throw blocked;
+              }
+              throw ioe;
+            }
+            final OkHttpResponseConnection okConn = new OkHttpResponseConnection(connectionUrl, okCall, okResponse,
+                resolvedAddressHolder.get());
             connection = okConn;
             httpConnectionToClose = okConn;
             rinfo.setConnection(okConn);
@@ -1227,9 +1277,38 @@ public final class RequestEngine {
               final String location = hconnection.getHeaderField("Location");
               if ((location != null) && !location.isBlank()) {
                 logInfo("run(): REDIRECTING: ResponseCode=" + responseCode + " for url=" + url);
-                final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection,
-                    isMethodPreservingRedirect(responseCode));
+                final URL redirectTargetUrl = Urls.createURL(hconnection.getURL(), location);
+                final AddressSpace responseSpace = (hconnection instanceof OkHttpResponseConnection okConn)
+                    ? okConn.getResolvedAddressSpace()
+                    : AddressSpace.classifyUrl(hconnection.getURL());
+                final AddressSpace effectiveRedirectorSpace = initiatorSpaceOpt
+                    .map(init -> AddressSpace.stricter(init, responseSpace))
+                    .orElse(responseSpace);
+                if (!LocalAccessPolicy.isRedirectAllowed(effectiveRedirectorSpace, hconnection.getURL(), redirectTargetUrl)) {
+                  closeHttpResponseQuietly(hconnection);
+                  httpConnectionToClose = null;
+                  throw new LocalAccessBlockedException(redirectTargetUrl, effectiveRedirectorSpace,
+                      AddressSpace.classifyUrl(redirectTargetUrl));
+                }
                 final RequestHandler rootHandler = unwrapRedirectHandler(rhandler);
+                final Optional<RequestKind> kindOpt = rhandler.getRequestKind();
+                if (kindOpt.isPresent()) {
+                  final RequestKind kind = kindOpt.get();
+                  if ((kind == RequestKind.XHR)
+                      && !RedirectRequestHandler.isSameOrigin(rootHandler.getLatestRequestURL(), redirectTargetUrl)) {
+                    closeHttpResponseQuietly(hconnection);
+                    httpConnectionToClose = null;
+                    throw new IOException("Cross-origin XHR redirect blocked: " + redirectTargetUrl);
+                  }
+                  final UserAgentContext ctx = rhandler.getContext();
+                  if ((ctx != null) && !ctx.isRequestPermitted(new Request(redirectTargetUrl, kind))) {
+                    closeHttpResponseQuietly(hconnection);
+                    httpConnectionToClose = null;
+                    throw new IOException("Subresource redirect blocked by permission policy: " + redirectTargetUrl);
+                  }
+                }
+                final RequestHandler newHandler = new RedirectRequestHandler(rhandler, hconnection,
+                    isMethodPreservingRedirect(responseCode), effectiveRedirectorSpace);
                 if ((rhandler.getRequestType() != RequestType.DOWNLOAD) && (rootHandler instanceof ClientletRequestHandler)) {
                   final FramePanel frame = ((ClientletRequestHandler) rootHandler).getFrame();
                   if ((frame != null) && (frame.getTopFrame() == frame)) {
@@ -1268,6 +1347,16 @@ public final class RequestEngine {
           if (newConnection != connection) {
             // responseIn = newConnection.getInputStream();
             connection = newConnection;
+          }
+
+          final RequestHandler rootHandlerForResponse = unwrapRedirectHandler(rhandler);
+          if ((rhandler.getRequestType() != RequestType.DOWNLOAD)
+              && (rootHandlerForResponse instanceof ClientletRequestHandler)
+              && (connection instanceof OkHttpResponseConnection okConn)) {
+            final FramePanel frame = ((ClientletRequestHandler) rootHandlerForResponse).getFrame();
+            if (frame != null) {
+              frame.updateResolvedAddressSpace(okConn.getResolvedAddressSpace());
+            }
           }
 
           // Create clientlet response.

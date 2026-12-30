@@ -21,6 +21,7 @@ package org.lobobrowser.request;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -28,6 +29,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+
+import org.lobobrowser.security.AddressSpace;
 
 import okhttp3.Call;
 import okhttp3.Headers;
@@ -56,9 +59,14 @@ final class OkHttpResponseConnection extends HttpURLConnection {
   private final Response response;
   private final Headers headers;
   private final String statusLine;
+  private final InetAddress remoteAddress;
   private Map<String, List<String>> headerFieldsMap;
 
   OkHttpResponseConnection(final URL url, final Call call, final Response response) {
+    this(url, call, response, null);
+  }
+
+  OkHttpResponseConnection(final URL url, final Call call, final Response response, final InetAddress remoteAddress) {
     super(url);
     this.call = call;
     this.response = response;
@@ -66,7 +74,16 @@ final class OkHttpResponseConnection extends HttpURLConnection {
     this.responseCode = response.code();
     this.responseMessage = response.message();
     this.statusLine = formatStatusLine(response.protocol(), response.code(), response.message());
+    this.remoteAddress = remoteAddress;
     this.connected = true;
+  }
+
+  InetAddress getRemoteAddress() {
+    return this.remoteAddress;
+  }
+
+  AddressSpace getResolvedAddressSpace() {
+    return this.remoteAddress != null ? AddressSpace.classify(this.remoteAddress) : AddressSpace.classifyUrl(this.url);
   }
 
   private static String formatStatusLine(final Protocol protocol, final int code, final String message) {

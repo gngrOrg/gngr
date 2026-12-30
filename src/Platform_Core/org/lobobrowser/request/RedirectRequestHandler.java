@@ -41,6 +41,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.ClientletRequest;
 import org.lobobrowser.clientlet.ClientletResponse;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.ua.ProgressType;
 import org.lobobrowser.ua.RequestType;
 import org.lobobrowser.ua.UserAgentContext;
@@ -59,6 +60,7 @@ public class RedirectRequestHandler implements RequestHandler {
   private final String latestRequestMethod;
   private final boolean preserveRequestBody;
   private final boolean sameOrigin;
+  private final AddressSpace effectiveAddressSpace;
 
   @Override
   public UserAgentContext getContext() {
@@ -75,6 +77,11 @@ public class RedirectRequestHandler implements RequestHandler {
     return origHandler.getRequestKind();
   }
 
+  @Override
+  public Optional<AddressSpace> getInitiatorAddressSpace() {
+    return Optional.of(this.effectiveAddressSpace);
+  }
+
   /**
    * Creates a redirect handler that converts the request method to {@code GET}
    * and drops any request body (for 301/302/303 responses).
@@ -89,6 +96,17 @@ public class RedirectRequestHandler implements RequestHandler {
    */
   public RedirectRequestHandler(final RequestHandler origHandler, final HttpURLConnection origConnection,
       final boolean preserveMethodAndBody) throws MalformedURLException {
+    this(origHandler, origConnection, preserveMethodAndBody,
+        AddressSpace.stricter(
+            origHandler.getInitiatorAddressSpace().orElse(AddressSpace.BROWSER_INTERNAL),
+            AddressSpace.classifyUrl(origConnection.getURL())));
+  }
+
+  /**
+   * Creates a redirect handler with an explicit effective {@link AddressSpace}.
+   */
+  public RedirectRequestHandler(final RequestHandler origHandler, final HttpURLConnection origConnection,
+      final boolean preserveMethodAndBody, final AddressSpace effectiveAddressSpace) throws MalformedURLException {
     this.origHandler = origHandler;
     final String location = origConnection.getHeaderField("Location");
     final URL origURL = origConnection.getURL();
@@ -101,6 +119,7 @@ public class RedirectRequestHandler implements RequestHandler {
       throw new IllegalArgumentException("Redirecting URL '" + origURL + "' and target URL '" + finalURL + "' are equal!");
     }
     this.latestRequestURL = finalURL;
+    this.effectiveAddressSpace = effectiveAddressSpace != null ? effectiveAddressSpace : AddressSpace.PUBLIC;
     if (preserveMethodAndBody) {
       final String origMethod = origHandler.getLatestRequestMethod();
       this.latestRequestMethod = ((origMethod == null) || origMethod.isBlank()) ? "GET" : origMethod;
@@ -112,7 +131,7 @@ public class RedirectRequestHandler implements RequestHandler {
     }
   }
 
-  private static boolean isSameOrigin(final URL a, final URL b) {
+  static boolean isSameOrigin(final URL a, final URL b) {
     final String protoA = a.getProtocol();
     final String protoB = b.getProtocol();
     if ((protoA == null) || !protoA.equalsIgnoreCase(protoB)) {
