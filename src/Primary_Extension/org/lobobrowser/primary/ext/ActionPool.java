@@ -49,6 +49,7 @@ import org.lobobrowser.primary.gui.SearchDialog;
 import org.lobobrowser.primary.gui.prefs.PreferencesDialog;
 import org.lobobrowser.primary.settings.ToolsSettings;
 import org.lobobrowser.request.DomainValidation;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorFrame;
@@ -200,7 +201,8 @@ public class ActionPool {
     final String keywordsText = dialog.getSearchKeywords();
     if (keywordsText != null) {
       try {
-        window.getTopFrame().navigate("about:bookmark-search?" + URLEncoder.encode(keywordsText, StandardCharsets.UTF_8));
+        window.getTopFrame().navigate("about:bookmark-search?" + URLEncoder.encode(keywordsText, StandardCharsets.UTF_8),
+            RequestType.CHROME);
       } catch (final java.net.MalformedURLException mfu) {
         throw new IllegalStateException("not expected", mfu);
       }
@@ -260,7 +262,7 @@ public class ActionPool {
       }
       final String roughLocation = this.urlPrefix
           + (this.urlEncode ? URLEncoder.encode(entry.getUrl().toExternalForm(), StandardCharsets.UTF_8) : entry.getUrl().toExternalForm());
-      componentSource.navigate(roughLocation, RequestType.PROGRAMMATIC);
+      componentSource.navigate(roughLocation, RequestType.CHROME);
     }
   }
 
@@ -344,7 +346,7 @@ public class ActionPool {
         final NavigatorFrame top = window.getTopFrame();
         final FramePanel opener = top instanceof FramePanel ? (FramePanel) top : null;
         final URL blankUrl = DomainValidation.guessURL("about:blank");
-        FramePanel.openWindow(opener, blankUrl, null, new Properties(), "GET", null);
+        FramePanel.openWindow(opener, blankUrl, null, new Properties(), "GET", null, AddressSpace.BROWSER_INTERNAL);
       } catch (final java.net.MalformedURLException mfu) {
         throw new IllegalStateException("not expected", mfu);
       }
@@ -365,7 +367,7 @@ public class ActionPool {
       if ((entry != null) && entry.getMethod().equals("GET")) {
         final NavigatorFrame top = window.getTopFrame();
         final FramePanel opener = top instanceof FramePanel ? (FramePanel) top : null;
-        FramePanel.openWindow(opener, entry.getUrl(), null, new Properties(), "GET", null);
+        FramePanel.openWindow(opener, entry.getUrl(), null, new Properties(), "GET", null, AddressSpace.BROWSER_INTERNAL);
       }
     }
   }
@@ -384,7 +386,7 @@ public class ActionPool {
       final int returnValue = fileChooser.showOpenDialog(window.getTopFrame().getComponent());
       if (returnValue == JFileChooser.APPROVE_OPTION) {
         final java.io.File selectedFile = fileChooser.getSelectedFile();
-        componentSource.navigate(selectedFile.toURI().toString(), RequestType.PROGRAMMATIC);
+        componentSource.navigate(selectedFile.toURI().toString(), RequestType.CHROME);
         settings.setOpenFileDirectory(selectedFile);
         settings.save();
       }
@@ -553,7 +555,7 @@ public class ActionPool {
 
     public void actionPerformed(final ActionEvent e) {
       try {
-        window.getTopFrame().navigate("about:bookmarks");
+        window.getTopFrame().navigate("about:bookmarks", RequestType.CHROME);
       } catch (final java.net.MalformedURLException mfu) {
         throw new IllegalStateException("not expected", mfu);
       }

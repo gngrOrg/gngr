@@ -50,6 +50,7 @@ import javax.swing.SwingUtilities;
 import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.gui.BrowserWindow;
 import org.lobobrowser.gui.FramePanel;
+import org.lobobrowser.gui.NavigatorWindowImpl;
 import org.lobobrowser.gui.WindowCallback;
 import org.lobobrowser.html.BrowserFrame;
 import org.lobobrowser.html.FormInput;
@@ -63,6 +64,7 @@ import org.lobobrowser.html.domimpl.HTMLLinkElementImpl;
 import org.lobobrowser.html.gui.HtmlPanel;
 import org.lobobrowser.request.DomainValidation;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorFrame;
 import org.lobobrowser.ua.NavigatorWindow;
@@ -193,7 +195,11 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
             throw new IllegalStateException("Frame node without a BrowserFrame instance: " + frame);
           }
           if (bframe.getHtmlRendererContext() != this) {
-            bframe.loadURL(href);
+            if (bframe instanceof BrowserFrameImpl bfi) {
+              bfi.loadURL(href, this.clientletFrame);
+            } else {
+              bframe.loadURL(href);
+            }
             return;
           }
         }
@@ -408,17 +414,54 @@ public class HtmlRendererContextImpl implements HtmlRendererContext {
   }
 
   private void openInTabOrWindow(final @NonNull URL url, final boolean select) {
+    final AddressSpace approvedSpace;
+    if (this.clientletFrame instanceof FramePanel fp) {
+      final Optional<AddressSpace> approved = fp.approveUserClickNavigation(url);
+      if (approved.isEmpty()) {
+        return;
+      }
+      approvedSpace = approved.get();
+    } else {
+      approvedSpace = null;
+    }
     final NavigatorWindow navWindow = findNavigatorWindow();
     if ((navWindow != null) && navWindow.supportsTabs()) {
+      final String proto = url.getProtocol();
+      if ((approvedSpace != null)
+          && (approvedSpace != AddressSpace.BROWSER_INTERNAL)
+          && ("data".equalsIgnoreCase(proto) || "about".equalsIgnoreCase(proto))
+          && (navWindow instanceof NavigatorWindowImpl nwi)
+          && (this.clientletFrame instanceof FramePanel fp)) {
+        nwi.openInTab(fp, url, "GET", null, null, null, RequestType.OPEN_WINDOW);
+        return;
+      }
       navWindow.openTab(url, this.clientletFrame.getTopFrame(), select);
       return;
     }
-    openInNewWindow(url);
+    openInNewWindowWithApprovedSpace(url, approvedSpace);
   }
 
   private void openInNewWindow(final @NonNull URL url) {
+    final AddressSpace approvedSpace;
+    if (this.clientletFrame instanceof FramePanel fp) {
+      final Optional<AddressSpace> approved = fp.approveUserClickNavigation(url);
+      if (approved.isEmpty()) {
+        return;
+      }
+      approvedSpace = approved.get();
+    } else {
+      approvedSpace = null;
+    }
+    openInNewWindowWithApprovedSpace(url, approvedSpace);
+  }
+
+  private void openInNewWindowWithApprovedSpace(final @NonNull URL url, final AddressSpace approvedSpace) {
     final FramePanel opener = this.clientletFrame instanceof FramePanel ? (FramePanel) this.clientletFrame : null;
-    FramePanel.openWindow(opener, url, null, new Properties(), "GET", null);
+    if (approvedSpace != null) {
+      FramePanel.openWindow(opener, url, null, new Properties(), "GET", null, approvedSpace);
+    } else {
+      FramePanel.openWindow(opener, url, null, new Properties(), "GET", null);
+    }
   }
 
   private Runnable getMiddleClickTask(final Node element) {

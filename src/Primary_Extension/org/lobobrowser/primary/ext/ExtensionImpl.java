@@ -44,6 +44,7 @@ import org.lobobrowser.primary.clientlets.TextClientlet;
 import org.lobobrowser.primary.clientlets.html.HtmlContent;
 import org.lobobrowser.primary.clientlets.html.HtmlRendererContextImpl;
 import org.lobobrowser.request.UserAgentImpl;
+import org.lobobrowser.security.LocalAccessBlockedException;
 import org.lobobrowser.settings.AppearanceSettings;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigatorErrorListener;
@@ -159,7 +160,7 @@ public class ExtensionImpl implements NavigatorExtension {
     writer.println("  <br>");
     if (url != null) {
       writer.println("  <h3>URL:</h3>");
-      writer.println("  <dd>" + getErrorUrlText(url, method) + "</dd>");
+      writer.println("  <dd>" + getErrorUrlText(url, method, isLocalAccessBlocked(exception)) + "</dd>");
     }
     writer.println("  <h3>Exception:</h3>");
     writer.println("  <p>" + exception.getClass().getName() + "</p>");
@@ -201,9 +202,20 @@ public class ExtensionImpl implements NavigatorExtension {
     return swriter.toString();
   }
 
-  private static String getErrorUrlText(final java.net.URL url, final String method) {
+  private static boolean isLocalAccessBlocked(final Throwable exception) {
+    Throwable current = exception;
+    while (current != null) {
+      if (current instanceof LocalAccessBlockedException) {
+        return true;
+      }
+      current = current.getCause();
+    }
+    return false;
+  }
+
+  private static String getErrorUrlText(final java.net.URL url, final String method, final boolean disableLink) {
     final StringBuffer buf = new StringBuffer();
-    final boolean isGet = "GET".equals(method);
+    final boolean isGet = "GET".equals(method) && !disableLink;
     final String externalForm = url.toExternalForm();
     if (isGet) {
       buf.append("<a href=\"" + Html.escapeHtml(externalForm) + "\">");
@@ -237,6 +249,8 @@ public class ExtensionImpl implements NavigatorExtension {
       }
       if (cause instanceof java.net.MalformedURLException) {
         return "A URL or URI was not formatted correctly.";
+      } else if (cause instanceof LocalAccessBlockedException) {
+        return "Access to a local or private network address from a non-local page was blocked for security.";
       } else if (cause instanceof javax.net.ssl.SSLHandshakeException) {
         return "<p>This is most likely caused due to a JVM with crippled cipher suites.</p>" +
                "<p>We are actively working on this. Please see https://github.com/gngrOrg/gngr/wiki/SSL-Handshake-Failures</p>";

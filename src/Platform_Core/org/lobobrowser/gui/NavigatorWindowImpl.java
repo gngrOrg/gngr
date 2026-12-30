@@ -246,11 +246,11 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
   }
 
   public void navigate(final String urlOrPath) throws java.net.MalformedURLException {
-    this.getFramePanel().navigate(urlOrPath);
+    this.getFramePanel().navigate(urlOrPath, RequestType.CHROME);
   }
 
   public void navigate(final @NonNull URL url, final String method, final ParameterInfo paramInfo) {
-    this.getFramePanel().navigate(url, method, paramInfo, TargetType.SELF, RequestType.PROGRAMMATIC);
+    this.getFramePanel().navigate(url, method, paramInfo, TargetType.SELF, RequestType.CHROME);
   }
 
   public void handleError(final NavigatorFrame frame, final ClientletResponse response, final Throwable exception,
@@ -560,21 +560,21 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
     if (url == null) {
       return null;
     }
-    return openTabInternal(parentFrame, url, "GET", null, null, select, false);
+    return openTabInternal(parentFrame, url, "GET", null, null, select, false, RequestType.CHROME);
   }
 
   @Override
   public NavigatorFrame openTab(final String urlOrPath, final @Nullable NavigatorFrame parentFrame, final boolean select)
       throws MalformedURLException {
     final URL url = DomainValidation.guessURL(urlOrPath);
-    return openTabInternal(parentFrame, url, "GET", null, null, select, false);
+    return openTabInternal(parentFrame, url, "GET", null, null, select, false, RequestType.CHROME);
   }
 
   @Override
   public NavigatorFrame openNewTab() {
     try {
       final URL blankUrl = DomainValidation.guessURL("about:blank");
-      return openTabInternal(null, blankUrl, "GET", null, null, true, true);
+      return openTabInternal(null, blankUrl, "GET", null, null, true, true, RequestType.CHROME);
     } catch (final MalformedURLException e) {
       throw new IllegalStateException("Unexpected malformed about:blank URL", e);
     }
@@ -582,9 +582,13 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
 
   private NavigatorFrame openTabInternal(final @Nullable NavigatorFrame opener, final @NonNull URL url,
       final String method, final @Nullable ParameterInfo pinfo, final @Nullable String tabWindowId,
-      final boolean select, final boolean userInitiatedBlankTab) {
+      final boolean select, final boolean userInitiatedBlankTab, final RequestType requestType) {
     if (!supportsTabs()) {
-      return FramePanel.openWindow(opener instanceof FramePanel ? (FramePanel) opener : null, url, tabWindowId, null, method, pinfo);
+      final org.lobobrowser.security.AddressSpace initiatorSpace = requestType == RequestType.CHROME
+          ? org.lobobrowser.security.AddressSpace.BROWSER_INTERNAL
+          : (opener instanceof FramePanel fp ? fp.getFrameAddressSpace() : org.lobobrowser.security.AddressSpace.PUBLIC);
+      return FramePanel.openWindow(opener instanceof FramePanel ? (FramePanel) opener : null, url, tabWindowId, null,
+          method, pinfo, initiatorSpace);
     }
     final FramePanel[] frameHolder = new FramePanel[1];
     final TabNode[] nodeHolder = new TabNode[1];
@@ -612,8 +616,9 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
       return null;
     }
     final String effectiveMethod = (method == null || method.isBlank()) ? "GET" : method;
-    final RequestType requestType = userInitiatedBlankTab ? RequestType.PROGRAMMATIC : RequestType.OPEN_WINDOW;
-    newFrame.navigate(url, effectiveMethod, pinfo, TargetType.SELF, requestType);
+    final RequestType effectiveRequestType = userInitiatedBlankTab ? RequestType.CHROME : requestType;
+    newFrame.navigate(url, effectiveMethod, pinfo, TargetType.SELF, effectiveRequestType,
+        effectiveRequestType == RequestType.CHROME ? null : opener);
     return newFrame;
   }
 
@@ -831,7 +836,8 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
     final TabNode parent = this.tabTreeModel.getTabById(parentTabId);
     try {
       final URL blankUrl = DomainValidation.guessURL("about:blank");
-      openTabInternal(parent != null ? parent.getFramePanel() : null, blankUrl, "GET", null, null, true, true);
+      openTabInternal(parent != null ? parent.getFramePanel() : null, blankUrl, "GET", null, null, true, true,
+          RequestType.CHROME);
     } catch (final MalformedURLException e) {
       throw new IllegalStateException("Unexpected malformed about:blank URL", e);
     }
@@ -916,14 +922,24 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
   @Override
   public NavigatorFrame openInTab(final NavigatorFrame opener, final URL url, final String method,
       final ParameterInfo pinfo, final String tabWindowId, final Properties windowProperties) {
+    return openInTab(opener, url, method, pinfo, tabWindowId, windowProperties, RequestType.OPEN_WINDOW);
+  }
+
+  @Override
+  public NavigatorFrame openInTab(final NavigatorFrame opener, final URL url, final String method,
+      final ParameterInfo pinfo, final String tabWindowId, final Properties windowProperties,
+      final RequestType requestType) {
     if (!supportsTabs() || (url == null)) {
       return null;
     }
+    final RequestType effectiveRequestType = requestType != null ? requestType : RequestType.OPEN_WINDOW;
+    final NavigatorFrame originating = effectiveRequestType == RequestType.CHROME ? null : opener;
     if ((tabWindowId != null) && !tabWindowId.isEmpty()) {
       final TabNode existingLocal = this.tabTreeModel.getTabByWindowId(tabWindowId);
       if (existingLocal != null) {
         selectTab(existingLocal.getFramePanel());
-        existingLocal.getFramePanel().navigate(url, method == null ? "GET" : method, pinfo, TargetType.SELF, RequestType.OPEN_WINDOW);
+        existingLocal.getFramePanel().navigate(url, method == null ? "GET" : method, pinfo, TargetType.SELF,
+            effectiveRequestType, originating);
         return existingLocal.getFramePanel();
       }
       final DefaultBrowserWindow otherWindow = DefaultWindowFactory.getInstance().findWindowForTabId(tabWindowId);
@@ -934,13 +950,14 @@ public class NavigatorWindowImpl implements NavigatorWindow, WindowCallback, Tab
           if (existingRemote != null) {
             otherImpl.selectTab(existingRemote.getFramePanel());
             otherWindow.toFront();
-            existingRemote.getFramePanel().navigate(url, method == null ? "GET" : method, pinfo, TargetType.SELF, RequestType.OPEN_WINDOW);
+            existingRemote.getFramePanel().navigate(url, method == null ? "GET" : method, pinfo, TargetType.SELF,
+                effectiveRequestType, originating);
             return existingRemote.getFramePanel();
           }
         }
       }
     }
-    return openTabInternal(opener, url, method, pinfo, tabWindowId, true, false);
+    return openTabInternal(opener, url, method, pinfo, tabWindowId, true, false, effectiveRequestType);
   }
 
   // --- Chrome registration ---

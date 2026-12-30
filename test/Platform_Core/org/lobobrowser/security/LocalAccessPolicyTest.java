@@ -28,6 +28,8 @@ import java.net.URL;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.lobobrowser.security.LocalAccessPolicy.NavigationDecision;
+import org.lobobrowser.ua.RequestType;
 
 class LocalAccessPolicyTest {
 
@@ -131,5 +133,81 @@ class LocalAccessPolicyTest {
     assertTrue(LocalAccessPolicy.isRedirectAllowed(AddressSpace.LOOPBACK, httpLoopback, httpLoopback));
     assertTrue(LocalAccessPolicy.isRedirectAllowed(AddressSpace.LOOPBACK, httpLoopback, httpPrivate));
     assertTrue(LocalAccessPolicy.isRedirectAllowed(AddressSpace.LOOPBACK, httpLoopback, httpPublic));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "ADDRESS_BAR, true",
+      "CHROME, true",
+      "HISTORY, true",
+      "SOFT_RELOAD, true",
+      "HARD_RELOAD, true",
+      "CLICK, false",
+      "PROGRAMMATIC, false",
+      "PROGRAMMATIC_FROM_CLICK, false",
+      "OPEN_WINDOW, false",
+      "OPEN_WINDOW_FROM_CLICK, false",
+      "FRAME, false",
+      "FORM, false",
+      "DOWNLOAD, false",
+      "ELEMENT, false",
+      "NONE, false"
+  })
+  void classifiesBrowserInitiatedRequestTypes(final RequestType requestType, final boolean expected) {
+    assertEquals(expected, LocalAccessPolicy.isBrowserInitiated(requestType));
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      // Browser-initiated request types always allowed regardless of initiator or target
+      "PUBLIC, file:///etc/passwd, ADDRESS_BAR, true, GET, ALLOW",
+      "PUBLIC, about:bookmarks, CHROME, true, GET, ALLOW",
+      "PUBLIC, http://localhost:8000/, HISTORY, true, GET, ALLOW",
+      "PUBLIC, http://192.168.1.1/, SOFT_RELOAD, true, GET, ALLOW",
+      "PUBLIC, http://127.0.0.1/, HARD_RELOAD, true, GET, ALLOW",
+      // BROWSER_INTERNAL initiator allows clicking links on about:bookmarks etc.
+      "BROWSER_INTERNAL, file:///etc/passwd, CLICK, true, GET, ALLOW",
+      "BROWSER_INTERNAL, http://localhost:8000/, CLICK, true, GET, ALLOW",
+      "BROWSER_INTERNAL, http://192.168.1.1/, CLICK, true, GET, ALLOW",
+      // PUBLIC initiator
+      "PUBLIC, http://localhost:8000/, CLICK, true, GET, PROMPT_USER",
+      "PUBLIC, https://127.0.0.1/, CLICK, true, GET, PROMPT_USER",
+      "PUBLIC, http://192.168.1.1/, CLICK, true, GET, PROMPT_USER",
+      "PUBLIC, http://169.254.169.254/latest, CLICK, true, GET, PROMPT_USER",
+      "PUBLIC, file:///etc/passwd, CLICK, true, GET, BLOCK",
+      "PUBLIC, about:bookmarks, CLICK, true, GET, BLOCK",
+      "PUBLIC, res:/img.png, CLICK, true, GET, BLOCK",
+      "PUBLIC, http://localhost:8000/, CLICK, false, GET, BLOCK",
+      "PUBLIC, http://localhost:8000/, CLICK, true, POST, BLOCK",
+      "PUBLIC, http://localhost:8000/, FORM, true, GET, BLOCK",
+      "PUBLIC, http://localhost:8000/, FORM, true, POST, BLOCK",
+      "PUBLIC, http://localhost:8000/, PROGRAMMATIC, true, GET, BLOCK",
+      "PUBLIC, http://localhost:8000/, OPEN_WINDOW, true, GET, BLOCK",
+      "PUBLIC, http://localhost:8000/, FRAME, false, GET, BLOCK",
+      "PUBLIC, http://localhost:8000/, DOWNLOAD, true, GET, BLOCK",
+      "PUBLIC, http://192.168.1.1/, PROGRAMMATIC, true, GET, BLOCK",
+      "PUBLIC, file:///etc/passwd, PROGRAMMATIC, true, GET, BLOCK",
+      "PUBLIC, about:blank, CLICK, true, GET, ALLOW",
+      "PUBLIC, 'data:text/html,hi', CLICK, true, GET, ALLOW",
+      // PRIVATE initiator
+      "PRIVATE, http://127.0.0.1/, CLICK, true, GET, PROMPT_USER",
+      "PRIVATE, http://127.0.0.1/, FORM, true, GET, BLOCK",
+      "PRIVATE, http://127.0.0.1/, PROGRAMMATIC, true, GET, BLOCK",
+      "PRIVATE, http://127.0.0.1/, FRAME, false, GET, BLOCK",
+      "PRIVATE, http://192.168.1.20/, CLICK, true, GET, ALLOW",
+      "PRIVATE, http://192.168.1.20/, FORM, true, POST, ALLOW",
+      // LOOPBACK initiator
+      "LOOPBACK, file:///etc/passwd, CLICK, true, GET, BLOCK",
+      "LOOPBACK, http://127.0.0.1:9000/, CLICK, true, GET, ALLOW",
+      "LOOPBACK, http://192.168.1.1/, CLICK, true, GET, ALLOW",
+      // LOCAL_FILE initiator
+      "LOCAL_FILE, file:///other.html, CLICK, true, GET, ALLOW",
+      "LOCAL_FILE, about:bookmarks, CLICK, true, GET, BLOCK"
+  })
+  void evaluatesNavigationDecisionMatrix(final AddressSpace initiator, final String targetUrl,
+      final RequestType requestType, final boolean isTopLevel, final String method,
+      final NavigationDecision expected) throws Exception {
+    assertEquals(expected, LocalAccessPolicy.evaluateNavigation(
+        initiator, AddressSpaceTest.testUrl(targetUrl), requestType, isTopLevel, method));
   }
 }

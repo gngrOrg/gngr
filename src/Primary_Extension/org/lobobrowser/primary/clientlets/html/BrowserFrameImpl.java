@@ -70,11 +70,15 @@ public class BrowserFrameImpl implements BrowserFrame {
   }
 
   public void loadURL(final @NonNull URL url) {
+    loadURL(url, this.frame);
+  }
+
+  void loadURL(final @NonNull URL url, final NavigatorFrame originatingFrame) {
     if (logger.isLoggable(Level.INFO)) {
       logger.info("loadURL(): frame=" + frame + ",url=" + url);
     }
     this.loadInitiated = true;
-    this.frame.navigate(url, "GET", null, TargetType.SELF, RequestType.FRAME);
+    this.frame.navigate(url, "GET", null, TargetType.SELF, RequestType.FRAME, originatingFrame);
   }
 
   @Override

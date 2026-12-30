@@ -25,7 +25,9 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Graphics;
+import java.awt.GraphicsEnvironment;
 import java.awt.Window;
+import java.lang.reflect.InvocationTargetException;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.security.AccessControlContext;
@@ -39,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -57,12 +60,16 @@ import org.lobobrowser.request.ClientletRequestHandler;
 import org.lobobrowser.request.ClientletRequestImpl;
 import org.lobobrowser.request.ClientletResponseImpl;
 import org.lobobrowser.request.DomainValidation;
+import org.lobobrowser.request.ErrorClientletResponse;
 import org.lobobrowser.request.NetworkContext;
 import org.lobobrowser.request.RequestEngine;
 import org.lobobrowser.request.RequestHandler;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
 import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.security.GenericLocalPermission;
+import org.lobobrowser.security.LocalAccessBlockedException;
+import org.lobobrowser.security.LocalAccessPolicy;
+import org.lobobrowser.security.LocalAccessPolicy.NavigationDecision;
 import org.lobobrowser.security.RequestManager;
 import org.lobobrowser.ua.NavigationEntry;
 import org.lobobrowser.ua.NavigationEvent;
@@ -82,6 +89,7 @@ import org.lobobrowser.ua.UserAgentContext.Request;
 import org.lobobrowser.util.ArrayUtilities;
 import org.lobobrowser.util.Items;
 import org.lobobrowser.util.SecurityUtil;
+import org.lobobrowser.util.Strings;
 import org.lobobrowser.util.Urls;
 import org.lobobrowser.util.WrapperException;
 import org.lobobrowser.util.gui.WrapperLayout;
@@ -132,9 +140,69 @@ public class FramePanel extends JPanel implements NavigatorFrame {
    * constructor is useful when navigation in the new frame must occur before
    * the frame is added to the GUI component hierarchy.
    */
+  @FunctionalInterface
+  interface LocalNavigationPrompt {
+    boolean confirm(FramePanel frame, URL sourceUrl, URL targetUrl, AddressSpace sourceSpace, AddressSpace targetSpace);
+  }
+
+  private static final LocalNavigationPrompt DEFAULT_LOCAL_NAVIGATION_PROMPT = (frame, sourceUrl, targetUrl, sourceSpace, targetSpace) -> {
+    if (GraphicsEnvironment.isHeadless()) {
+      return false;
+    }
+    final AtomicBoolean accepted = new AtomicBoolean(false);
+    final Runnable showDialog = () -> {
+      final String sourceText = sourceUrl != null ? Strings.truncate(sourceUrl.toExternalForm(), 100) : "Current page";
+      final String targetText = Strings.truncate(targetUrl.toExternalForm(), 120);
+      final String message = """
+          This page (%s) is trying to open a local address:
+
+          %s
+
+          Allowing non-local websites to access local or private network addresses
+          can expose local services or sensitive data.
+
+          Do you want to proceed?""".formatted(sourceText, targetText);
+      final Object[] options = { "Cancel", "Proceed" };
+      final Window owner = frame.getWindow();
+      final int choice = JOptionPane.showOptionDialog(
+          owner != null ? owner : frame,
+          message,
+          "Confirm Navigation to Local Address",
+          JOptionPane.YES_NO_OPTION,
+          JOptionPane.WARNING_MESSAGE,
+          null,
+          options,
+          options[0]);
+      accepted.set(choice == 1);
+    };
+    if (SwingUtilities.isEventDispatchThread()) {
+      showDialog.run();
+    } else {
+      try {
+        SwingUtilities.invokeAndWait(showDialog);
+      } catch (final InterruptedException ie) {
+        Thread.currentThread().interrupt();
+        return false;
+      } catch (final InvocationTargetException ite) {
+        logger.log(Level.WARNING, "Failed to display local-access confirmation dialog", ite);
+        return false;
+      }
+    }
+    return accepted.get();
+  };
+
+  private volatile LocalNavigationPrompt localNavigationPrompt = DEFAULT_LOCAL_NAVIGATION_PROMPT;
+
+  void setLocalNavigationPrompt(final LocalNavigationPrompt prompt) {
+    this.localNavigationPrompt = prompt != null ? prompt : DEFAULT_LOCAL_NAVIGATION_PROMPT;
+  }
+
   public FramePanel(final FramePanel parentFrame) {
     this.knownParentFrame = parentFrame;
     this.windowId = null;
+    if (parentFrame != null) {
+      this.requestManager.setInitialAddressSpace(parentFrame.getFrameAddressSpace());
+    }
     this.setLayout(WrapperLayout.getInstance());
     this.setBackground(Color.WHITE);
     this.setOpaque(true);
@@ -738,7 +806,33 @@ public class FramePanel extends JPanel implements NavigatorFrame {
       }
     }
     case SELF -> this.navigateLocal(event);
-    case BLANK -> this.open(url, method, paramInfo);
+    case BLANK -> {
+      final AddressSpace initiatorSpace = LocalAccessPolicy.isBrowserInitiated(requestType)
+          ? AddressSpace.BROWSER_INTERNAL
+          : resolveInitiatorSpace(event.getOriginatingFrame());
+      final NavigationDecision decision = LocalAccessPolicy.evaluateNavigation(
+          initiatorSpace, url, requestType, true, method);
+      if (decision == NavigationDecision.BLOCK) {
+        if ((requestType != RequestType.OPEN_WINDOW) && (requestType != RequestType.FRAME)) {
+          reportBlockedNavigation(url, method, requestType, initiatorSpace);
+        } else {
+          logger.warning("Blocked local navigation from " + initiatorSpace + " to " + url + " (" + requestType + ")");
+        }
+        return;
+      }
+      if (decision == NavigationDecision.PROMPT_USER) {
+        if (!this.localNavigationPrompt.confirm(this, resolveInitiatorUrl(event.getOriginatingFrame()), url,
+            initiatorSpace, AddressSpace.classifyUrl(url))) {
+          return;
+        }
+        this.openWithInitiator(url, method, paramInfo, null, null, AddressSpace.BROWSER_INTERNAL, RequestType.CHROME);
+      } else {
+        final RequestType tabRequestType = LocalAccessPolicy.isBrowserInitiated(requestType)
+            ? RequestType.CHROME
+            : RequestType.OPEN_WINDOW;
+        this.openWithInitiator(url, method, paramInfo, null, null, initiatorSpace, tabRequestType);
+      }
+    }
     }
   }
 
@@ -823,15 +917,41 @@ public class FramePanel extends JPanel implements NavigatorFrame {
         && handleSameDocumentFragmentNavigation(event, currentContent)) {
       return;
     }
-    if (event.getRequestType() != RequestType.DOWNLOAD) {
-      requestManager.reset(event.getURL());
-      this.updateNetworkContextForNavigation(event.getURL());
-    }
-    String referrer = null;
     final RequestType requestType = event.getRequestType();
     final URL url = event.getURL();
     final String method = event.getMethod();
     final ParameterInfo paramInfo = event.getParamInfo();
+    final AddressSpace initiatorSpace = LocalAccessPolicy.isBrowserInitiated(requestType)
+        ? AddressSpace.BROWSER_INTERNAL
+        : resolveInitiatorSpace(event.getOriginatingFrame());
+    final boolean isTopLevel = this.getTopFrame() == this;
+    final NavigationDecision decision = LocalAccessPolicy.evaluateNavigation(
+        initiatorSpace, url, requestType, isTopLevel, method);
+    final AddressSpace effectiveInitiatorSpace;
+    if (decision == NavigationDecision.BLOCK) {
+      if (isTopLevel
+          && (requestType != RequestType.FRAME)
+          && (requestType != RequestType.DOWNLOAD)
+          && (requestType != RequestType.OPEN_WINDOW)) {
+        reportBlockedNavigation(url, method, requestType, initiatorSpace);
+      } else {
+        logger.warning("Blocked local navigation from " + initiatorSpace + " to " + url + " (" + requestType + ")");
+      }
+      return;
+    } else if (decision == NavigationDecision.PROMPT_USER) {
+      if (!this.localNavigationPrompt.confirm(this, resolveInitiatorUrl(event.getOriginatingFrame()), url,
+          initiatorSpace, AddressSpace.classifyUrl(url))) {
+        return;
+      }
+      effectiveInitiatorSpace = AddressSpace.BROWSER_INTERNAL;
+    } else {
+      effectiveInitiatorSpace = initiatorSpace;
+    }
+    if (event.getRequestType() != RequestType.DOWNLOAD) {
+      requestManager.reset(url, effectiveInitiatorSpace);
+      this.updateNetworkContextForNavigation(url);
+    }
+    String referrer = null;
     if (this.isOKToAddReferrer(requestType)) {
       // TODO: When child frame does a _top navigate, referrer
       // should apparently be from child.
@@ -842,7 +962,8 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     }
     final ClientletRequest request = new ClientletRequestImpl(false, url, method, paramInfo, null, referrer, null, requestType);
     final UserAgentContext uaContext = new SilentUserAgentContextImpl(this);
-    final RequestHandler handler = new ClientletRequestHandler(request, this.getWindowCallback(), this, uaContext);
+    final RequestHandler handler = new ClientletRequestHandler(request, this.getWindowCallback(), this, uaContext,
+        effectiveInitiatorSpace);
     SecurityUtil.doPrivileged(() -> {
       // Justification: While requests by untrusted code are generally only
       // allowed on certain hosts, navigation is an exception.
@@ -943,16 +1064,77 @@ public class FramePanel extends JPanel implements NavigatorFrame {
       }
       return null;
     }
+    final AddressSpace initiatorSpace = this.getFrameAddressSpace();
+    if (LocalAccessPolicy.evaluateNavigation(initiatorSpace, url, RequestType.OPEN_WINDOW, true, method) != NavigationDecision.ALLOW) {
+      logger.warning("Blocked window.open from " + initiatorSpace + " to " + url);
+      return null;
+    }
+    return openWithInitiator(url, method, pinfo, windowId, windowProperties, initiatorSpace, RequestType.OPEN_WINDOW);
+  }
+
+  private NavigatorFrame openWithInitiator(final @NonNull URL url, final String method, final ParameterInfo pinfo,
+      final String windowId, final Properties windowProperties, final AddressSpace initiatorSpace,
+      final RequestType tabRequestType) {
     if (!shouldOpenAsPopupWindow(windowProperties)) {
       final WindowCallback wc = this.getWindowCallback();
       if (wc != null) {
-        final NavigatorFrame tabFrame = wc.openInTab(this, url, method, pinfo, windowId, windowProperties);
+        final NavigatorFrame tabFrame = wc.openInTab(this, url, method, pinfo, windowId, windowProperties, tabRequestType);
         if (tabFrame != null) {
           return tabFrame;
         }
       }
     }
-    return FramePanel.openWindow(this, url, windowId, windowProperties, method, pinfo);
+    return FramePanel.openWindow(this, url, windowId, windowProperties, method, pinfo, initiatorSpace);
+  }
+
+  public Optional<AddressSpace> approveUserClickNavigation(final @NonNull URL targetUrl) {
+    final AddressSpace currentSpace = this.getFrameAddressSpace();
+    final NavigationDecision decision = LocalAccessPolicy.evaluateNavigation(
+        currentSpace, targetUrl, RequestType.CLICK, true, "GET");
+    return switch (decision) {
+    case ALLOW -> Optional.of(currentSpace);
+    case PROMPT_USER -> this.localNavigationPrompt.confirm(this, resolveInitiatorUrl(this), targetUrl,
+        currentSpace, AddressSpace.classifyUrl(targetUrl))
+            ? Optional.of(AddressSpace.BROWSER_INTERNAL)
+            : Optional.empty();
+    case BLOCK -> {
+      logger.warning("Blocked local click navigation from " + currentSpace + " to " + targetUrl);
+      yield Optional.empty();
+    }
+    };
+  }
+
+  private AddressSpace resolveInitiatorSpace(final NavigatorFrame originatingFrame) {
+    if (originatingFrame instanceof FramePanel origFp) {
+      return origFp.getFrameAddressSpace();
+    }
+    return this.getFrameAddressSpace();
+  }
+
+  private URL resolveInitiatorUrl(final NavigatorFrame originatingFrame) {
+    if (originatingFrame instanceof FramePanel origFp) {
+      return origFp.getCurrentUrlForPrompt();
+    }
+    return this.getCurrentUrlForPrompt();
+  }
+
+  private URL getCurrentUrlForPrompt() {
+    if (this.currentDocumentUrl != null) {
+      return this.currentDocumentUrl;
+    }
+    final NavigationEntry entry = this.getCurrentNavigationEntry();
+    return entry != null ? entry.getUrl() : null;
+  }
+
+  private void reportBlockedNavigation(final @NonNull URL url, final String method, final RequestType requestType,
+      final AddressSpace initiatorSpace) {
+    final AddressSpace targetSpace = AddressSpace.classifyUrl(url);
+    final LocalAccessBlockedException blocked = new LocalAccessBlockedException(url, initiatorSpace, targetSpace);
+    logger.warning(blocked.getMessage());
+    final WindowCallback wc = this.getWindowCallback();
+    if (wc != null) {
+      wc.handleError(this, new ErrorClientletResponse(url, method, requestType, blocked), blocked, requestType);
+    }
   }
 
   /**
@@ -977,6 +1159,18 @@ public class FramePanel extends JPanel implements NavigatorFrame {
    */
   public static NavigatorFrame openWindow(final FramePanel opener, final @NonNull URL url, final String windowId, final Properties windowProperties,
       final String method, final ParameterInfo pinfo) {
+    final AddressSpace initiatorSpace = opener == null ? AddressSpace.BROWSER_INTERNAL : opener.getFrameAddressSpace();
+    return openWindow(opener, url, windowId, windowProperties, method, pinfo, initiatorSpace);
+  }
+
+  /**
+   * Static method for opening a window with an explicit initiator {@link AddressSpace}.
+   *
+   * @return The top frame in the window that was opened.
+   */
+  public static NavigatorFrame openWindow(final FramePanel opener, final @NonNull URL url, final String windowId, final Properties windowProperties,
+      final String method, final ParameterInfo pinfo, final AddressSpace initiatorSpace) {
+    final AddressSpace effectiveInitiator = initiatorSpace != null ? initiatorSpace : AddressSpace.PUBLIC;
     final ClientletRequest request = new ClientletRequestImpl(true, url, method, pinfo, RequestType.OPEN_WINDOW);
     final NavigatorWindowImpl wcontext = AccessController.doPrivileged(new PrivilegedAction<NavigatorWindowImpl>() {
       // Reason: Window creation can require special permissions at various
@@ -987,11 +1181,12 @@ public class FramePanel extends JPanel implements NavigatorFrame {
     });
 
     final FramePanel newFrame = wcontext.getFramePanel();
-    newFrame.requestManager.reset(url);
+    newFrame.requestManager.reset(url, effectiveInitiator);
     newFrame.updateNetworkContextForNavigation(url);
 
     final UserAgentContext uaContext = new SilentUserAgentContextImpl(newFrame);
-    final ClientletRequestHandler handler = new ClientletRequestHandler(request, wcontext, newFrame, uaContext);
+    final ClientletRequestHandler handler = new ClientletRequestHandler(request, wcontext, newFrame, uaContext,
+        effectiveInitiator);
     SwingUtilities.invokeLater(() -> wcontext.resetAsNavigator(handler.getContextWindowProperties()));
 
     SecurityUtil.doPrivileged(() -> {

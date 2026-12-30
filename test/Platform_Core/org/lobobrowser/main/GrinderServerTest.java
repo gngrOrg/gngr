@@ -194,7 +194,9 @@ class GrinderServerTest {
     @Override public NavigatorFrame open(final @NonNull URL url, final Properties windowProperties) { return null; }
     @Override public NavigatorFrame open(final @NonNull URL url, final String method, final ParameterInfo pinfo, final String windowId, final Properties windowProperties) { return null; }
     @Override public NavigatorFrame open(final @NonNull URL url, final String method, final ParameterInfo pinfo) { return null; }
-    @Override public void navigate(final String urlOrPath, final RequestType requestType) {}
+    @Override public void navigate(final String urlOrPath, final RequestType requestType) throws MalformedURLException {
+      navigate(urlOrPath);
+    }
     @Override public void navigate(final @NonNull URL url) {}
     @Override public void navigate(final @NonNull URL url, final RequestType requestType) {}
     @Override public void navigate(final @NonNull URL url, final String method, final ParameterInfo paramInfo, final TargetType targetType, final RequestType requestType) {}

@@ -106,4 +106,14 @@ public interface WindowCallback {
       final ParameterInfo pinfo, final String windowId, final Properties windowProperties) {
     return null;
   }
+
+  /**
+   * Attempts to open {@code url} in a tab inside this window with an explicit
+   * {@link RequestType}.
+   */
+  default NavigatorFrame openInTab(final NavigatorFrame opener, final URL url, final String method,
+      final ParameterInfo pinfo, final String tabWindowId, final Properties windowProperties,
+      final RequestType requestType) {
+    return openInTab(opener, url, method, pinfo, tabWindowId, windowProperties);
+  }
 }

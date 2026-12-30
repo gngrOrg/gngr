@@ -22,13 +22,74 @@ import java.net.InetAddress;
 import java.net.URL;
 import java.util.Locale;
 
+import org.lobobrowser.ua.RequestType;
+
 /**
  * Policy checks preventing less-local origins from accessing more-local
  * addresses, files, or internal browser resources.
  */
 public final class LocalAccessPolicy {
 
+  /**
+   * Outcome of evaluating a navigation against the local-access policy.
+   */
+  public enum NavigationDecision {
+    ALLOW,
+    PROMPT_USER,
+    BLOCK
+  }
+
   private LocalAccessPolicy() {
+  }
+
+  /**
+   * Returns {@code true} for navigation types initiated directly by the user
+   * or browser chrome rather than by page content.
+   */
+  public static boolean isBrowserInitiated(final RequestType requestType) {
+    return (requestType == RequestType.ADDRESS_BAR)
+        || (requestType == RequestType.CHROME)
+        || (requestType == RequestType.HISTORY)
+        || (requestType == RequestType.SOFT_RELOAD)
+        || (requestType == RequestType.HARD_RELOAD);
+  }
+
+  /**
+   * Evaluates whether a navigation from {@code initiator} to {@code target}
+   * should be allowed, confirmed with the user via a modal dialog, or blocked.
+   */
+  public static NavigationDecision evaluateNavigation(final AddressSpace initiator, final URL target,
+      final RequestType requestType, final boolean isTopLevelNavigation, final String method) {
+    if (target == null) {
+      return NavigationDecision.BLOCK;
+    }
+    if (isBrowserInitiated(requestType)) {
+      return NavigationDecision.ALLOW;
+    }
+    final AddressSpace effectiveInitiator = initiator != null ? initiator : AddressSpace.PUBLIC;
+    if (effectiveInitiator == AddressSpace.BROWSER_INTERNAL) {
+      return NavigationDecision.ALLOW;
+    }
+    final String protocolRaw = target.getProtocol();
+    final String protocol = protocolRaw == null ? "" : protocolRaw.toLowerCase(Locale.ROOT);
+    if ("data".equals(protocol) || AddressSpace.isAboutBlank(target)) {
+      return NavigationDecision.ALLOW;
+    }
+    final AddressSpace targetSpace = AddressSpace.classifyUrl(target);
+    if (!"http".equals(protocol) && !"https".equals(protocol)) {
+      return targetSpace.isMoreLocalThan(effectiveInitiator)
+          ? NavigationDecision.BLOCK
+          : NavigationDecision.ALLOW;
+    }
+    if (!targetSpace.isMoreLocalThan(effectiveInitiator)) {
+      return NavigationDecision.ALLOW;
+    }
+    if ((requestType == RequestType.CLICK)
+        && isTopLevelNavigation
+        && ((method == null) || "GET".equalsIgnoreCase(method))) {
+      return NavigationDecision.PROMPT_USER;
+    }
+    return NavigationDecision.BLOCK;
   }
 
   /**

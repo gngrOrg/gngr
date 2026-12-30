@@ -37,6 +37,11 @@ public enum RequestType {
    * Navigation is due to user entering a location in the address bar.
    */
   ADDRESS_BAR,
+  /**
+   * Navigation initiated directly by browser chrome (bookmarks, File &gt; Open,
+   * search bar, internal menu actions, or CLI/automation control).
+   */
+  CHROME,
   /** Navigation is due to a soft reload. */
   SOFT_RELOAD,
   /** Navigation is due to a hard reload. */

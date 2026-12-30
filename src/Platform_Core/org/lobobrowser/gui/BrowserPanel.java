@@ -165,7 +165,7 @@ public class BrowserPanel extends JPanel implements NavigatorWindow, BrowserWind
    *          An absolute URL or file path.
    */
   public void navigate(final String urlOrPath) throws java.net.MalformedURLException {
-    this.framePanel.navigate(urlOrPath);
+    this.framePanel.navigate(urlOrPath, org.lobobrowser.ua.RequestType.CHROME);
   }
 
   /**
@@ -175,7 +175,7 @@ public class BrowserPanel extends JPanel implements NavigatorWindow, BrowserWind
    *          A URL.
    */
   public void navigate(final @NonNull URL url) throws java.net.MalformedURLException {
-    this.framePanel.navigate(url);
+    this.framePanel.navigate(url, org.lobobrowser.ua.RequestType.CHROME);
   }
 
   public void addAddressBarComponent(final Component addressBarComponent) {

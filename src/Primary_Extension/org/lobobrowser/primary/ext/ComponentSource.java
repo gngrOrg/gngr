@@ -675,7 +675,7 @@ public class ComponentSource implements NavigatorWindowListener {
   public void navigate(final @NonNull URL url) {
     this.window.stop();
     this.clearState();
-    this.window.getTopFrame().navigate(url);
+    this.window.getTopFrame().navigate(url, RequestType.CHROME);
   }
 
   static JMenuItem menuItem(final String title, final Action action) {

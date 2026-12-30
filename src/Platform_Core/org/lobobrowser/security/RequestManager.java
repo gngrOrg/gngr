@@ -82,6 +82,7 @@ public final class RequestManager {
   private Optional<PermissionSystem> permissionSystemOpt = Optional.empty();
   private volatile URL frameUrl;
   private volatile AddressSpace frameAddressSpace = AddressSpace.PUBLIC;
+  private volatile boolean addressSpaceInitialized = false;
   private ManageDialog activeDialog;
   private int allowedCount = 0;
   private int blockedCount = 0;
@@ -252,6 +253,7 @@ public final class RequestManager {
       blockedCount = 0;
       this.frameUrl = frameUrl;
       this.frameAddressSpace = AddressSpace.classifyUrl(frameUrl, inheritedSpace);
+      this.addressSpaceInitialized = true;
       final String frameHostOrig = frameUrl == null ? null : frameUrl.getHost();
       final String frameHost = frameHostOrig == null ? "" : frameHostOrig.toLowerCase();
       ensureHostInCounter(frameHost);
@@ -267,7 +269,21 @@ public final class RequestManager {
     notifyStatsListeners(RequestStats.EMPTY);
   }
 
+  public synchronized void setInitialAddressSpace(final AddressSpace initialSpace) {
+    this.frameAddressSpace = initialSpace != null ? initialSpace : AddressSpace.PUBLIC;
+    this.addressSpaceInitialized = true;
+  }
+
   public AddressSpace getFrameAddressSpace() {
+    if ((this.frameUrl == null) && !this.addressSpaceInitialized) {
+      final Optional<NavigationEntry> entryOpt = getFrameNavigationEntry();
+      if (entryOpt.isPresent()) {
+        final URL entryUrl = entryOpt.get().getUrl();
+        if (entryUrl != null) {
+          return AddressSpace.classifyUrl(entryUrl);
+        }
+      }
+    }
     return this.frameAddressSpace;
   }
 

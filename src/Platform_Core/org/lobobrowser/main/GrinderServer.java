@@ -687,7 +687,7 @@ class GrinderServer implements Runnable {
       }
 
       frame.setProgressEvent(null);
-      frame.navigate(path);
+      frame.navigate(path, org.lobobrowser.ua.RequestType.CHROME);
 
       waitUntil(() -> {
         final NavigatorProgressEvent progressEvent = frame.getProgressEvent();
