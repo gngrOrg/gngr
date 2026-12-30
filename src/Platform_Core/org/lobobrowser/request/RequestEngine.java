@@ -56,6 +56,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.StringTokenizer;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -777,20 +778,27 @@ public final class RequestEngine {
   }
 
   public byte[] loadBytes(final String urlOrPath, final UserAgentContext uaContext) throws Exception {
-    return this.loadBytes(DomainValidation.guessURL(urlOrPath), uaContext);
+    return this.loadBytes(DomainValidation.guessURL(urlOrPath), uaContext, null);
   }
 
-  private byte[] loadBytes(final @NonNull URL url, final UserAgentContext uaContext) throws Exception {
+  public byte[] loadBytes(final String urlOrPath, final UserAgentContext uaContext, final AddressSpace initiatorSpace) throws Exception {
+    return this.loadBytes(DomainValidation.guessURL(urlOrPath), uaContext, initiatorSpace);
+  }
+
+  private byte[] loadBytes(final @NonNull URL url, final UserAgentContext uaContext, final AddressSpace initiatorSpace) throws Exception {
     final BoxedObject boxed = new BoxedObject();
+    final AtomicReference<Throwable> failure = new AtomicReference<>();
     this.inlineRequest(new SimpleRequestHandler(url, RequestType.ELEMENT, uaContext) {
+      @Override
+      public Optional<AddressSpace> getInitiatorAddressSpace() {
+        return initiatorSpace != null ? Optional.of(initiatorSpace) : super.getInitiatorAddressSpace();
+      }
+
       @Override
       public boolean handleException(final ClientletResponse response, final Throwable exception, final RequestType requestType)
           throws ClientletException {
-        if (exception instanceof ClientletException) {
-          throw (ClientletException) exception;
-        } else {
-          throw new ClientletException(exception);
-        }
+        failure.set(exception);
+        return true;
       }
 
       public void processResponse(final ClientletResponse response, Consumer<Boolean> consumer) throws ClientletException, IOException {
@@ -802,6 +810,13 @@ public final class RequestEngine {
         consumer.accept(true);
       }
     });
+    final Throwable err = failure.get();
+    if (err != null) {
+      if (err instanceof ClientletException) {
+        throw (ClientletException) err;
+      }
+      throw new ClientletException(err);
+    }
     return (byte[]) boxed.getObject();
   }
 

@@ -38,6 +38,7 @@ import javax.swing.WindowConstants;
 import org.lobobrowser.main.ExtensionManager;
 import org.lobobrowser.main.PlatformInit;
 import org.lobobrowser.request.SilentUserAgentContextImpl;
+import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.settings.GeneralSettings;
 import org.lobobrowser.ua.NavigatorWindow;
 import org.lobobrowser.ua.UserAgentContext;
@@ -80,7 +81,7 @@ public class DefaultWindowFactory implements WindowFactory {
    * @param uaContext
    */
   public ImageIcon getDefaultImageIcon(final UserAgentContext uaContext) {
-    return this.getImageIcon(DEFAULT_ICON_URL, uaContext);
+    return this.getImageIcon(DEFAULT_ICON_URL, uaContext, AddressSpace.BROWSER_INTERNAL);
   }
 
   /**
@@ -91,11 +92,15 @@ public class DefaultWindowFactory implements WindowFactory {
    * @param uaContext
    */
   private ImageIcon getImageIcon(final String urlOrPath, final UserAgentContext uaContext) {
+    return this.getImageIcon(urlOrPath, uaContext, null);
+  }
+
+  private ImageIcon getImageIcon(final String urlOrPath, final UserAgentContext uaContext, final AddressSpace initiatorSpace) {
     synchronized (this) {
       ImageIcon icon = this.imageMap.get(urlOrPath);
       if (icon == null) {
         try {
-          final byte[] imageBytes = org.lobobrowser.request.RequestEngine.getInstance().loadBytes(urlOrPath, uaContext);
+          final byte[] imageBytes = org.lobobrowser.request.RequestEngine.getInstance().loadBytes(urlOrPath, uaContext, initiatorSpace);
           icon = new ImageIcon(imageBytes);
           this.imageMap.put(urlOrPath, icon);
         } catch (final Exception err) {

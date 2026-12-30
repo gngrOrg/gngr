@@ -18,10 +18,12 @@
  */
 package org.lobobrowser.request;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -31,6 +33,8 @@ import java.net.Proxy;
 import java.net.URL;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -46,7 +50,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.lobobrowser.clientlet.ClientletException;
 import org.lobobrowser.clientlet.ClientletResponse;
+import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.security.AddressSpace;
 import org.lobobrowser.security.LocalAccessBlockedException;
 import org.lobobrowser.settings.ConnectionSettings;
@@ -491,6 +498,27 @@ class RequestEngineLocalAccessTest {
     } finally {
       ctx.dispose();
     }
+  }
+
+  @Test
+  void loadBytesAllowsLocalResourceForBrowserInternalButBlocksDefaultPublicFrame(@TempDir final Path tempDir)
+      throws Exception {
+    final byte[] expectedBytes = "icon-bytes".getBytes(StandardCharsets.UTF_8);
+    final Path localFile = tempDir.resolve("logo.png");
+    Files.write(localFile, expectedBytes);
+    final String localFileUrl = localFile.toUri().toURL().toExternalForm();
+
+    final FramePanel freshFrame = new FramePanel();
+    assertEquals(AddressSpace.PUBLIC, freshFrame.getFrameAddressSpace());
+    final UserAgentContext uaContext = new SilentUserAgentContextImpl(freshFrame);
+
+    final byte[] loaded = RequestEngine.getInstance().loadBytes(
+        localFileUrl, uaContext, AddressSpace.BROWSER_INTERNAL);
+    assertArrayEquals(expectedBytes, loaded);
+
+    final ClientletException ex = assertThrows(ClientletException.class,
+        () -> RequestEngine.getInstance().loadBytes(localFileUrl, uaContext));
+    assertInstanceOf(LocalAccessBlockedException.class, ex.getCause());
   }
 
   @Test
