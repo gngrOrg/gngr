@@ -336,7 +336,7 @@ abstract class BaseRCollection extends BaseBoundableRenderable implements RColle
           }
         } else if (r instanceof PositionedRenderable) {
           PositionedRenderable pr = (PositionedRenderable) r;
-          if (pr.contains(x, y)) {
+          if (!pr.isDelegated() && pr.contains(x, y)) {
             return pr.renderable;
           }
         }

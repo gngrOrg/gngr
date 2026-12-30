@@ -917,17 +917,28 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
+  private static boolean isRelativeOrSticky(final @Nullable ModelNode node) {
+    final int position = node == null ? RenderState.POSITION_STATIC : getPosition(node);
+    return (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
+  }
+
   /* This is used to bubble up relative elements (on the z-axis) */
   private boolean bubbleUpIfRelative(final HTMLElementImpl markupElement, final @NonNull RElement renderable) {
+    return bubbleUpIfRelative(markupElement, renderable, false);
+  }
+
+  private boolean bubbleUpIfRelative(final HTMLElementImpl markupElement, final @NonNull RElement renderable,
+      final boolean forFloat) {
     final int position = getPosition(markupElement);
     final boolean isRelative = (position == RenderState.POSITION_RELATIVE) || (position == RenderState.POSITION_STICKY);
     if (isRelative) {
-      final RenderableContainer immediateCB = this.effectiveContainer();
+      final RenderableContainer queueTarget = this.effectiveContainer();
+      final RenderableContainer immediateCB = forFloat ? this.container : queueTarget;
       final RenderableContainer con = getStackingContextAncestor(this.activePositionedInline != null
           ? this.activePositionedInline
           : this.container);
       final DelayedPair dp = new DelayedPair(immediateCB, con, renderable, null, null, null, null, null, null, null, 0, 0, position);
-      immediateCB.addDelayedPair(dp);
+      queueTarget.addDelayedPair(dp);
       if (renderable instanceof RUIControl) {
         this.container.addComponent(((RUIControl) renderable).widget.getComponent());
       }
@@ -2154,6 +2165,9 @@ public class RBlockViewport extends BaseRCollection {
         if (br.getZIndex() < 0) {
           break;
         }
+        if (pr.isDelegated()) {
+          continue;
+        }
         if (br.contains(pointx, pointy)) {
           if (result == null) {
             result = new LinkedList<>();
@@ -2195,6 +2209,9 @@ public class RBlockViewport extends BaseRCollection {
       // Must go in reverse order
       for (; index >= 0; index--) {
         final PositionedRenderable pr = otherArray[index];
+        if (pr.isDelegated()) {
+          continue;
+        }
         final BoundableRenderable br = pr.renderable;
         if (br.contains(pointx, pointy)) {
           if (result == null) {
@@ -2332,7 +2349,12 @@ public class RBlockViewport extends BaseRCollection {
   }
 
   private final void layoutFloat(final RElement renderable, final boolean layout, final boolean leftFloat) {
+    renderable.setDelegator(null);
     renderable.setOriginalParent(this);
+    final ModelNode floatNode = renderable.getModelNode();
+    if (floatNode instanceof HTMLElementImpl) {
+      bubbleUpIfRelative((HTMLElementImpl) floatNode, renderable, true);
+    }
     if (layout) {
       final int availWidth = this.availContentWidth;
       final int availHeight = this.availContentHeight;
@@ -3479,14 +3501,9 @@ public class RBlockViewport extends BaseRCollection {
     ep.add(ef);
   }
 
-  private void addFloat(final RElement renderable, final int newX, final int newY) {
+  private void addFloat(final RElement renderable, final int newX, final int newY, final boolean isDelegated) {
     renderable.setOrigin(newX, newY);
-    // TODO: Enabling this causes problems in some cases. See GH #153
-    // if (!bubbleUpIfRelative((HTMLElementImpl) renderable.getModelNode(), renderable)) {
-      this.addPositionedRenderable(renderable, true, true, false);
-    // } else {
-      // this.addPositionedRenderable(renderable, true, true, false, true);
-    // }
+    this.addPositionedRenderable(renderable, true, true, false, isDelegated);
   }
 
   /**
@@ -3557,8 +3574,9 @@ public class RBlockViewport extends BaseRCollection {
     final boolean isFloatLimit = this.isFloatLimit();
 
     boolean placementPending = true;
-    if (getPosition(modelNode) != RenderState.POSITION_STATIC) {
-      addFloat(element, boxX, boxY);
+    final boolean isFloatPositioned = isRelativeOrSticky(element.getModelNode());
+    if (isFloatPositioned || (getPosition(modelNode) != RenderState.POSITION_STATIC)) {
+      addFloat(element, boxX, boxY, isFloatPositioned);
       placementPending = false;
     }
 
@@ -3566,7 +3584,7 @@ public class RBlockViewport extends BaseRCollection {
       // System.out.println("Created float as renderable in " + this);
       // System.out.println("  r: " + element);
       if (placementPending) {
-        addFloat(element, boxX, boxY);
+        addFloat(element, boxX, boxY, false);
       }
     } else {
       this.addExportableFloat(element, leftFloat, boxX, boxY, placementPending);
@@ -3708,7 +3726,7 @@ public class RBlockViewport extends BaseRCollection {
     boolean pending = ef.pendingPlacement;
     if (pending && getPosition(modelNode) != RenderState.POSITION_STATIC) {
       // System.out.println("Adding float as renderable to " + this);
-      addFloat(renderable, newX, newY);
+      addFloat(renderable, newX, newY, false);
       pending = false;
     }
 
@@ -3716,7 +3734,7 @@ public class RBlockViewport extends BaseRCollection {
       // this.addPositionedRenderable(renderable, true, true, false);
       if (pending) {
         // System.out.println("  r: " + renderable);
-        addFloat(renderable, newX, newY);
+        addFloat(renderable, newX, newY, false);
         pending = false;
       }
       if ((newY + renderable.getHeight()) > this.maxY) {
