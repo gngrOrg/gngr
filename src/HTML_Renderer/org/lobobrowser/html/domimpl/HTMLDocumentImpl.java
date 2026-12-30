@@ -321,14 +321,20 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     // NOP, per spec
   }
 
-  private String title;
+  private volatile String title;
 
   public String getTitle() {
     return this.title;
   }
 
-  public void setTitle(final String title) {
+  public synchronized void setTitle(final String title) {
     this.title = title;
+  }
+
+  synchronized void setTitleIfAbsent(final String title) {
+    if (this.title == null) {
+      this.title = title;
+    }
   }
 
   private String referrer;
