@@ -15,6 +15,7 @@ import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.HTMLAbstractUIElement;
 import org.lobobrowser.html.domimpl.HTMLButtonElementImpl;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLInputElementImpl;
 import org.lobobrowser.html.domimpl.HTMLLinkElementImpl;
 import org.lobobrowser.html.domimpl.HTMLSelectElementImpl;
@@ -175,9 +176,11 @@ public class HtmlController {
         if (node == limit) {
           break;
         }
+        if (node instanceof HTMLElementImpl) {
+          ((HTMLElementImpl) node).setMouseOver(true);
+        }
         if (node instanceof HTMLAbstractUIElement) {
           final HTMLAbstractUIElement uiElement = (HTMLAbstractUIElement) node;
-          uiElement.setMouseOver(true);
           final HtmlRendererContext rcontext = uiElement.getHtmlRendererContext();
           if (rcontext != null) {
             rcontext.onMouseOver(uiElement, event);
@@ -233,9 +236,11 @@ public class HtmlController {
         if (node == limit) {
           break;
         }
+        if (node instanceof HTMLElementImpl) {
+          ((HTMLElementImpl) node).setMouseOver(false);
+        }
         if (node instanceof HTMLAbstractUIElement) {
           final HTMLAbstractUIElement uiElement = (HTMLAbstractUIElement) node;
-          uiElement.setMouseOver(false);
           final HtmlRendererContext rcontext = uiElement.getHtmlRendererContext();
           if (rcontext != null) {
             rcontext.onMouseOut(uiElement, event);

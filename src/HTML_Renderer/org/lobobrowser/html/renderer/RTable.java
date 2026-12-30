@@ -39,6 +39,7 @@ import org.eclipse.jdt.annotation.NonNull;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
+import org.lobobrowser.html.renderer.TableMatrix.RTableRow;
 import org.lobobrowser.html.renderer.TableMatrix.RTableRowGroup;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.RenderThreadState;
@@ -289,6 +290,11 @@ class RTable extends BaseBlockyRenderable {
         c.add(i2.next());
       }
 
+      final Iterator<@NonNull RTableRow> iRows = this.tableMatrix.getRows();
+      while (iRows.hasNext()) {
+        c.add(iRows.next());
+      }
+
       final Iterator<@NonNull RTableRowGroup> i3 = this.tableMatrix.getRowGroups();
       while (i3.hasNext()) {
         c.add(i3.next());
@@ -300,7 +306,8 @@ class RTable extends BaseBlockyRenderable {
 
       return c.iterator();
     } else {
-      final Iterator<@NonNull Renderable>[] rs = new Iterator[] {this.tableMatrix.getCells(), this.tableMatrix.getRowGroups()};
+      final Iterator<@NonNull Renderable>[] rs = new Iterator[] {
+          this.tableMatrix.getCells(), this.tableMatrix.getRows(), this.tableMatrix.getRowGroups() };
       return CollectionUtilities.iteratorUnion(rs);
     }
   }

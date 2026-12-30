@@ -25,6 +25,9 @@ package org.lobobrowser.html.domimpl;
 
 import java.util.ArrayList;
 
+import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.html.style.RenderState;
+import org.lobobrowser.html.style.TableRowRenderState;
 import org.w3c.dom.DOMException;
 import org.w3c.dom.Node;
 import org.w3c.dom.html.HTMLCollection;
@@ -32,13 +35,13 @@ import org.w3c.dom.html.HTMLElement;
 import org.w3c.dom.html.HTMLTableCellElement;
 import org.w3c.dom.html.HTMLTableRowElement;
 
-public class HTMLTableRowElementImpl extends HTMLElementImpl implements HTMLTableRowElement {
+public class HTMLTableRowElementImpl extends HTMLAbstractUIElement implements HTMLTableRowElement {
   public HTMLTableRowElementImpl(final String name) {
-    super(name, true);
+    super(name);
   }
 
   public HTMLTableRowElementImpl() {
-    super("TR", true);
+    super("TR");
   }
 
   public int getRowIndex() {
@@ -189,5 +192,10 @@ public class HTMLTableRowElementImpl extends HTMLElementImpl implements HTMLTabl
       }
     }
     throw new DOMException(DOMException.INDEX_SIZE_ERR, "Index out of range");
+  }
+
+  @Override
+  protected @NonNull RenderState createRenderState(final RenderState prevRenderState) {
+    return new TableRowRenderState(prevRenderState, this);
   }
 }

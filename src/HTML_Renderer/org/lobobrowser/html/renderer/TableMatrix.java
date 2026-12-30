@@ -144,7 +144,9 @@ final class TableMatrix {
   private int widthsOfExtras;
   private int heightsOfExtras;
   private HtmlLength tableWidthLength;
+  private boolean isBorderCollapse;
   private ArrayList<RowGroupSizeInfo> rowGroupSizes;
+  private ArrayList<RowRenderInfo> rowRenderInfos;
 
   /**
    * Called on every relayout. Element children might have changed.
@@ -165,6 +167,9 @@ final class TableMatrix {
     ROWS.clear();
     ALL_CELLS.clear();
     rowGroupSizes = null;
+    rowRenderInfos = null;
+    maxRowBorderLeft = 0;
+    maxRowBorderRight = 0;
     // TODO: Does it need this old-style border?
     final int border = getBorderAttribute();
     final int cellSpacing = getCellSpacingAttribute();
@@ -172,6 +177,7 @@ final class TableMatrix {
     this.cellSpacingX = cellSpacing;
     this.cellSpacingY = cellSpacing;
 
+    this.isBorderCollapse = "collapse".equalsIgnoreCase(this.tableElement.getCurrentStyle().getBorderCollapse());
     this.tableWidthLength = ignoreDeclaredWidth ? null : TableMatrix.getWidthLength(this.tableElement, percentBaseWidth);
 
     this.populateRows();
@@ -184,6 +190,10 @@ final class TableMatrix {
     int widthsOfExtras = insets.left + insets.right + ((numCols + 1) * cellSpacing);
     if (border > 0) {
       widthsOfExtras += (numCols * 2);
+    }
+    if (maxRowBorderLeft > 0 || maxRowBorderRight > 0) {
+      widthsOfExtras += Math.max(0, maxRowBorderLeft - maxRowGroupLeft)
+          + Math.max(0, maxRowBorderRight - maxRowGroupRight);
     }
     this.widthsOfExtras = widthsOfExtras;
 
@@ -303,59 +313,107 @@ final class TableMatrix {
       row.rowGroup = this;
     }
 
-    public void finish() {
+    public void finish(final boolean isBorderCollapse) {
       final int numRows = rows.size();
       int minCellBorderLeft = -1;
       int minCellBorderRight = -1;
       for (int i = 0; i < numRows; i++) {
         final Row r = rows.get(i);
+        if (r.cells.isEmpty()) {
+          continue;
+        }
         final int cellBorderLeftMost = r.getCellBorderLeftMost();
-        if ((minCellBorderLeft == -1) || (cellBorderLeftMost < minCellBorderLeft)) {
+        if (cellBorderLeftMost != -1 && ((minCellBorderLeft == -1) || (cellBorderLeftMost < minCellBorderLeft))) {
           minCellBorderLeft = cellBorderLeftMost;
         }
         final int cellBorderRightMost = r.getCellBorderRightMost();
-        if ((minCellBorderRight == -1) || (cellBorderRightMost < minCellBorderRight)) {
+        if (cellBorderRightMost != -1 && ((minCellBorderRight == -1) || (cellBorderRightMost < minCellBorderRight))) {
           minCellBorderRight = cellBorderRightMost;
         }
       }
-      final int minCellBorderTop = rows.get(0).minCellBorderTop;
-      final int minCellBorderBottom = rows.get(rows.size() - 1).minCellBorderBottom;
+      final Row firstRow = rows.get(0);
+      final Row lastRow = rows.get(rows.size() - 1);
+      final int minCellBorderTop = firstRow.minCellBorderTop;
+      final int minCellBorderBottom = lastRow.minCellBorderBottom;
 
       final Insets groupBorderInsets = rowGroupElem == null ? null : getCSSInsets(rowGroupElem.getRenderState());
 
       if (groupBorderInsets != null) {
-        if (groupBorderInsets.top <= minCellBorderTop) {
+        final int topCompare = isBorderCollapse
+            ? Math.max(Math.max(0, minCellBorderTop), firstRow.getEffectiveBorderTop())
+            : minCellBorderTop;
+        if (groupBorderInsets.top <= topCompare) {
           borderOverrider.topOverridden = true;
         } else {
-          final Row firstRow = rows.get(0);
           for (final VirtualCell cell : firstRow.cells) {
-            // TODO: Only override if cells border is less than minCellBorderTop (?)
-            cell.getActualCell().borderOverrider.topOverridden = true;
+            if (cell != null) {
+              // TODO: Only override if cells border is less than minCellBorderTop (?)
+              cell.getActualCell().borderOverrider.topOverridden = true;
+            }
+          }
+          if (isBorderCollapse) {
+            firstRow.borderOverrider.topOverridden = true;
           }
         }
 
-        if (groupBorderInsets.bottom <= minCellBorderBottom) {
+        final int bottomCompare = isBorderCollapse
+            ? Math.max(Math.max(0, minCellBorderBottom), lastRow.getEffectiveBorderBottom())
+            : minCellBorderBottom;
+        if (groupBorderInsets.bottom <= bottomCompare) {
           borderOverrider.bottomOverridden = true;
         } else {
-          final Row lastRow = rows.get(rows.size() - 1);
           for (final VirtualCell cell : lastRow.cells) {
-            // TODO: Only override if cells border is less than minCellBorderBottom (?)
-            cell.getActualCell().borderOverrider.bottomOverridden = true;
+            if (cell != null) {
+              // TODO: Only override if cells border is less than minCellBorderBottom (?)
+              cell.getActualCell().borderOverrider.bottomOverridden = true;
+            }
+          }
+          if (isBorderCollapse) {
+            lastRow.borderOverrider.bottomOverridden = true;
           }
         }
 
-        if (groupBorderInsets.left <= minCellBorderLeft) {
+        int leftCompare = minCellBorderLeft;
+        int rightCompare = minCellBorderRight;
+        if (isBorderCollapse) {
+          leftCompare = Math.max(0, minCellBorderLeft);
+          rightCompare = Math.max(0, minCellBorderRight);
+          for (final Row row : rows) {
+            final int rl = row.getEffectiveBorderLeft();
+            if (rl > leftCompare) {
+              leftCompare = rl;
+            }
+            final int rr = row.getEffectiveBorderRight();
+            if (rr > rightCompare) {
+              rightCompare = rr;
+            }
+          }
+        }
+
+        if (groupBorderInsets.left <= leftCompare) {
           borderOverrider.leftOverridden = true;
         } else {
           for (final Row row : rows) {
-            row.getLeftMostCell().getActualCell().borderOverrider.leftOverridden = true;
+            final VirtualCell leftCell = row.getLeftMostCell();
+            if (leftCell != null) {
+              leftCell.getActualCell().borderOverrider.leftOverridden = true;
+            }
+            if (isBorderCollapse) {
+              row.borderOverrider.leftOverridden = true;
+            }
           }
         }
-        if (groupBorderInsets.right <= minCellBorderRight) {
+        if (groupBorderInsets.right <= rightCompare) {
           borderOverrider.rightOverridden = true;
         } else {
           for (final Row row : rows) {
-            row.getRightMostCell().getActualCell().borderOverrider.rightOverridden = true;
+            final VirtualCell rightCell = row.getRightMostCell();
+            if (rightCell != null) {
+              rightCell.getActualCell().borderOverrider.rightOverridden = true;
+            }
+            if (isBorderCollapse) {
+              row.borderOverrider.rightOverridden = true;
+            }
           }
         }
       }
@@ -372,6 +430,7 @@ final class TableMatrix {
     final ArrayList<VirtualCell> cells = new ArrayList<>();
     final HTMLElementImpl rowGroupElem;
     final HTMLElementImpl rowElem;
+    final BorderOverrider borderOverrider = new BorderOverrider();
     RowGroup rowGroup;
 
     // TODO: Add getters and make private for the following two
@@ -386,20 +445,149 @@ final class TableMatrix {
       this.rowElem = rowElem;
     }
 
-    VirtualCell getLeftMostCell() {
-      return cells.get(0);
+    @Nullable VirtualCell getLeftMostCell() {
+      for (final VirtualCell vc : cells) {
+        if (vc != null) {
+          return vc;
+        }
+      }
+      return null;
     }
 
-    VirtualCell getRightMostCell() {
-      return cells.get(cells.size() - 1);
+    @Nullable VirtualCell getRightMostCell() {
+      for (int i = cells.size() - 1; i >= 0; i--) {
+        final VirtualCell vc = cells.get(i);
+        if (vc != null) {
+          return vc;
+        }
+      }
+      return null;
     }
 
     int getCellBorderRightMost() {
-      return getCSSInsets(getRightMostCell().getActualCell().getRenderState()).right;
+      final VirtualCell right = getRightMostCell();
+      return right == null ? -1 : getCSSInsets(right.getActualCell().getRenderState()).right;
     }
 
     int getCellBorderLeftMost() {
-      return getCSSInsets(getLeftMostCell().getActualCell().getRenderState()).left;
+      final VirtualCell left = getLeftMostCell();
+      return left == null ? -1 : getCSSInsets(left.getActualCell().getRenderState()).left;
+    }
+
+    void finish(final boolean isBorderCollapse) {
+      if (!isBorderCollapse || rowElem == null) {
+        borderOverrider.topOverridden = true;
+        borderOverrider.rightOverridden = true;
+        borderOverrider.bottomOverridden = true;
+        borderOverrider.leftOverridden = true;
+        return;
+      }
+      final Insets rowBorderInsets = getCSSInsets(rowElem.getRenderState());
+      if (rowBorderInsets.top <= 0) {
+        borderOverrider.topOverridden = true;
+      } else {
+        int minCellTop = -1;
+        for (final VirtualCell vc : cells) {
+          if (vc != null) {
+            final int ct = getCSSInsets(vc.getActualCell().getRenderState()).top;
+            if (minCellTop == -1 || ct < minCellTop) {
+              minCellTop = ct;
+            }
+          }
+        }
+        if (minCellTop == -1) {
+          minCellTop = 0;
+        }
+        if (rowBorderInsets.top <= minCellTop) {
+          borderOverrider.topOverridden = true;
+        } else {
+          for (final VirtualCell vc : cells) {
+            if (vc != null) {
+              final RAbstractCell ac = vc.getActualCell();
+              if (getCSSInsets(ac.getRenderState()).top < rowBorderInsets.top) {
+                ac.borderOverrider.topOverridden = true;
+              }
+            }
+          }
+        }
+      }
+
+      if (rowBorderInsets.bottom <= 0) {
+        borderOverrider.bottomOverridden = true;
+      } else {
+        int minCellBottom = -1;
+        for (final VirtualCell vc : cells) {
+          if (vc != null) {
+            final RAbstractCell ac = vc.getActualCell();
+            if (ac.getRowSpan() == 1) {
+              final int cb = getCSSInsets(ac.getRenderState()).bottom;
+              if (minCellBottom == -1 || cb < minCellBottom) {
+                minCellBottom = cb;
+              }
+            }
+          }
+        }
+        if (minCellBottom == -1) {
+          minCellBottom = 0;
+        }
+        if (rowBorderInsets.bottom <= minCellBottom) {
+          borderOverrider.bottomOverridden = true;
+        } else {
+          for (final VirtualCell vc : cells) {
+            if (vc != null) {
+              final RAbstractCell ac = vc.getActualCell();
+              if (ac.getRowSpan() == 1 && getCSSInsets(ac.getRenderState()).bottom < rowBorderInsets.bottom) {
+                ac.borderOverrider.bottomOverridden = true;
+              }
+            }
+          }
+        }
+      }
+
+      if (rowBorderInsets.left <= 0) {
+        borderOverrider.leftOverridden = true;
+      } else {
+        final VirtualCell leftCell = getLeftMostCell();
+        final int cellLeft = leftCell == null ? 0 : getCSSInsets(leftCell.getActualCell().getRenderState()).left;
+        if (rowBorderInsets.left <= cellLeft) {
+          borderOverrider.leftOverridden = true;
+        } else if (leftCell != null) {
+          leftCell.getActualCell().borderOverrider.leftOverridden = true;
+        }
+      }
+
+      if (rowBorderInsets.right <= 0) {
+        borderOverrider.rightOverridden = true;
+      } else {
+        final VirtualCell rightCell = getRightMostCell();
+        final int cellRight = rightCell == null ? 0 : getCSSInsets(rightCell.getActualCell().getRenderState()).right;
+        if (rowBorderInsets.right <= cellRight) {
+          borderOverrider.rightOverridden = true;
+        } else if (rightCell != null) {
+          rightCell.getActualCell().borderOverrider.rightOverridden = true;
+        }
+      }
+    }
+
+    @Nullable HtmlInsets getRowBorderInsets() {
+      final BorderInfo borderInfo = rowElem == null ? null : rowElem.getRenderState().getBorderInfo();
+      return borderInfo == null ? null : borderOverrider.get(borderInfo.insets);
+    }
+
+    int getEffectiveBorderTop() {
+      return (rowElem == null || borderOverrider.topOverridden) ? 0 : getCSSInsets(rowElem.getRenderState()).top;
+    }
+
+    int getEffectiveBorderBottom() {
+      return (rowElem == null || borderOverrider.bottomOverridden) ? 0 : getCSSInsets(rowElem.getRenderState()).bottom;
+    }
+
+    int getEffectiveBorderLeft() {
+      return (rowElem == null || borderOverrider.leftOverridden) ? 0 : getCSSInsets(rowElem.getRenderState()).left;
+    }
+
+    int getEffectiveBorderRight() {
+      return (rowElem == null || borderOverrider.rightOverridden) ? 0 : getCSSInsets(rowElem.getRenderState()).right;
     }
 
     void add(final @Nullable VirtualCell cell) {
@@ -450,6 +638,16 @@ final class TableMatrix {
       this.listOfRowGroups = listOfRowGroups;
     }
 
+    void ensureRow(final HTMLElementImpl rowGroupElem, final HTMLElementImpl rowElem) {
+      if (rowElem != null) {
+        currentFallbackRow = null;
+        if (!elementToRow.containsKey(rowElem)) {
+          final Row row = createRow(rowGroupElem, rowElem);
+          elementToRow.put(rowElem, row);
+        }
+      }
+    }
+
     void associate(final HTMLElementImpl rowGroupElem, final HTMLElementImpl rowElem, final VirtualCell cell) {
       Row row;
       if (rowElem != null) {
@@ -478,10 +676,28 @@ final class TableMatrix {
       return row;
     }
 
-    void finish() {
+    void finish(final boolean isBorderCollapse) {
+      final int numRows = listOfRows.size();
+      for (int i = 0; i < numRows; i++) {
+        listOfRows.get(i).finish(isBorderCollapse);
+      }
+      if (isBorderCollapse) {
+        for (int i = 1; i < numRows; i++) {
+          final Row prev = listOfRows.get(i - 1);
+          final Row curr = listOfRows.get(i);
+          final int prevBottom = prev.getEffectiveBorderBottom();
+          final int currTop = curr.getEffectiveBorderTop();
+          if (prevBottom > 0 && currTop > 0) {
+            if (prevBottom >= currTop) {
+              curr.borderOverrider.topOverridden = true;
+            } else {
+              prev.borderOverrider.bottomOverridden = true;
+            }
+          }
+        }
+      }
       HTMLElementImpl prevRowGroupElem = null;
       RowGroup currentRowGroup = null;
-      int numRows = listOfRows.size();
       for (int i = 0; i < numRows; i++)  {
         final Row row = listOfRows.get(i);
         row.firstInGroup = (i == 0) || (row.rowGroupElem != prevRowGroupElem);
@@ -493,7 +709,7 @@ final class TableMatrix {
         assert(currentRowGroup != null);
         currentRowGroup.add(row);
         if (row.lastInGroup) {
-          currentRowGroup.finish();
+          currentRowGroup.finish(isBorderCollapse);
         }
         prevRowGroupElem = row.rowGroupElem;
       }
@@ -515,6 +731,7 @@ final class TableMatrix {
           final HTMLElementImpl ce = (HTMLElementImpl) cn;
           final int display = ce.getRenderState().getDisplay();
           if (display == RenderState.DISPLAY_NONE) {
+            ce.setUINode(null);
             continue;
           }
           if (display == RenderState.DISPLAY_TABLE_ROW_GROUP || display == RenderState.DISPLAY_TABLE_HEADER_GROUP
@@ -533,7 +750,7 @@ final class TableMatrix {
       }
     }
 
-    rowRelation.finish();
+    rowRelation.finish(this.isBorderCollapse);
 
     {
       // Find the max insets among row group elements
@@ -547,6 +764,20 @@ final class TableMatrix {
           }
           if (groupInsets.right > maxRowGroupRight) {
             maxRowGroupRight = groupInsets.right;
+          }
+        }
+      }
+      // Find the max insets among row elements
+      maxRowBorderLeft = 0;
+      maxRowBorderRight = 0;
+      for (final Row row : this.ROWS) {
+        final HtmlInsets rowInsets = row.getRowBorderInsets();
+        if (rowInsets != null) {
+          if (rowInsets.left > maxRowBorderLeft) {
+            maxRowBorderLeft = rowInsets.left;
+          }
+          if (rowInsets.right > maxRowBorderRight) {
+            maxRowBorderRight = rowInsets.right;
           }
         }
       }
@@ -566,6 +797,7 @@ final class TableMatrix {
   }
 
   private void processRow(HTMLElementImpl rowE, HTMLElementImpl rowGroupElem, TableRelation rowRelation) {
+    rowRelation.ensureRow(rowGroupElem, rowE);
     final NodeImpl[] rChildren = rowE.getChildrenArray();
     if (rChildren != null) {
       for (final NodeImpl cn : rChildren) {
@@ -595,6 +827,7 @@ final class TableMatrix {
           final HTMLElementImpl ce = (HTMLElementImpl) cn;
           final int display = ce.getRenderState().getDisplay();
           if (display == RenderState.DISPLAY_NONE) {
+            ce.setUINode(null);
             continue;
           }
           if (display == RenderState.DISPLAY_TABLE_ROW) {
@@ -699,6 +932,32 @@ final class TableMatrix {
     }
   }
 
+  private static @Nullable HtmlLength getRowHeightLength(final @Nullable HTMLElementImpl rowElem) {
+    if (rowElem == null) {
+      return null;
+    }
+    String heightText = rowElem.getCurrentStyle().getHeight();
+    if (heightText == null || heightText.isBlank()) {
+      heightText = rowElem.getAttribute("height");
+    }
+    if (heightText == null) {
+      return null;
+    }
+    final String trimmed = heightText.trim();
+    if (trimmed.isEmpty() || "auto".equalsIgnoreCase(trimmed)) {
+      return null;
+    }
+    try {
+      if (trimmed.endsWith("%")) {
+        return new HtmlLength(trimmed);
+      }
+      final int px = HtmlValues.getPixelSize(trimmed, rowElem.getRenderState(), -1);
+      return px >= 0 ? new HtmlLength(px) : null;
+    } catch (final NumberFormatException err) {
+      return null;
+    }
+  }
+
   /**
    * Populates the columnSizes and rowSizes arrays, setting htmlLength in each
    * element.
@@ -719,8 +978,9 @@ final class TableMatrix {
         }
         final RowSizeInfo rowSizeInfo = new RowSizeInfo();
         rowSizes[i] = rowSizeInfo;
+        rowSizeInfo.offsetX = Math.max(maxRowGroupLeft, maxRowBorderLeft);
 
-        HtmlLength bestHeightLength = null;
+        HtmlLength bestHeightLength = getRowHeightLength(row.rowElem);
         for (int x = 0; x < numColsInThisRow; x++) {
           final VirtualCell vc = row.get(x);
           if (vc != null) {
@@ -728,7 +988,6 @@ final class TableMatrix {
             if ((vcHeightLength != null) && vcHeightLength.isPreferredOver(bestHeightLength)) {
               bestHeightLength = vcHeightLength;
             }
-            rowSizeInfo.offsetX = maxRowGroupLeft;
           }
         }
         rowSizeInfo.htmlLength = bestHeightLength;
@@ -739,6 +998,11 @@ final class TableMatrix {
         }
         if (row.lastInGroup && rowGroupInsets != null) {
           rowSizeInfo.marginBottom = Math.max(0, rowGroupInsets.bottom);
+        }
+        final @Nullable HtmlInsets rowInsets = row.getRowBorderInsets();
+        if (rowInsets != null) {
+          rowSizeInfo.marginTop += Math.max(0, rowInsets.top);
+          rowSizeInfo.marginBottom += Math.max(0, rowInsets.bottom);
         }
       }
     }
@@ -1465,7 +1729,7 @@ final class TableMatrix {
     final int totalUsed = heightUsedByAbsolute + heightUsedbyPercent + heightUsedByRemaining;
     if (totalUsed >= cellAvailHeight) {
       this.tableHeight = totalUsed + heightsOfExtras;
-    } else {
+    } else if (totalUsed > 0) {
       // Rows too short; expand them
       final double ratio = (double) cellAvailHeight / totalUsed;
       for (int i = 0; i < numRows; i++) {
@@ -1473,6 +1737,8 @@ final class TableMatrix {
         final int actualSize = rowSizeInfo.actualSize;
         rowSizeInfo.actualSize = (int) Math.round(actualSize * ratio);
       }
+      this.tableHeight = tableHeight;
+    } else {
       this.tableHeight = tableHeight;
     }
 
@@ -1695,7 +1961,10 @@ final class TableMatrix {
       xoffset += colSizeInfo.actualSize;
       xoffset += hasBorder;
     }
-    this.tableWidth = xoffset + cellSpacingX + insets.right + (maxRowGroupRight / 2);
+    final int rowExtraWidth = (maxRowBorderLeft > 0 || maxRowBorderRight > 0)
+        ? Math.max(maxRowGroupRight / 2, maxRowBorderLeft + maxRowBorderRight)
+        : (maxRowGroupRight / 2);
+    this.tableWidth = xoffset + cellSpacingX + insets.right + rowExtraWidth;
 
     // Set offsets of each cell
 
@@ -1703,6 +1972,61 @@ final class TableMatrix {
       cell.setCellBounds(colSizes, rowSizes, hasBorder, cellSpacingX, cellSpacingY);
     }
     this.rowGroupSizes = prepareRowGroupSizes();
+    this.rowRenderInfos = prepareRowRenderInfos();
+  }
+
+  static class RTableRow extends BaseElementRenderable {
+
+    public RTableRow(final RenderableContainer container, final ModelNode modelNode, final UserAgentContext ucontext,
+        final BorderOverrider borderOverrider) {
+      super(container, modelNode, ucontext);
+      this.borderOverrider.copyFrom(borderOverrider);
+    }
+
+    @Override
+    public Iterator<@NonNull ? extends Renderable> getRenderables(final boolean topFirst) {
+      return null;
+    }
+
+    @Override
+    public RenderableSpot getLowestRenderableSpot(final int x, final int y) {
+      return null;
+    }
+
+    @Override
+    public RenderableSpot hitTest(final int x, final int y) {
+      return new RenderableSpot(this, x, y);
+    }
+
+    @Override
+    public void repaint() {
+      final Insets bi = this.getBorderInsets();
+      final int pad = this.outlineInfo != null && this.outlineInfo.isVisible() ? this.outlineInfo.width : 0;
+      container.repaint(x - bi.left - pad, y - bi.top - pad,
+          width + bi.left + bi.right + (2 * pad), height + bi.top + bi.bottom + (2 * pad));
+    }
+
+    @Override
+    public void repaint(final ModelNode modelNode) {
+    }
+
+    @Override
+    public Color getPaintedBackgroundColor() {
+      return null;
+    }
+
+    @Override
+    protected void paintShifted(final Graphics g) {
+    }
+
+    @Override
+    protected void doLayout(final int availWidth, final int availHeight, final boolean sizeOnly) {
+    }
+
+    @Override
+    public @NonNull Insets getBorderInsets() {
+      return borderOverrider.get(super.getBorderInsets());
+    }
   }
 
   static class RTableRowGroup extends BaseElementRenderable {
@@ -1761,8 +2085,17 @@ final class TableMatrix {
 
   public final void paint(final Graphics g, final Dimension size) {
     // Paint row group backgrounds
-    for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
-      rgsi.prePaintBackground(g);
+    if (rowGroupSizes != null) {
+      for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
+        rgsi.prePaintBackground(g);
+      }
+    }
+
+    // Paint row backgrounds
+    if (rowRenderInfos != null) {
+      for (final RowRenderInfo rri : rowRenderInfos) {
+        rri.prePaintBackground(g, this.isBorderCollapse, this.cellSpacingX, this.cellSpacingY);
+      }
     }
 
     for (final @NonNull RAbstractCell cell : this.ALL_CELLS) {
@@ -1801,36 +2134,30 @@ final class TableMatrix {
     }
 
     // Paint row group borders
-    for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
-      rgsi.prePaintBorder(g);
+    if (rowGroupSizes != null) {
+      for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
+        rgsi.prePaintBorder(g);
+      }
+    }
+
+    // Paint row borders
+    if (rowRenderInfos != null) {
+      for (final RowRenderInfo rri : rowRenderInfos) {
+        rri.prePaintBorder(g);
+      }
     }
 
     // Paint row group outlines
-    for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
-      rgsi.paintOutline(g);
+    if (rowGroupSizes != null) {
+      for (final RowGroupSizeInfo rgsi : rowGroupSizes) {
+        rgsi.paintOutline(g);
+      }
     }
 
     // Paint table row outlines
-    final RowSizeInfo[] rowSizesLocal = this.rowSizes;
-    if (rowSizesLocal != null) {
-      for (final RowGroup rowGroup : this.ROW_GROUPS) {
-        for (final Row row : rowGroup.rows) {
-          final HTMLElementImpl rowElem = row.rowElem;
-          if (rowElem != null && row.rowIndex >= 0 && row.rowIndex < rowSizesLocal.length) {
-            final RenderState rowRs = rowElem.getRenderState();
-            if (rowRs != null && rowRs.getVisibility() == RenderState.VISIBILITY_VISIBLE) {
-              final OutlineInfo rowOutline = rowRs.getOutlineInfo();
-              if (rowOutline != null && rowOutline.isVisible()) {
-                final RowSizeInfo rsi = rowSizesLocal[row.rowIndex];
-                final int rx = rsi.offsetX + rsi.insetLeft;
-                final int ry = rsi.offsetY;
-                final int rw = this.tableWidth - rsi.insetLeft - rsi.insetRight;
-                final int rh = rsi.actualSize;
-                BaseElementRenderable.paintOutlineRect(g, rowOutline, rx, ry, rw, rh);
-              }
-            }
-          }
-        }
+    if (rowRenderInfos != null) {
+      for (final RowRenderInfo rri : rowRenderInfos) {
+        rri.paintOutline(g);
       }
     }
 
@@ -1846,6 +2173,43 @@ final class TableMatrix {
         }
       }
     }
+  }
+
+  private ArrayList<RowRenderInfo> prepareRowRenderInfos() {
+    final ArrayList<RowRenderInfo> infos = new ArrayList<>();
+    final RowSizeInfo[] rowSizesLocal = this.rowSizes;
+    final ColSizeInfo[] colSizesLocal = this.columnSizes;
+    if (rowSizesLocal == null) {
+      return infos;
+    }
+    for (final Row row : this.ROWS) {
+      if (row.rowElem != null && row.rowIndex >= 0 && row.rowIndex < rowSizesLocal.length) {
+        final RowSizeInfo rowSize = rowSizesLocal[row.rowIndex];
+        final int y = rowSize.offsetY;
+        final int height = rowSize.actualSize;
+        final int x;
+        final int width;
+        if (colSizesLocal != null && colSizesLocal.length > 0) {
+          x = colSizesLocal[0].offsetX + rowSize.offsetX;
+          width = (colSizesLocal[colSizesLocal.length - 1].offsetX + colSizesLocal[colSizesLocal.length - 1].actualSize)
+              - colSizesLocal[0].offsetX;
+        } else {
+          x = rowSize.offsetX + rowSize.insetLeft + this.cellSpacingX + this.hasOldStyleBorder;
+          width = Math.max(0, this.tableWidth - rowSize.insetLeft - rowSize.insetRight
+              - (2 * this.cellSpacingX) - (2 * this.hasOldStyleBorder));
+        }
+        final RTableRow rRow = new RTableRow(this.container, row.rowElem, this.uaContext, row.borderOverrider);
+        rRow.setParent(this.relement);
+        row.rowElem.setUINode(rRow);
+        rRow.setX(x);
+        rRow.setY(y);
+        rRow.setWidth(width);
+        rRow.setHeight(height);
+        rRow.applyStyle(width, height, true);
+        infos.add(new RowRenderInfo(row, width, height, rRow, x, y));
+      }
+    }
+    return infos;
   }
 
   // Called during paint
@@ -1950,6 +2314,18 @@ final class TableMatrix {
         }
       }
     }
+    final ArrayList<RowRenderInfo> rris = this.rowRenderInfos;
+    if (rris != null) {
+      for (int i = rris.size() - 1; i >= 0; i--) {
+        final RTableRow rRow = rris.get(i).r;
+        if (rRow.contains(x, y)) {
+          final RenderableSpot spot = rRow.hitTest(x - rRow.getVisualX(), y - rRow.getVisualY());
+          if (spot != null) {
+            return spot;
+          }
+        }
+      }
+    }
     final ArrayList<RowGroupSizeInfo> rgs = this.rowGroupSizes;
     if (rgs != null) {
       for (int i = rgs.size() - 1; i >= 0; i--) {
@@ -1967,6 +2343,8 @@ final class TableMatrix {
 
   private int maxRowGroupLeft;
   private int maxRowGroupRight;
+  private int maxRowBorderLeft;
+  private int maxRowBorderRight;
 
   Iterator<@NonNull RAbstractCell> getCells() {
     return this.ALL_CELLS.iterator();
@@ -2036,6 +2414,84 @@ final class TableMatrix {
         }
       }
     }
+  }
+
+  private static final class RowRenderInfo {
+    private final Row row;
+    private final int height;
+    private final int width;
+    private final int x;
+    private final int y;
+    private final @NonNull RTableRow r;
+
+    RowRenderInfo(final Row row, final int width, final int height, final @NonNull RTableRow r, final int x, final int y) {
+      this.row = row;
+      this.height = height;
+      this.width = width;
+      this.r = r;
+      this.x = x;
+      this.y = y;
+    }
+
+    void prePaintBackground(final Graphics g, final boolean isBorderCollapse, final int cellSpacingX, final int cellSpacingY) {
+      final ModelNode rowElem = r.getModelNode();
+      if (rowElem == null) {
+        return;
+      }
+      final RenderState rs = rowElem.getRenderState();
+      if (rs != null && rs.getVisibility() != RenderState.VISIBILITY_VISIBLE) {
+        return;
+      }
+      if (isBorderCollapse || (cellSpacingX == 0 && cellSpacingY == 0) || row.cells.isEmpty()) {
+        r.prePaintBackground(g, width, height, x, y, rowElem, rs, RBlockViewport.ZERO_INSETS);
+      } else {
+        RAbstractCell lastCell = null;
+        for (final VirtualCell vc : row.cells) {
+          if (vc == null) {
+            continue;
+          }
+          final RAbstractCell cell = vc.getActualCell();
+          if (cell == null || cell == lastCell) {
+            continue;
+          }
+          lastCell = cell;
+          final Graphics cellClipG = g.create();
+          try {
+            cellClipG.clipRect(cell.x, y, cell.width, height);
+            r.prePaintBackground(cellClipG, width, height, x, y, rowElem, rs, RBlockViewport.ZERO_INSETS);
+          } finally {
+            cellClipG.dispose();
+          }
+        }
+      }
+    }
+
+    void prePaintBorder(final Graphics g) {
+      final ModelNode rowElem = r.getModelNode();
+      final RenderState rs = rowElem == null ? null : rowElem.getRenderState();
+      if (rs != null && rs.getVisibility() != RenderState.VISIBILITY_VISIBLE) {
+        return;
+      }
+      final Insets bi = r.getBorderInsets();
+      r.prePaintBorder(g, width + bi.left + bi.right, height + bi.top + bi.bottom, x - bi.left, y - bi.top, bi);
+    }
+
+    void paintOutline(final Graphics g) {
+      final OutlineInfo oinfo = r.outlineInfo;
+      if (oinfo != null && oinfo.isVisible()) {
+        final ModelNode rowElem = r.getModelNode();
+        final RenderState rs = rowElem == null ? null : rowElem.getRenderState();
+        if (rs == null || rs.getVisibility() == RenderState.VISIBILITY_VISIBLE) {
+          final Insets bi = r.getBorderInsets();
+          BaseElementRenderable.paintOutlineRect(g, oinfo, x - bi.left, y - bi.top,
+              width + bi.left + bi.right, height + bi.top + bi.bottom);
+        }
+      }
+    }
+  }
+
+  public Iterator<@NonNull RTableRow> getRows() {
+    return this.rowRenderInfos == null ? Collections.emptyIterator() : this.rowRenderInfos.stream().map(rri -> rri.r).iterator();
   }
 
   public Iterator<@NonNull RTableRowGroup> getRowGroups() {

@@ -5,7 +5,6 @@ import java.net.MalformedURLException;
 
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLTableCellElementImpl;
-import org.lobobrowser.html.domimpl.HTMLTableRowElementImpl;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.w3c.dom.css.CSS2Properties;
 import org.w3c.dom.html.HTMLElement;
@@ -135,18 +134,8 @@ public class TableCellRenderState extends StyleSheetRenderState {
     // Apply style based on deprecated attributes.
     binfo = super.getBackgroundInfo();
     final HTMLTableCellElementImpl element = (HTMLTableCellElementImpl) this.element;
-    HTMLTableRowElementImpl rowElement = null;
-    final Object parentNode = element.getParentNode();
-    if (parentNode instanceof HTMLTableRowElementImpl) {
-      rowElement = (HTMLTableRowElementImpl) parentNode;
-    }
     if ((binfo == null) || (binfo.backgroundColor == null)) {
-      String bgColor = element.getBgColor();
-      if ((bgColor == null) || "".equals(bgColor)) {
-        if (rowElement != null) {
-          bgColor = rowElement.getBgColor();
-        }
-      }
+      final String bgColor = element.getBgColor();
       if ((bgColor != null) && !"".equals(bgColor)) {
         final Color bgc = ColorFactory.getInstance().getColor(bgColor);
         if (binfo == null) {
