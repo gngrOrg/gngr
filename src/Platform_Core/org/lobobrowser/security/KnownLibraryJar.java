@@ -47,7 +47,7 @@ public enum KnownLibraryJar {
   JAVATUPLES(Scope.CORE_LIB, "javatuples"),
 
   // Compile-time only annotations (src/XAMJ_Build/)
-  JDT_ANNOTATIONS(Scope.BUILD_ONLY, "org.eclipse.jdt.annotation");
+  JSPECIFY_ANNOTATIONS(Scope.BUILD_ONLY, "jspecify");
 
   public enum Scope {
     CORE_LIB,

@@ -20,7 +20,7 @@
  */
 package org.lobobrowser.html;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Alignment options for CSSOM View {@code Element.scrollIntoView()} positioning.

@@ -21,7 +21,7 @@ package org.lobobrowser.gui.tabs;
 import java.util.EnumSet;
 import java.util.EventListener;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Listener for structural and metadata updates on a {@link TabTreeModel}.

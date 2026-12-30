@@ -36,7 +36,7 @@ import java.util.Iterator;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.clientlet.ClientletResponse;

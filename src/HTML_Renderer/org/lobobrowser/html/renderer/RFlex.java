@@ -35,8 +35,8 @@ import java.util.List;
 
 import javax.swing.JScrollBar;
 
-import org.eclipse.jdt.annotation.NonNull;
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.ScrollLogicalPosition;
 import org.lobobrowser.html.domimpl.AnonymousNodeImpl;

@@ -18,7 +18,7 @@
  */
 package org.lobobrowser.gui.tabs;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Operations invoked by any {@link TabBarView} (horizontal strip or vertical

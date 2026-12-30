@@ -36,7 +36,7 @@ import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.SwingUtilities;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.html.AbstractHtmlRendererContext;
 import org.lobobrowser.html.BrowserFrame;

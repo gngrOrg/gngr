@@ -440,7 +440,7 @@ public class LocalSecurityPolicy extends Policy {
       case JAVATUPLES:
         // Pure immutable value tuples; no runtime permissions needed.
         break;
-      case JDT_ANNOTATIONS:
+      case JSPECIFY_ANNOTATIONS:
         // Compile-time annotations only; no runtime permissions needed.
         break;
     }

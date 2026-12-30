@@ -34,7 +34,7 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 
 public class ItemListControl<T> extends JComponent {
   private static final long serialVersionUID = 3251022502906426556L;

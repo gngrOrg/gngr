@@ -29,7 +29,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 
-import org.eclipse.jdt.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.gui.FramePanel;
 import org.lobobrowser.gui.tabs.TabTreeModel.CloseChildrenPolicy;

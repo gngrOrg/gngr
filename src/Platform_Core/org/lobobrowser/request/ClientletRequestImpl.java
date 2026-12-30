@@ -22,7 +22,7 @@ package org.lobobrowser.request;
 
 import java.net.URL;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.clientlet.ClientletRequest;
 import org.lobobrowser.clientlet.Header;
 import org.lobobrowser.ua.ParameterInfo;

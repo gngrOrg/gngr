@@ -11,7 +11,7 @@ import java.security.CodeSource;
 import java.security.cert.Certificate;
 import java.util.Optional;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.lobobrowser.html.AbstractHtmlRendererContext;
 import org.lobobrowser.html.FormInput;

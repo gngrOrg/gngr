@@ -4,7 +4,125 @@
   <property name="package.build.dir" location="build"/>
   <property name="src.dir" location="src"/>
 
-  <target name="build" description="Compile all source modules">
+  <property name="check.build.dir" location="${package.build.dir}/check"/>
+  <property name="check.lib.dir" location="${package.build.dir}/check-lib"/>
+  <property name="errorprone.version" value="2.42.0"/>
+  <property name="nullaway.version" value="0.14.4"/>
+  <property name="dataflow.nullaway.version" value="4.3.1"/>
+  <property name="checker.qual.version" value="4.3.1"/>
+
+  <path id="nullaway.processorpath">
+    <pathelement location="${check.lib.dir}/error_prone_core-${errorprone.version}-with-dependencies.jar"/>
+    <pathelement location="${check.lib.dir}/nullaway-${nullaway.version}.jar"/>
+    <pathelement location="${check.lib.dir}/dataflow-nullaway-${dataflow.nullaway.version}.jar"/>
+    <pathelement location="${check.lib.dir}/checker-qual-${checker.qual.version}.jar"/>
+  </path>
+
+  <macrodef name="nullaway-check-module">
+    <attribute name="module"/>
+    <element name="module-classpath"/>
+    <sequential>
+      <mkdir dir="${check.build.dir}/@{module}"/>
+      <echo message="NullAway check: @{module}"/>
+      <javac srcdir="${src.dir}/@{module}" destdir="${check.build.dir}/@{module}"
+             includeantruntime="false" release="17" encoding="UTF8" fork="true" nowarn="true">
+        <classpath>
+          <module-classpath/>
+        </classpath>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED"/>
+        <compilerarg value="-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED"/>
+        <compilerarg value="-XDcompilePolicy=simple"/>
+        <compilerarg value="--should-stop=ifError=FLOW"/>
+        <compilerarg value="-processorpath"/>
+        <compilerarg pathref="nullaway.processorpath"/>
+        <compilerarg value="-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true"/>
+      </javac>
+    </sequential>
+  </macrodef>
+
+  <target name="check-deps" description="Download Error Prone and NullAway JARs for nullability checks">
+    <mkdir dir="${check.lib.dir}"/>
+    <get src="https://repo1.maven.org/maven2/com/google/errorprone/error_prone_core/${errorprone.version}/error_prone_core-${errorprone.version}-with-dependencies.jar"
+         dest="${check.lib.dir}/error_prone_core-${errorprone.version}-with-dependencies.jar"
+         skipexisting="true" usetimestamp="true"/>
+    <get src="https://repo1.maven.org/maven2/com/uber/nullaway/nullaway/${nullaway.version}/nullaway-${nullaway.version}.jar"
+         dest="${check.lib.dir}/nullaway-${nullaway.version}.jar"
+         skipexisting="true" usetimestamp="true"/>
+    <get src="https://repo1.maven.org/maven2/org/checkerframework/dataflow-nullaway/${dataflow.nullaway.version}/dataflow-nullaway-${dataflow.nullaway.version}.jar"
+         dest="${check.lib.dir}/dataflow-nullaway-${dataflow.nullaway.version}.jar"
+         skipexisting="true" usetimestamp="true"/>
+    <get src="https://repo1.maven.org/maven2/org/checkerframework/checker-qual/${checker.qual.version}/checker-qual-${checker.qual.version}.jar"
+         dest="${check.lib.dir}/checker-qual-${checker.qual.version}.jar"
+         skipexisting="true" usetimestamp="true"/>
+  </target>
+
+  <target name="check" depends="check-deps" description="Run NullAway nullability checks via Error Prone">
+    <nullaway-check-module module="Common">
+      <module-classpath>
+        <pathelement location="${src.dir}/XAMJ_Build/jspecify-1.0.0.jar"/>
+      </module-classpath>
+    </nullaway-check-module>
+
+    <nullaway-check-module module="Platform_Public_API">
+      <module-classpath>
+        <pathelement location="${src.dir}/XAMJ_Build/jspecify-1.0.0.jar"/>
+      </module-classpath>
+    </nullaway-check-module>
+
+    <nullaway-check-module module="Platform_Core">
+      <module-classpath>
+        <pathelement location="${check.build.dir}/Common"/>
+        <pathelement location="${check.build.dir}/Platform_Public_API"/>
+        <pathelement location="${src.dir}/XAMJ_Build/jspecify-1.0.0.jar"/>
+        <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
+      </module-classpath>
+    </nullaway-check-module>
+
+    <nullaway-check-module module="HTML_Renderer">
+      <module-classpath>
+        <pathelement location="${check.build.dir}/Common"/>
+        <pathelement location="${check.build.dir}/Platform_Public_API"/>
+        <pathelement location="${check.build.dir}/Platform_Core"/>
+        <pathelement location="${src.dir}/XAMJ_Build/jspecify-1.0.0.jar"/>
+        <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
+        <fileset dir="${src.dir}/XAMJ_Build/ext" includes="*.jar"/>
+      </module-classpath>
+    </nullaway-check-module>
+
+    <nullaway-check-module module="Primary_Extension">
+      <module-classpath>
+        <pathelement location="${check.build.dir}/Common"/>
+        <pathelement location="${check.build.dir}/Platform_Public_API"/>
+        <pathelement location="${check.build.dir}/Platform_Core"/>
+        <pathelement location="${check.build.dir}/HTML_Renderer"/>
+        <pathelement location="${src.dir}/XAMJ_Build/jspecify-1.0.0.jar"/>
+        <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
+        <fileset dir="${src.dir}/XAMJ_Build/ext" includes="*.jar"/>
+      </module-classpath>
+    </nullaway-check-module>
+
+    <nullaway-check-module module="Render_Harness">
+      <module-classpath>
+        <pathelement location="${check.build.dir}/Common"/>
+        <pathelement location="${check.build.dir}/Platform_Public_API"/>
+        <pathelement location="${check.build.dir}/Platform_Core"/>
+        <pathelement location="${check.build.dir}/HTML_Renderer"/>
+        <pathelement location="${src.dir}/XAMJ_Build/jspecify-1.0.0.jar"/>
+        <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
+        <fileset dir="${src.dir}/XAMJ_Build/ext" includes="*.jar"/>
+      </module-classpath>
+    </nullaway-check-module>
+  </target>
+
+  <target name="build" depends="check" description="Compile all source modules">
     <ant antfile="build.xml" dir="src" inheritAll="false" target="build"/>
   </target>
 

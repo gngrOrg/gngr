@@ -22,7 +22,7 @@ package org.lobobrowser.html.domimpl;
 
 import java.util.EventObject;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.ua.ImageResponse;
 
 public class ImageEvent extends EventObject {

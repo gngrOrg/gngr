@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import org.eclipse.jdt.annotation.NonNull;
+import org.jspecify.annotations.NonNull;
 import org.lobobrowser.html.style.ComputedJStyleProperties;
 import org.lobobrowser.html.style.JStyleProperties;
 import org.lobobrowser.js.HideFromJS;

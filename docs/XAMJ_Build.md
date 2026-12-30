@@ -8,7 +8,7 @@ Legacy role: Retains disabled Ant/IzPack installer scripts (build.xml.disabled, 
 
 | File (src/XAMJ_Build/) | Size | Library / Role | Compile / Runtime Consumers |
 |---|---:|---|---|
-| org.eclipse.jdt.annotation_2.0.100.v20150311-1658.jar | 17 KB | Eclipse JDT @NonNull / @Nullable annotations | **All 6 Java modules** (Common, Platform_Public_API, Platform_Core, HTML_Renderer, Primary_Extension, Render_Harness) |
+| jspecify-1.0.0.jar | 4 KB | JSpecify @NonNull / @Nullable / @NullMarked annotations | **All 6 Java modules** (Common, Platform_Public_API, Platform_Core, HTML_Renderer, Primary_Extension, Render_Harness) |
 | ext/js.jar | 1.2 MB | Mozilla Rhino JavaScript engine | HTML_Renderer (compile/runtime), Primary_Extension (SimpleDocument imports Scriptable), Render_Harness (runtime), Platform_Core (-Dext.dirs) |
 | ext/jstyleparser-xxx.jar | ~700 KB | jStyleParser CSS parser & cascade engine (cz.vutbr.web.css.*) | HTML_Renderer, Render_Harness, Platform_Core (-Dext.dirs) |
 | ext/antlr4-runtime-4.13.2.jar | 319 KB | ANTLR 4 runtime (required by jStyleParser 4.x) | HTML_Renderer, Render_Harness, Platform_Core (-Dext.dirs) |
@@ -23,7 +23,7 @@ Legacy role: Retains disabled Ant/IzPack installer scripts (build.xml.disabled, 
 
 ```
 Compile time (Ant & Eclipse):
-  Common / Platform_Public_API / Platform_Core ──► XAMJ_Build/org.eclipse.jdt.annotation_*.jar
+  Common / Platform_Public_API / Platform_Core ──► XAMJ_Build/jspecify-1.0.0.jar
   HTML_Renderer / Primary_Extension / Render_Harness ──► annotations + XAMJ_Build/ext/*.jar
 
 Runtime (Browser — Platform_Core/build.xml EntryPoint & misc/gngrDev.launch):
@@ -52,7 +52,7 @@ Runtime (Render_Harness — Render_Harness/build.xml run):
 ## 4. Maintenance Invariants & Known Quirks
 
 1. **Multi-file sync required when upgrading any JAR in XAMJ_Build/:**
-   - Update src/HTML_Renderer/build.xml + .classpath, src/Primary_Extension/build.xml + .classpath, src/Render_Harness/build.xml + .classpath (and all 6 modules if updating org.eclipse.jdt.annotation_*.jar).
+   - Update src/HTML_Renderer/build.xml + .classpath, src/Primary_Extension/build.xml + .classpath, src/Render_Harness/build.xml + .classpath (and all 6 modules if updating jspecify-1.0.0.jar).
    - `LocalSecurityPolicy.getPermissions()` matches JARs version-agnostically via `src/Platform_Core/org/lobobrowser/security/KnownLibraryJar.java` (`<baseName>.jar` or `<baseName>[-_]<digit>...jar`). Routine version bumps no longer require editing `LocalSecurityPolicy`; adding a brand-new JAR requires registering it in `KnownLibraryJar` and adding a case in `LocalSecurityPolicy.addLibraryPermissions()`.
 2. **`ext/` auto-loading is guarded:** `ExtensionManager` only auto-loads valid extensions (`gngr-extension.properties`) and `KnownLibraryJar` entries with `Scope.EXT_LIB` from `-Dext.dirs`. Stray JARs or non-extension directories are skipped with a `WARNING`, and duplicate versions of the same artifact log `SEVERE` and keep only the higher/versioned JAR. Still, keep `src/XAMJ_Build/ext/` free of backup or duplicate JARs.
 3. **Audited permissions for all `ext/` JARs:** Every JAR in `src/XAMJ_Build/ext/` has an explicit entry in `KnownLibraryJar` and `LocalSecurityPolicy.addLibraryPermissions()`: `antlr4-runtime` receives read-only `line.separator` (its `getSafeEnv()` catches `SecurityException` and unused file helpers receive no `FilePermission`), while `unbescape` and `jstyleDomBridge` explicitly receive no extra runtime permissions.
@@ -63,6 +63,6 @@ Runtime (Render_Harness — Render_Harness/build.xml run):
 | If working on… | Start at |
 |---|---|
 | Upgrading jStyleParser / Rhino / ANTLR / Unbescape / SLF4J | src/XAMJ_Build/ext/, src/HTML_Renderer/build.xml, src/Render_Harness/build.xml, src/Primary_Extension/build.xml, src/Platform_Core/org/lobobrowser/security/LocalSecurityPolicy.java |
-| Upgrading @NonNull / @Nullable annotation JAR | src/XAMJ_Build/org.eclipse.jdt.annotation_*.jar + all 6 src/*/build.xml and .classpath files |
+| Upgrading @NonNull / @Nullable annotation JAR | src/XAMJ_Build/jspecify-1.0.0.jar + all 6 src/*/build.xml and .classpath files |
 | Understanding how ext/ JARs are classloaded at runtime | src/Platform_Core/build.xml (EntryPoint -Dext.dirs), src/Platform_Core/org/lobobrowser/main/ExtensionManager.java |
 | Inspecting legacy Lobo packaging / changelog history | src/XAMJ_Build/build.xml.disabled, install.xml, CHANGELOG.txt, ACKNOWLEDGMENTS.txt |
