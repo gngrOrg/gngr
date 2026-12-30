@@ -108,7 +108,7 @@ public class PermissionCellButton extends JButton implements MouseMotionListener
         g.setColor(mouseOnLeft ? RED_TRANSPARENT : GREEN_TRANSPARENT);
         final int leftEdge = mouseOnLeft ? 0 : getWidth() / 2;
         final int rightEdge = mouseOnLeft ? getWidth() / 2 : getWidth();
-        g.fillRect(leftEdge, 0, rightEdge, getHeight());
+        g.fillRect(leftEdge, 0, rightEdge - leftEdge, getHeight());
       } else {
         g.setColor(WHITE);
         final int leftX = 6;
