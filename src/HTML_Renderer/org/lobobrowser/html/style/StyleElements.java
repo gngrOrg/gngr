@@ -109,8 +109,8 @@ public class StyleElements {
         attrs = attrs + applyBorders(fstyle, "bottom");
       }
       if (frame.equals("hsides")) {
-        attrs = attrs + applyBorders(fstyle, "left");
-        attrs = attrs + applyBorders(fstyle, "right");
+        attrs = attrs + applyBorders(fstyle, "top");
+        attrs = attrs + applyBorders(fstyle, "bottom");
       }
       if (frame.equals("lhs")) {
         attrs = attrs + applyBorders(fstyle, "left");
@@ -119,8 +119,8 @@ public class StyleElements {
         attrs = attrs + applyBorders(fstyle, "right");
       }
       if (frame.equals("vsides")) {
-        attrs = attrs + applyBorders(fstyle, "top");
-        attrs = attrs + applyBorders(fstyle, "bottom");
+        attrs = attrs + applyBorders(fstyle, "left");
+        attrs = attrs + applyBorders(fstyle, "right");
       }
       if (frame.equals("box")) {
         attrs = appAllBorders(attrs, fstyle);
