@@ -374,11 +374,9 @@ final class TableMatrix {
     final HTMLElementImpl rowElem;
     RowGroup rowGroup;
 
-    // TODO: Add getters and make private for the following four
+    // TODO: Add getters and make private for the following two
     public boolean firstInGroup;
     public boolean lastInGroup;
-    public int maxCellBorderTop = 0;
-    public int maxCellBorderBottom = 0;
     int minCellBorderBottom = -1;
     int minCellBorderTop = -1;
     int rowIndex;
@@ -412,14 +410,8 @@ final class TableMatrix {
         if (binfo != null) {
           final HtmlInsets bi = binfo.insets;
           if (bi != null) {
-            if (bi.top > maxCellBorderTop) {
-              maxCellBorderTop = bi.top;
-            }
             if ((bi.top < minCellBorderTop) || (minCellBorderTop == -1)) {
               minCellBorderTop = bi.top;
-            }
-            if (bi.bottom > maxCellBorderBottom) {
-              maxCellBorderBottom = bi.bottom;
             }
             if ((bi.bottom < minCellBorderBottom) || (minCellBorderBottom == -1)) {
               minCellBorderBottom = bi.bottom;
@@ -746,7 +738,7 @@ final class TableMatrix {
           rowSizeInfo.marginTop = Math.max(0, rowGroupInsets.top);
         }
         if (row.lastInGroup && rowGroupInsets != null) {
-          rowSizeInfo.marginBottom = Math.max(0, rowGroupInsets.bottom - row.maxCellBorderBottom);
+          rowSizeInfo.marginBottom = Math.max(0, rowGroupInsets.bottom);
         }
       }
     }

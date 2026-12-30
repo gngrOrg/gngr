@@ -423,4 +423,90 @@ class TableMatrixTest {
     assertFalse(r1c2.borderOverrider.bottomOverridden);
     assertEquals(px(16), r1c2.getBorderInsets().bottom);
   }
+
+  @Test
+  void rowGroupBottomBorderMarginAllocatesFullSpaceBeforeNextRowGroup() throws Exception {
+    final String html = """
+        <html><body>
+        <table id="t" cellspacing="0">
+          <tbody id="tb1" style="border-bottom: 12px solid red;">
+            <tr><td id="c1" style="border-bottom: 8px solid blue; padding: 0;"><div style="height: 20px;"></div></td></tr>
+          </tbody>
+          <tbody id="tb2">
+            <tr><td id="c2" style="padding: 0;"><div style="height: 20px;"></div></td></tr>
+          </tbody>
+        </table>
+        </body></html>
+        """;
+
+    final HTMLDocumentImpl doc = layoutHtml(html, 400, 300);
+    final RTable table = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("t")).getUINode());
+    final RTableRowGroup rGroup1 = findRowGroup(table, (HTMLElementImpl) doc.getElementById("tb1"));
+    assertNotNull(rGroup1);
+    final RTableCell c1 = findCell(doc, "c1");
+    final RTableCell c2 = findCell(doc, "c2");
+
+    assertFalse(rGroup1.borderOverrider.bottomOverridden);
+    assertTrue(c1.borderOverrider.bottomOverridden);
+    assertEquals(px(12), rGroup1.getBorderInsets().bottom);
+    assertEquals(c1.getY() + c1.getHeight() + px(12), c2.getY());
+  }
+
+  @Test
+  void rowGroupTopAndBottomMarginsAreSymmetricWhenOverridingCellBorders() throws Exception {
+    final String html = """
+        <html><body>
+        <table id="tTop" cellspacing="0">
+          <tbody id="tbTop" style="border-top: 12px solid red;">
+            <tr><td id="cTop" style="border-top: 8px solid blue; padding: 0;"><div style="height: 20px;"></div></td></tr>
+          </tbody>
+        </table>
+        <table id="tBottom" cellspacing="0">
+          <tbody id="tbBottom" style="border-bottom: 12px solid red;">
+            <tr><td id="cBottom" style="border-bottom: 8px solid blue; padding: 0;"><div style="height: 20px;"></div></td></tr>
+          </tbody>
+        </table>
+        </body></html>
+        """;
+
+    final HTMLDocumentImpl doc = layoutHtml(html, 400, 300);
+    final RTable tTop = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("tTop")).getUINode());
+    final RTable tBottom = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("tBottom")).getUINode());
+    final RTableRowGroup rGroupBottom = findRowGroup(tBottom, (HTMLElementImpl) doc.getElementById("tbBottom"));
+    assertNotNull(rGroupBottom);
+    final RTableCell cBottom = findCell(doc, "cBottom");
+
+    assertEquals(tTop.getHeight(), tBottom.getHeight());
+    assertEquals(cBottom.getHeight() + px(12), tBottom.getHeight());
+    assertEquals(tBottom.getHeight(),
+        rGroupBottom.getY() + rGroupBottom.getHeight() + rGroupBottom.getBorderInsets().bottom);
+  }
+
+  @Test
+  void rowGroupBottomBorderMarginIsZeroWhenOverriddenByThickerCellBorder() throws Exception {
+    final String html = """
+        <html><body>
+        <table id="t" cellspacing="0">
+          <tbody id="tb1" style="border-bottom: 8px solid red;">
+            <tr><td id="c1" style="border-bottom: 12px solid blue; padding: 0;"><div style="height: 20px;"></div></td></tr>
+          </tbody>
+          <tbody id="tb2">
+            <tr><td id="c2" style="padding: 0;"><div style="height: 20px;"></div></td></tr>
+          </tbody>
+        </table>
+        </body></html>
+        """;
+
+    final HTMLDocumentImpl doc = layoutHtml(html, 400, 300);
+    final RTable table = assertInstanceOf(RTable.class, ((HTMLElementImpl) doc.getElementById("t")).getUINode());
+    final RTableRowGroup rGroup1 = findRowGroup(table, (HTMLElementImpl) doc.getElementById("tb1"));
+    assertNotNull(rGroup1);
+    final RTableCell c1 = findCell(doc, "c1");
+    final RTableCell c2 = findCell(doc, "c2");
+
+    assertTrue(rGroup1.borderOverrider.bottomOverridden);
+    assertEquals(0, rGroup1.getBorderInsets().bottom);
+    assertFalse(c1.borderOverrider.bottomOverridden);
+    assertEquals(c1.getY() + c1.getHeight(), c2.getY());
+  }
 }
