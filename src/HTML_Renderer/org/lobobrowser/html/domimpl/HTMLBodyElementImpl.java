@@ -24,6 +24,7 @@
 package org.lobobrowser.html.domimpl;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.lobobrowser.html.js.Window;
 import org.lobobrowser.html.style.BodyRenderState;
 import org.lobobrowser.html.style.RenderState;
 import org.mozilla.javascript.Function;
@@ -105,10 +106,21 @@ public class HTMLBodyElementImpl extends HTMLAbstractUIElement implements HTMLBo
     return new BodyRenderState(prevRenderState, this);
   }
 
+  private void syncOnloadAttribute(final String value) {
+    final Object document = this.document;
+    if (document instanceof HTMLDocumentImpl) {
+      final Window window = ((HTMLDocumentImpl) document).getWindow();
+      if (window != null) {
+        window.setOnloadAttribute(value, this.getTagName() + "[" + this.getId() + "].onload");
+      }
+    }
+  }
+
   public Function getOnload() {
     final Object document = this.document;
     if (document instanceof HTMLDocumentImpl) {
-      return ((HTMLDocumentImpl) document).getOnloadHandler();
+      final Window window = ((HTMLDocumentImpl) document).getWindow();
+      return window == null ? null : window.getOnload();
     } else {
       return null;
     }
@@ -117,33 +129,26 @@ public class HTMLBodyElementImpl extends HTMLAbstractUIElement implements HTMLBo
   public void setOnload(final Function onload) {
     final Object document = this.document;
     if (document instanceof HTMLDocumentImpl) {
-      // Note that body.onload overrides
-      // Window.onload.
-      ((HTMLDocumentImpl) document).setOnloadHandler(onload);
+      final Window window = ((HTMLDocumentImpl) document).getWindow();
+      if (window != null) {
+        window.setOnload(onload);
+      }
     }
   }
 
-  /*
   @Override
-  protected void assignAttributeField(final String normalName, final String value) {
-    if ("onload".equals(normalName)) {
-      final Function onload = this.getEventFunction(null, normalName);
-      if (onload != null) {
-        this.setOnload(onload);
-      }
-    } else {
-      super.assignAttributeField(normalName, value);
+  protected void handleDocumentAttachmentChanged() {
+    super.handleDocumentAttachmentChanged();
+    if (isAttachedToDocument() && hasAttribute("onload")) {
+      syncOnloadAttribute(getAttribute("onload"));
     }
-  }*/
+  }
 
   @Override
-  protected void handleAttributeChanged(String name, String oldValue, String newValue) {
+  protected void handleAttributeChanged(final String name, final String oldValue, final String newValue) {
     super.handleAttributeChanged(name, oldValue, newValue);
     if ("onload".equals(name)) {
-      final Function onload = this.getEventFunction(null, name);
-      if (onload != null) {
-        this.setOnload(onload);
-      }
+      syncOnloadAttribute(newValue);
     }
   }
 }

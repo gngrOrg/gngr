@@ -1367,15 +1367,16 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     }
   }
 
-  private Function onloadHandler;
   private final List<Function> onloadHandlers = new ArrayList<>();
 
   public Function getOnloadHandler() {
-    return onloadHandler;
+    return this.window == null ? null : this.window.getOnload();
   }
 
   public void setOnloadHandler(final Function onloadHandler) {
-    this.onloadHandler = onloadHandler;
+    if (this.window != null) {
+      this.window.setOnload(onloadHandler);
+    }
   }
 
   @Override
@@ -1387,14 +1388,6 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   }
 
   private void dispatchLoadEvent() {
-    final Function onloadHandler = this.onloadHandler;
-    if (onloadHandler != null) {
-      // TODO: onload event object?
-      throw new UnsupportedOperationException();
-      // TODO: Use the event dispatcher
-      // Executor.executeFunction(this, onloadHandler, null);
-    }
-
     // final Event loadEvent = new Event("load", getBody()); // TODO: What should be the target for this event?
     // dispatchEventToHandlers(loadEvent, onloadHandlers);
 

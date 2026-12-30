@@ -81,6 +81,11 @@ public class Executor {
     return Executor.executeFunction(element, element, f, event, contextFactory, false);
   }
 
+  public static boolean executeFunctionUnchecked(final NodeImpl element, final Object thisObject, final Function f,
+      final Object event, final ContextFactory contextFactory) {
+    return Executor.executeFunction(element, thisObject, f, event, contextFactory, false);
+  }
+
   private static boolean executeFunction(final NodeImpl element, final Object thisObject, final Function f, final Object event,
       final ContextFactory contextFactory, final boolean checkPermission) {
     final Document doc = element.getOwnerDocument();

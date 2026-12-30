@@ -172,6 +172,7 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
       cleanupState.setScheduler(jsScheduler);
       eventTargetManager.reset();
       this.onWindowLoadHandler = null;
+      this.pendingOnloadAttr = null;
 
       this.forgetAllTasks();
 
@@ -1365,23 +1366,66 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
   }
 
   public Function getOnload() {
-    final Document doc = this.document;
-    if (doc instanceof HTMLDocumentImpl) {
-      return ((HTMLDocumentImpl) doc).getOnloadHandler();
-    } else {
+    final PendingOnloadAttribute pending;
+    final Document doc;
+    synchronized (this) {
+      if (this.onWindowLoadHandler != null) {
+        return this.onWindowLoadHandler;
+      }
+      pending = this.pendingOnloadAttr;
+      doc = this.document;
+    }
+    if ((pending == null) || (this.uaContext == null) || !this.uaContext.isScriptingEnabled()
+        || !(doc instanceof HTMLDocumentImpl)) {
       return null;
+    }
+    final Function compiled = compileOnloadAttribute(pending, (HTMLDocumentImpl) doc);
+    synchronized (this) {
+      if (this.pendingOnloadAttr == pending) {
+        this.onWindowLoadHandler = compiled;
+        this.pendingOnloadAttr = null;
+        return compiled;
+      }
+      return this.onWindowLoadHandler;
+    }
+  }
+
+  private Function compileOnloadAttribute(final PendingOnloadAttribute pending, final HTMLDocumentImpl doc) {
+    final URL docUrl = doc.getDocumentURL();
+    final Context ctx = Executor.createContext(docUrl, this.uaContext, this.windowContextFactory);
+    try {
+      final Scriptable scope = this.getWindowScope();
+      if (scope == null) {
+        return null;
+      }
+      final String functionCode = "function onload(event) {\n" + pending.code() + "\n}";
+      final CodeSource cs = new CodeSource(docUrl, (Certificate[]) null);
+      return ctx.compileFunction(scope, functionCode, pending.sourceName(), 1, cs);
+    } catch (final Exception err) {
+      Executor.logJSException(err);
+      return null;
+    } finally {
+      Context.exit();
     }
   }
 
   public void setOnload(final Function onload) {
-    // Note that body.onload overrides
-    // window.onload.
-    /*
-    final Document doc = this.document;
-    if (doc instanceof HTMLDocumentImpl) {
-      ((HTMLDocumentImpl) doc).setWindowOnloadHandler(onload);
-    }*/
-    onWindowLoadHandler = onload;
+    synchronized (this) {
+      this.onWindowLoadHandler = onload;
+      this.pendingOnloadAttr = null;
+    }
+  }
+
+  @HideFromJS
+  public void setOnloadAttribute(final String code, final String sourceName) {
+    synchronized (this) {
+      this.onWindowLoadHandler = null;
+      this.pendingOnloadAttr = ((code != null) && !code.isEmpty()) ? new PendingOnloadAttribute(code, sourceName) : null;
+    }
+  }
+
+  private synchronized boolean hasOnloadHandler() {
+    return (this.onWindowLoadHandler != null) || (this.pendingOnloadAttr != null);
   }
 
   private Function onunload;
@@ -1609,7 +1653,10 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     eventTargetManager.dispatchEvent((NodeImpl) document, domContentLoadedEvent);
   }
 
+  private record PendingOnloadAttribute(String code, String sourceName) {}
+
   private Function onWindowLoadHandler;
+  private PendingOnloadAttribute pendingOnloadAttr;
 
   // private Function windowLoadListeners;
 
@@ -1620,14 +1667,21 @@ public class Window extends AbstractScriptableDelegate implements AbstractView, 
     final Event windowLoadEvent = new Event("load", document);
     eventTargetManager.dispatchEvent((NodeImpl) document, windowLoadEvent);
 
-    final Function handler = this.onWindowLoadHandler;
-    if (handler != null) {
-      addJSTask(new JSRunnableTask(0, new Runnable() {
-        public void run() {
-          Executor.executeFunction((NodeImpl) document, handler, windowLoadEvent, windowContextFactory);
-        }
-      }));
-      // Executor.executeFunction(document, handler, windowLoadEvent);
+    if (hasOnloadHandler() && (this.document instanceof HTMLDocumentImpl)) {
+      final HTMLDocumentImpl expectedDoc = (HTMLDocumentImpl) this.document;
+      final URL docUrl = expectedDoc.getDocumentURL();
+      if ((this.uaContext != null) && (docUrl != null) && this.uaContext.isScriptingEnabled()
+          && this.uaContext.isRequestPermitted(new Request(docUrl, RequestKind.JavaScript))) {
+        addJSTaskUnchecked(new JSRunnableTask(0, "window onload", () -> {
+          if (getDocumentNode() != expectedDoc) {
+            return;
+          }
+          final Function handler = getOnload();
+          if (handler != null) {
+            Executor.executeFunctionUnchecked(expectedDoc, Window.this, handler, windowLoadEvent, windowContextFactory);
+          }
+        }));
+      }
     }
 
     jobsOver.set(true);
