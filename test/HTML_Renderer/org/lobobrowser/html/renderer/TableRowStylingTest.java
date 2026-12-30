@@ -44,6 +44,7 @@ import javax.swing.JPanel;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.junit.jupiter.api.Test;
+import org.lobobrowser.html.domimpl.DocumentNotificationListener;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.NodeImpl;
@@ -869,5 +870,179 @@ class TableRowStylingTest {
     tr.informLocalInvalid();
     ((RElement) ui).invalidateRenderStyle();
     assertEquals(Color.BLUE, pixel(render(root, 200, 100), w / 2, h / 2));
+  }
+
+  @Test
+  void trAncestorHoverInvalidatesAndRepaintsDescendantsWithoutOwnHoverRule() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html><head><style>
+          body { margin: 0; background: #eff; }
+          table { border-spacing: 0; }
+          td { padding: 0; }
+          div.bordered { width: 40px; height: 40px; background: #ddd; margin: 10px; border-color: rgba(200, 50, 50, 0.8); }
+          div.dotted { border-style: dotted; }
+          div.thick { border-width: 6px; }
+          div.medium { border-width: 4px; }
+          div.thin { border-width: 1px; }
+          tr { background: orange; }
+          tr:hover div.bordered { border-color: #0000ff; background: #ffc0cb; }
+        </style></head><body>
+          <table cellspacing="0" cellpadding="0"><tbody>
+            <tr id="row">
+              <td><div id="d1" class="bordered dotted thick" /></td>
+              <td><div id="d2" class="bordered dotted medium" /></td>
+              <td><div id="d3" class="bordered dotted thin" /></td>
+            </tr>
+          </tbody></table>
+        </body></html>
+        """);
+
+    final RBlock root = layoutRoot(doc, 300, 150);
+    final List<NodeImpl> lookInvalidatedNodes = new ArrayList<>();
+    doc.addDocumentNotificationListener(new DocumentNotificationListener() {
+      @Override
+      public void sizeInvalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void lookInvalidated(final NodeImpl node) {
+        lookInvalidatedNodes.add(node);
+        final UINode ui = node.findUINode();
+        if (ui instanceof RElement) {
+          ((RElement) ui).invalidateRenderStyle();
+        }
+      }
+
+      @Override
+      public void positionInvalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void invalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void nodeLoaded(final NodeImpl node) {
+      }
+
+      @Override
+      public void structureInvalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void externalScriptLoading(final NodeImpl node) {
+      }
+
+      @Override
+      public void allInvalidated() {
+      }
+    });
+
+    final HTMLElementImpl d1 = (HTMLElementImpl) doc.getElementById("d1");
+    final HTMLElementImpl d2 = (HTMLElementImpl) doc.getElementById("d2");
+    final HTMLElementImpl d3 = (HTMLElementImpl) doc.getElementById("d3");
+    final Color orangeBg = new Color(255, 165, 0);
+    final Color initialBg = new Color(0xdd, 0xdd, 0xdd);
+    final Color hoverBg = new Color(0xff, 0xc0, 0xcb);
+
+    final BufferedImage beforeImg = render(root, 300, 150);
+    assertTrue(countPixels(beforeImg, orangeBg) > 0);
+    assertTrue(countPixels(beforeImg, initialBg) > 0);
+    assertEquals(0, countPixels(beforeImg, hoverBg));
+    assertEquals(0, countPixels(beforeImg, Color.BLUE));
+
+    // Hover over first descendant div inside the row
+    final MouseEvent me = new MouseEvent(new JPanel(), MouseEvent.MOUSE_MOVED, 0, 0, 20, 20, 0, false);
+    HtmlController.getInstance().onMouseOver((BoundableRenderable) d1.getUINode(), d1, me, 20, 20, null);
+
+    assertTrue(lookInvalidatedNodes.contains(d1), "Expected d1 to be look-invalidated on tr hover");
+    assertTrue(lookInvalidatedNodes.contains(d2), "Expected d2 to be look-invalidated on tr hover");
+    assertTrue(lookInvalidatedNodes.contains(d3), "Expected d3 to be look-invalidated on tr hover");
+
+    final BufferedImage hoverImg = render(root, 300, 150);
+    assertTrue(countPixels(hoverImg, orangeBg) > 0);
+    assertEquals(0, countPixels(hoverImg, initialBg));
+    assertTrue(countPixels(hoverImg, hoverBg) > 0);
+    assertTrue(countPixels(hoverImg, Color.BLUE) > 0);
+
+    // Unhover reverts all three descendant divs
+    lookInvalidatedNodes.clear();
+    HtmlController.getInstance().onMouseOut(d1, me, 20, 20, null);
+
+    assertTrue(lookInvalidatedNodes.contains(d1), "Expected d1 to be look-invalidated on tr unhover");
+    assertTrue(lookInvalidatedNodes.contains(d2), "Expected d2 to be look-invalidated on tr unhover");
+    assertTrue(lookInvalidatedNodes.contains(d3), "Expected d3 to be look-invalidated on tr unhover");
+
+    final BufferedImage afterImg = render(root, 300, 150);
+    assertTrue(countPixels(afterImg, orangeBg) > 0);
+    assertTrue(countPixels(afterImg, initialBg) > 0);
+    assertEquals(0, countPixels(afterImg, hoverBg));
+    assertEquals(0, countPixels(afterImg, Color.BLUE));
+  }
+
+  @Test
+  void divAncestorHoverInvalidatesDescendantWithoutOwnHoverRule() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html><head><style>
+          body { margin: 0; }
+          div.parent { width: 80px; height: 40px; }
+          span.child { color: #000000; }
+          div.parent:hover span.child { color: #0000ff; }
+        </style></head><body>
+          <div id="parent" class="parent"><span id="child" class="child">hello</span></div>
+        </body></html>
+        """);
+
+    layoutRoot(doc, 200, 100);
+    final List<NodeImpl> lookInvalidatedNodes = new ArrayList<>();
+    doc.addDocumentNotificationListener(new DocumentNotificationListener() {
+      @Override
+      public void sizeInvalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void lookInvalidated(final NodeImpl node) {
+        lookInvalidatedNodes.add(node);
+      }
+
+      @Override
+      public void positionInvalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void invalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void nodeLoaded(final NodeImpl node) {
+      }
+
+      @Override
+      public void structureInvalidated(final NodeImpl node) {
+      }
+
+      @Override
+      public void externalScriptLoading(final NodeImpl node) {
+      }
+
+      @Override
+      public void allInvalidated() {
+      }
+    });
+
+    final HTMLElementImpl parent = (HTMLElementImpl) doc.getElementById("parent");
+    final HTMLElementImpl child = (HTMLElementImpl) doc.getElementById("child");
+    final MouseEvent me = new MouseEvent(new JPanel(), MouseEvent.MOUSE_MOVED, 0, 0, 10, 10, 0, false);
+
+    assertEquals("#000000", child.getCurrentStyle().getColor());
+
+    HtmlController.getInstance().onMouseOver((BoundableRenderable) parent.getUINode(), parent, me, 10, 10, null);
+    assertTrue(lookInvalidatedNodes.contains(child), "Expected child to be look-invalidated on parent hover");
+    assertEquals("#0000ff", child.getCurrentStyle().getColor());
+
+    lookInvalidatedNodes.clear();
+    HtmlController.getInstance().onMouseOut(parent, me, 10, 10, null);
+    assertTrue(lookInvalidatedNodes.contains(child), "Expected child to be look-invalidated on parent unhover");
+    assertEquals("#000000", child.getCurrentStyle().getColor());
   }
 }

@@ -1602,6 +1602,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   static final int RULE_FLAG_AFTER = 4;
   static final int RULE_FLAG_HOVER = 8;
   static final int RULE_FLAG_FIRST_LETTER = 16;
+  static final int RULE_FLAG_ANCESTOR_HOVER = 32;
 
   private float viewportWidth = -1;
   private float viewportHeight = -1;
@@ -1720,11 +1721,14 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
       } else if (ptype == Selector.PseudoElementType.FIRST_LETTER) {
         flags |= RULE_FLAG_FIRST_LETTER;
       }
-      if ((flags & RULE_FLAG_HOVER) == 0) {
-        for (final Selector s : cs) {
-          if (s.hasPseudoClass(Selector.PseudoClassType.HOVER)) {
+      if ((flags & RULE_FLAG_ANCESTOR_HOVER) == 0) {
+        for (int i = 0, n = cs.size(); i < n; i++) {
+          if (cs.get(i).hasPseudoClass(Selector.PseudoClassType.HOVER)) {
             flags |= RULE_FLAG_HOVER;
-            break;
+            if (i < n - 1) {
+              flags |= RULE_FLAG_ANCESTOR_HOVER;
+              break;
+            }
           }
         }
       }

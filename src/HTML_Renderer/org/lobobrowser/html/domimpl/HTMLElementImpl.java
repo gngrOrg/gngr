@@ -142,12 +142,15 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedRules = null;
       this.cachedNodeData = null;
+      this.cachedHasHoverRule = false;
+      this.cachedHasAncestorHoverRule = false;
       this.cachedFirstLetterRules = null;
       this.cachedFirstLetterState = FIRST_LETTER_UNKNOWN;
       this.beforeNode = null;
       this.afterNode = null;
       this.lineHeightExplicitlyInherited = false;
       if (deep) {
+        this.cachedHasDescendantHoverRule = false;
         final java.util.ArrayList<Node> nl = this.nodeList;
         if (nl != null) {
           final Iterator<Node> i = nl.iterator();
@@ -203,6 +206,8 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
    *  This is a very crude measure, but highly effective with most web-sites.
    */
   private boolean cachedHasHoverRule = false;
+  private boolean cachedHasAncestorHoverRule = false;
+  private volatile boolean cachedHasDescendantHoverRule = false;
   private GeneratedElement beforeNode;
   private GeneratedElement afterNode;
 
@@ -238,6 +243,16 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
               doc.getMatcher());
           cachedRules = deduplicateRules(rawRules);
           cachedHasHoverRule = hasHoverRule(doc, cachedRules);
+          cachedHasAncestorHoverRule = hasAncestorHoverRule(doc, cachedRules);
+          if (cachedHasAncestorHoverRule) {
+            for (Node p = this.parentNode; p instanceof HTMLElementImpl; p = p.getParentNode()) {
+              final HTMLElementImpl anc = (HTMLElementImpl) p;
+              if (anc.cachedHasDescendantHoverRule) {
+                break;
+              }
+              anc.cachedHasDescendantHoverRule = true;
+            }
+          }
 
         }
 
@@ -478,6 +493,15 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
     return false;
   }
 
+  private static boolean hasAncestorHoverRule(final HTMLDocumentImpl doc, final OrderedRule[] rules) {
+    for (final OrderedRule or : rules) {
+      if ((doc.getRuleFlags(or.getRule()) & HTMLDocumentImpl.RULE_FLAG_ANCESTOR_HOVER) != 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Gets the local style object associated with the element. The properties
    * object returned only includes properties from the local style attribute. It
@@ -618,11 +642,11 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       // TODO: If informLocalInvalid detects a layout change, then there is no need to do descendant invalidation.
 
       // Check if descendents are affected (e.g. div:hover a { ... } )
-      if (cachedHasHoverRule) {
+      if (this.cachedHasDescendantHoverRule) {
         this.invalidateDescendentsForHover(mouseOver);
-        if (this.hasHoverStyle()) {
-          this.informLocalInvalid();
-        }
+      }
+      if (this.cachedHasHoverRule && this.hasHoverStyle()) {
+        this.informLocalInvalid();
       }
     }
   }
@@ -647,11 +671,12 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
         final Object node = nodeList.get(i);
         if (node instanceof HTMLElementImpl) {
           final HTMLElementImpl descendent = (HTMLElementImpl) node;
-          final boolean hasMatch = descendent.hasHoverStyle(ancestor, hoverCondition);
-          if (hasMatch) {
+          if (descendent.cachedHasAncestorHoverRule && descendent.hasHoverStyle(ancestor, hoverCondition)) {
             descendent.informLocalInvalid();
           }
-          descendent.invalidateDescendentsForHoverImpl(ancestor, hoverCondition);
+          if (descendent.cachedHasDescendantHoverRule) {
+            descendent.invalidateDescendentsForHoverImpl(ancestor, hoverCondition);
+          }
         }
       }
     }
