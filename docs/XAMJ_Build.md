@@ -8,7 +8,7 @@ Legacy role: Retains disabled Ant/IzPack installer scripts (build.xml.disabled, 
 
 | File (src/XAMJ_Build/) | Size | Library / Role | Compile / Runtime Consumers |
 |---|---:|---|---|
-| jspecify-1.0.0.jar | 17 KB | Eclipse JDT @NonNull / @Nullable annotations | **All 6 Java modules** (Common, Platform_Public_API, Platform_Core, HTML_Renderer, Primary_Extension, Render_Harness) |
+| jspecify-1.0.0.jar | 4 KB | JSpecify @NonNull / @Nullable / @NullMarked annotations | **All 6 Java modules** (Common, Platform_Public_API, Platform_Core, HTML_Renderer, Primary_Extension, Render_Harness) |
 | ext/js.jar | 1.2 MB | Mozilla Rhino JavaScript engine | HTML_Renderer (compile/runtime), Primary_Extension (SimpleDocument imports Scriptable), Render_Harness (runtime), Platform_Core (-Dext.dirs) |
 | ext/jstyleparser-xxx.jar | ~700 KB | jStyleParser CSS parser & cascade engine (cz.vutbr.web.css.*) | HTML_Renderer, Render_Harness, Platform_Core (-Dext.dirs) |
 | ext/antlr4-runtime-4.13.2.jar | 319 KB | ANTLR 4 runtime (required by jStyleParser 4.x) | HTML_Renderer, Render_Harness, Platform_Core (-Dext.dirs) |
