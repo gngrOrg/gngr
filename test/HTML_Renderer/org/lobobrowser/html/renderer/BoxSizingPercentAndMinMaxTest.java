@@ -238,7 +238,7 @@ class BoxSizingPercentAndMinMaxTest {
   void blockPercentageSizesAndMinMaxResolveAgainstContainingBlockContentBox() throws Exception {
     final HTMLDocumentImpl doc = layoutHtml(
         "<!DOCTYPE html><html><body style='margin:0'>"
-        + "<div id='cb' style='width:400px; height:200px;'>"
+        + "<div id='cb' style='width:400px; height:200px; overflow:hidden;'>"
         + "  <div id='cbox' style='width:50%; height:50%; padding:16px; border:8px solid black; margin:8px;'></div>"
         + "  <div id='bbox' style='box-sizing:border-box; width:50%; height:50%; padding:16px; border:8px solid black; margin:8px;'></div>"
         + "  <div id='minClamped' style='width:10%; min-width:50%; height:10%; min-height:50%; padding:12px; border:4px solid black; margin:8px;'></div>"
@@ -296,7 +296,7 @@ class BoxSizingPercentAndMinMaxTest {
   void flexContainerPercentageSizesResolveAgainstContainingBlockContentBox() throws Exception {
     final HTMLDocumentImpl doc = layoutHtml(
         "<!DOCTYPE html><html><body style='margin:0'>"
-        + "<div id='cb' style='width:400px; height:200px;'>"
+        + "<div id='cb' style='width:400px; height:200px; overflow:hidden;'>"
         + "  <div id='flexCbox' style='display:flex; width:50%; height:50%; padding:16px; border:8px solid black; margin:8px;'></div>"
         + "  <div id='flexBbox' style='display:flex; box-sizing:border-box; width:50%; height:50%; padding:16px; border:8px solid black; margin:8px;'></div>"
         + "  <div id='flexClamped' style='display:flex; width:80%; max-width:50%; height:10%; min-height:50%; padding:12px; border:4px solid black; margin:8px;'></div>"

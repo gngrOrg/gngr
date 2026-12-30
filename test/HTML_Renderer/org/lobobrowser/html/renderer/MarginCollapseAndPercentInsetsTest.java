@@ -210,8 +210,14 @@ class MarginCollapseAndPercentInsetsTest {
     final int expectedVPad = (parentW * 20) / 100;
     final int expectedHPad = (parentW * 10) / 100;
 
+    final RBlock parent = rblock(doc, "parent");
     final RBlock child = rblock(doc, "child");
-    assertEquals(expectedVMar, child.getMarginTop());
+    final RBlock body = assertInstanceOf(RBlock.class, ((HTMLElementImpl) doc.getBody()).getUINode());
+    // Child's top margin collapses with parent's and body's top margin per CSS 2.1 §8.3.1
+    // (child's own padding does not block parent-child collapsing).
+    assertEquals(expectedVMar, body.getMarginTop());
+    assertEquals(0, parent.getMarginTop());
+    assertEquals(0, child.getMarginTop());
     assertEquals(expectedVMar, child.getMarginBottom());
     assertEquals(expectedHMar, child.getMarginLeft());
     assertEquals(expectedHMar, child.getMarginRight());
@@ -639,5 +645,289 @@ class MarginCollapseAndPercentInsetsTest {
 
     assertFalse(pZero.isSelfCollapsed(), "p with font-size:0 text should not self-collapse");
     assertEquals(px(16) + px(16), borderTop(pAfter) - borderBottom(pBefore));
+  }
+
+  @Test
+  void zeroHeightAndLeadingSelfCollapsingBlocksCollapseThrough() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><head><style>"
+        + "body { margin: 0; }"
+        + ".wrap { border-top: 20px solid green; }"
+        + "#d2, #d4 { height: 20px; }"
+        + "#d2, #d3 { margin-bottom: 40px; }"
+        + "#d3 { height: 0; }"
+        + "#d3, #d4 { margin-top: 40px; }"
+        + "#leadWrap { border-top: 20px solid green; }"
+        + "#leadInner { height: 20px; }"
+        + "#leadEmpty { height: 0; margin-top: 40px; margin-bottom: 40px; }"
+        + "#leadSib { height: 20px; margin-top: 40px; }"
+        + "#relWrap { position: relative; margin: 0 0 100px 0; }"
+        + "#relAbs { position: absolute; top: 0; left: 0; height: 20px; }"
+        + "#relAfter { margin: 60px 0 0 0; height: 20px; }"
+        + "</style></head><body>"
+        + "<div id='wrap1' class='wrap'>"
+        + "  <div id='d2'></div>"
+        + "  <div id='d3'></div>"
+        + "  <div id='d4'></div>"
+        + "</div>"
+        + "<div id='leadWrap'>"
+        + "  <div id='leadInner'>"
+        + "    <div id='leadEmpty'></div>"
+        + "    <div id='leadSib'></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div style='overflow:hidden'>"
+        + "  <div id='relWrap'><div id='relAbs'></div></div>"
+        + "  <div id='relAfter'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 800);
+
+    final int h20 = px(20);
+    final int m40 = px(40);
+    final int m60 = px(60);
+    final int m100 = px(100);
+
+    // height: 0 block collapses through between #d2 and #d4
+    final RBlock d2 = rblock(doc, "d2");
+    final RBlock d3 = rblock(doc, "d3");
+    final RBlock d4 = rblock(doc, "d4");
+    assertTrue(d3.isSelfCollapsed());
+    assertEquals(m40, borderTop(d4) - borderBottom(d2));
+
+    // Leading height: 0 self-collapsing child does not stop #leadSib from collapsing with #leadInner
+    final RBlock leadInner = rblock(doc, "leadInner");
+    final RBlock leadEmpty = rblock(doc, "leadEmpty");
+    final RBlock leadSib = rblock(doc, "leadSib");
+    assertTrue(leadEmpty.isSelfCollapsed());
+    assertEquals(m40, leadInner.getMarginTop());
+    assertEquals(0, leadSib.getY());
+    assertEquals(0, leadSib.getMarginTop());
+
+    // Leading position:relative self-collapsing block with abspos child collapses through
+    // (inside overflow:hidden parent, relWrap keeps its merged top margin).
+    final RBlock relWrap = rblock(doc, "relWrap");
+    final RBlock relAfter = rblock(doc, "relAfter");
+    assertTrue(relWrap.isSelfCollapsed());
+    assertEquals(m100, relWrap.getMarginTop());
+    assertEquals(m100, borderTop(relAfter));
+    assertEquals(m60 > m100 ? m60 : m100, borderTop(relAfter));
+    assertEquals(h20, relAfter.getHeight() - relAfter.getMarginTop());
+  }
+
+  @Test
+  void clearWithoutFloatsAddsNoPhantomLineHeight() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div id='parent' style='border-top:1px solid black;'>"
+        + "  <div id='top' style='height:10px;'></div>"
+        + "  <div id='cleared' style='clear:both; margin-top:100px;'></div>"
+        + "</div>"
+        + "<div id='after' style='height:10px;'></div>"
+        + "</body></html>",
+        800, 600);
+
+    final int h10 = px(10);
+    final int m100 = px(100);
+    final RBlock parent = rblock(doc, "parent");
+    final RBlock cleared = rblock(doc, "cleared");
+    final RBlock after = rblock(doc, "after");
+
+    assertTrue(cleared.isSelfCollapsed());
+    assertEquals(0, cleared.getHeight());
+    assertEquals(m100, parent.getMarginBottom());
+    assertEquals(px(1) + h10 + m100, after.getY());
+  }
+
+  @Test
+  void clearancePositiveZeroNegativeAndChainRules() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        // Positive clearance on self-collapsing box prevents parent bottom collapse
+        + "<div id='posParent' style='border-top:1px solid black;'>"
+        + "  <div style='float:left; width:100px; height:100px;'></div>"
+        + "  <div id='posClear' style='clear:left; margin-top:40px; margin-bottom:80px;'></div>"
+        + "  <div id='posFollow' style='margin-bottom:140px;'></div>"
+        + "</div>"
+        + "<div id='posNext' style='height:20px;'></div>"
+        // Negative clearance when margin-top exceeds float bottom after sibling collapse
+        + "<div id='negParent' style='overflow:hidden;'>"
+        + "  <div style='height:60px; margin-bottom:40px;'></div>"
+        + "  <div style='float:left; width:100px; height:100px;'></div>"
+        + "  <div id='negClear' style='clear:left; margin-top:120px;'></div>"
+        + "</div>"
+        + "<div id='negNext' style='height:20px;'></div>"
+        // No clearance when collapsed own top margin already clears float
+        + "<div id='noClrParent' style='border-top:1px solid black;'>"
+        + "  <div style='float:left; width:100px; height:100px;'></div>"
+        + "  <div id='noClr' style='clear:left;'>"
+        + "    <div id='noClrChild' style='margin-top:140px; height:60px;'></div>"
+        + "  </div>"
+        + "</div>"
+        // Cleared float still clears prior float
+        + "<div id='fltWrap' style='overflow:hidden;'>"
+        + "  <div id='flt1' style='float:left; width:60px; height:40px;'></div>"
+        + "  <div id='flt2' style='float:left; clear:left; width:60px; height:40px;'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 800);
+
+    final int b1 = px(1);
+    final int h40 = px(40);
+    final int h60 = px(60);
+    final int h100 = px(100);
+    final int m40 = px(40);
+    final int m120 = px(120);
+    final int m140 = px(140);
+
+    // Positive clearance chain: height = 1 + 100 + (140 - 40)
+    final RBlock posParent = rblock(doc, "posParent");
+    final RBlock posClear = rblock(doc, "posClear");
+    final RBlock posNext = rblock(doc, "posNext");
+    assertTrue(posClear.isSelfCollapsed());
+    assertEquals(b1 + h100 + (m140 - m40), posParent.getHeight());
+    assertEquals(0, posParent.getMarginBottom());
+    assertEquals(posParent.getY() + posParent.getHeight(), posNext.getY());
+
+    // Negative clearance: height = 60 + 40 + 100 = 200
+    final RBlock negParent = rblock(doc, "negParent");
+    final RBlock negClear = rblock(doc, "negClear");
+    assertTrue(negClear.isSelfCollapsed());
+    assertEquals(h60 + m40 + h100, negParent.getHeight());
+    assertEquals(h60 + m40 + h100 - m120, negClear.getY());
+
+    // Child margin collapses before clearance: 140 >= 100 so no clearance applied
+    final RBlock noClr = rblock(doc, "noClr");
+    final RBlock noClrChild = rblock(doc, "noClrChild");
+    assertEquals(m140, noClr.getMarginTop());
+    assertEquals(0, noClrChild.getMarginTop());
+    assertEquals(m140, noClr.bodyLayout.getY());
+    assertEquals(h60, noClr.bodyLayout.getHeight());
+
+    // Floats with clear still clear earlier floats
+    final RBlock flt1 = rblock(doc, "flt1");
+    final RBlock flt2 = rblock(doc, "flt2");
+    assertEquals(flt1.getY() + h40, flt2.getY());
+  }
+
+  @Test
+  void childMarginCollapsesWithClearedParentNextToFloat() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div style='overflow:hidden;'>"
+        + "  <div style='float:left; width:100px; height:60px;'></div>"
+        + "  <div id='clrDiv' style='clear:left;'>"
+        + "    <div id='clrChild' style='margin-top:60px; height:40px;'></div>"
+        + "  </div>"
+        + "</div>"
+        + "<div style='overflow:hidden;'>"
+        + "  <div style='float:left; width:100px; height:60px;'></div>"
+        + "  <div id='clrTblWrap' style='clear:left;'>"
+        + "    <table id='clrTbl' style='margin-top:60px; border-spacing:0;'>"
+        + "      <tr><td style='padding:0; width:100px; height:40px;'>X</td></tr>"
+        + "    </table>"
+        + "  </div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final int m60 = px(60);
+    final RBlock clrDiv = rblock(doc, "clrDiv");
+    final RBlock clrChild = rblock(doc, "clrChild");
+    assertEquals(m60, clrDiv.getMarginTop());
+    assertEquals(0, clrChild.getMarginTop());
+    assertEquals(0, clrChild.getX());
+    assertEquals(0, clrChild.getY());
+
+    final RBlock clrTblWrap = rblock(doc, "clrTblWrap");
+    final HTMLElementImpl tblEl = (HTMLElementImpl) doc.getElementById("clrTbl");
+    final RTable clrTbl = assertInstanceOf(RTable.class, tblEl.getUINode());
+    assertEquals(m60, clrTblWrap.getMarginTop());
+    assertEquals(0, clrTbl.getMarginTop());
+    assertEquals(0, clrTbl.getX());
+    assertEquals(0, clrTbl.getY());
+  }
+
+  @Test
+  void trailingSelfCollapsedBlockPreservesExportedFloatAndAbsPosOrigin() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        + "<div id='p1' style='height:20px; margin-bottom:20px;'></div>"
+        + "<div id='fltHolder'>"
+        + "  <div id='flt' style='float:right; width:60px; height:40px;'></div>"
+        + "</div>"
+        + "<div id='p2' style='height:20px; margin-bottom:20px;'></div>"
+        + "<div id='absWrap' style='position:relative;'>"
+        + "  <div id='abs' style='position:absolute; top:0; left:0; width:40px; height:40px;'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final int h20 = px(20);
+    final int m20 = px(20);
+    final RBlock fltHolder = rblock(doc, "fltHolder");
+    final RBlock flt = rblock(doc, "flt");
+    assertTrue(fltHolder.isSelfCollapsed());
+    assertEquals(h20 + m20, fltHolder.getY());
+    assertEquals(h20 + m20, flt.getY());
+
+    final RBlock p2 = rblock(doc, "p2");
+    final RBlock absWrap = rblock(doc, "absWrap");
+    assertTrue(absWrap.isSelfCollapsed());
+    assertEquals(borderBottom(p2) + m20, absWrap.getY());
+  }
+
+  @Test
+  void inlineLineFollowedByTrailingEmptyBlockPreservesLineHeight() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0; font-size:20px;'>"
+        + "<div id='container' style='border-bottom:1px solid black;'>"
+        + "  <div id='withEmpty'>X <div></div></div>"
+        + "  <div id='next' style='height:10px;'></div>"
+        + "</div>"
+        + "</body></html>",
+        800, 600);
+
+    final RBlock withEmpty = rblock(doc, "withEmpty");
+    final RBlock next = rblock(doc, "next");
+    assertTrue(withEmpty.getHeight() > 0, "Inline line before trailing empty block must keep its height");
+    assertEquals(withEmpty.getHeight(), next.getY());
+  }
+
+  @Test
+  void trailingSelfCollapsedFloatContainerCollapsesMarginTopForExportedFloats() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml(
+        "<!DOCTYPE html><html><body style='margin:0'>"
+        // Preceding sibling with margin-bottom=20px, trailing float container with margin-top=20px -> gap 20px
+        + "<div style='overflow:hidden;'><div id='s1'>"
+        + "  <div id='p1' style='height:20px; margin-bottom:20px;'></div>"
+        + "  <div id='fc1' style='margin:20px;'>"
+        + "    <div id='f1' style='float:left; width:40px; height:40px;'></div>"
+        + "  </div>"
+        + "</div></div>"
+        // Preceding sibling with margin-bottom=0, trailing float container with margin-top=20px -> gap 20px
+        + "<div style='overflow:hidden;'><div id='s2'>"
+        + "  <div id='p2' style='height:20px; margin-bottom:0;'></div>"
+        + "  <div id='fc2' style='margin:20px;'>"
+        + "    <div id='f2' style='float:left; width:40px; height:40px;'></div>"
+        + "  </div>"
+        + "</div></div>"
+        // Preceding sibling with margin-bottom=20px, trailing float container with margin-top=32px -> gap 32px
+        + "<div style='overflow:hidden;'><div id='s3'>"
+        + "  <div id='p3' style='height:20px; margin-bottom:20px;'></div>"
+        + "  <div id='fc3' style='margin:32px 0;'>"
+        + "    <div id='f3' style='float:left; width:40px; height:40px;'></div>"
+        + "  </div>"
+        + "</div></div>"
+        + "</body></html>",
+        800, 600);
+
+    final int h20 = px(20);
+    final int m20 = px(20);
+    final int m32 = px(32);
+
+    assertEquals(h20 + m20, rblock(doc, "f1").getY());
+    assertEquals(h20 + m20, rblock(doc, "f2").getY());
+    assertEquals(h20 + m32, rblock(doc, "f3").getY());
   }
 }

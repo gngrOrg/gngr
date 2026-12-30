@@ -569,7 +569,7 @@ class RFlexScrollAndSelectionTest {
   void textSelectionInsideScrolledFlexContainerClipsPaintAndUsesScrolledSpots() throws Exception {
     final int sb = BaseElementRenderable.SCROLL_BAR_THICKNESS;
     final RBlock root = layoutWithRoot(
-        "<html><body style='margin:0; background:#ffffff; font-size:14px;'>"
+        "<html><body style='margin:0; overflow:hidden; background:#ffffff; font-size:14px;'>"
         + "<div id='scroller' style='display:flex; flex-direction:column; overflow:auto; width:160px; height:60px; margin:50px; background:#ffffff;'>"
         + "  <div id='item1' style='height:40px; flex-shrink:0;'>FirstLine</div>"
         + "  <div id='item2' style='height:40px; flex-shrink:0;'>SecondLine</div>"

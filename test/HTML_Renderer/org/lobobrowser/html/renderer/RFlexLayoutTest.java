@@ -1055,7 +1055,7 @@ class RFlexLayoutTest {
   @Test
   void positionedRFlexContainingBlockExplicitStaticMixedAndPercentageSizes() throws Exception {
     final HTMLDocumentImpl doc = layoutHtml(
-        "<html><body style='margin:0'>"
+        "<html><body style='margin:0; overflow:hidden;'>"
         // 1. Explicit insets with margin, border, padding (padding-box coords)
         + "<div id='cb1' style='position:relative; display:flex; width:200px; height:100px; margin:10px; border:5px solid black; padding:15px;'>"
         + "  <div id='aTL' style='position:absolute; left:0; top:0; width:20px; height:20px;'></div>"

@@ -328,7 +328,8 @@ class ClippingStackingAndOverflowTest {
 
     final RBlock autoCb = assertInstanceOf(RBlock.class, renderable(doc, "autoCb"));
     assertEquals(px(80) + 2 * (px(10) + px(5)), autoCb.getWidth());
-    assertEquals(px(20) + 2 * (px(10) + px(5)), autoCb.getHeight());
+    // Vertical margins collapse through borderless/paddingless wrapOuter per CSS 2.1 §8.3.1.
+    assertEquals(px(20) + 2 * px(5), autoCb.getHeight());
 
     final RBlock wrapOuter = assertInstanceOf(RBlock.class, renderable(doc, "wrapOuter"));
     // autoCb visual bounds in wrapOuter: border+margin left(15) + abs right(150+15=165) without double-adding insets

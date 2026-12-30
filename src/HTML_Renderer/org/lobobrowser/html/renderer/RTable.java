@@ -52,6 +52,54 @@ class RTable extends BaseBlockyRenderable {
   private final PositionedRenderables positioned = new PositionedRenderables(this);
   private LayoutKey lastLayoutKey = null;
   private LayoutValue lastLayoutValue = null;
+  private boolean collapseTopMargin = false;
+  private boolean collapseBottomMargin = false;
+  private int origMarginTop = 0;
+  private int origMarginBottom = 0;
+
+  void setCollapseTop(final boolean set) {
+    this.collapseTopMargin = set;
+  }
+
+  void setCollapseBottom(final boolean set) {
+    this.collapseBottomMargin = set;
+  }
+
+  boolean isCollapseTopMargin() {
+    return this.collapseTopMargin;
+  }
+
+  boolean isCollapseBottomMargin() {
+    return this.collapseBottomMargin;
+  }
+
+  int getOrigMarginTop() {
+    return this.origMarginTop;
+  }
+
+  int getOrigMarginBottom() {
+    return this.origMarginBottom;
+  }
+
+  @Override
+  protected void applyStyle(final int availWidth, final int availHeight, final boolean updateLayout) {
+    super.applyStyle(availWidth, availHeight, updateLayout);
+    if (!updateLayout) {
+      return;
+    }
+    final Insets mi = this.marginInsets;
+    this.origMarginTop = mi == null ? 0 : mi.top;
+    this.origMarginBottom = mi == null ? 0 : mi.bottom;
+    if (this.collapseTopMargin && (mi != null)) {
+      this.marginInsets = new Insets(0, mi.left, mi.bottom, mi.right);
+    }
+    if (this.collapseBottomMargin) {
+      final Insets curMi = this.marginInsets;
+      if (curMi != null) {
+        this.marginInsets = new Insets(curMi.top, curMi.left, 0, curMi.right);
+      }
+    }
+  }
 
   public RTable(final HTMLElementImpl modelNode, final UserAgentContext pcontext, final HtmlRendererContext rcontext,
       final FrameContext frameContext,
@@ -99,7 +147,8 @@ class RTable extends BaseBlockyRenderable {
     // Having whiteSpace == NOWRAP and having a NOWRAP override
     // are not exactly the same thing.
     final boolean overrideNoWrap = RenderThreadState.getState().overrideNoWrap;
-    final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font, overrideNoWrap);
+    final LayoutKey layoutKey = new LayoutKey(availWidth, availHeight, whitespace, font, overrideNoWrap,
+        this.collapseTopMargin, this.collapseBottomMargin);
     LayoutValue layoutValue;
     if (hasOverrides) {
       layoutValue = null;
@@ -138,7 +187,10 @@ class RTable extends BaseBlockyRenderable {
       // Import applicable delayed pairs after table dimensions are finalized.
       this.drainDelayedPairsForSelf(pair -> this.importDelayedPair(pair, sizeOnly));
 
-      layoutValue = new LayoutValue(resultWidth, resultHeight);
+      layoutValue = new LayoutValue(resultWidth, resultHeight,
+          this.marginInsets == null ? null : new Insets(this.marginInsets.top, this.marginInsets.left,
+              this.marginInsets.bottom, this.marginInsets.right),
+          this.origMarginTop, this.origMarginBottom);
       if (!hasOverrides) {
         if (sizeOnly) {
           if (cachedLayout.size() > MAX_CACHE_SIZE) {
@@ -153,6 +205,12 @@ class RTable extends BaseBlockyRenderable {
           this.lastLayoutValue = layoutValue;
         }
       }
+    } else {
+      this.marginInsets = layoutValue.marginInsets == null ? null : new Insets(
+          layoutValue.marginInsets.top, layoutValue.marginInsets.left,
+          layoutValue.marginInsets.bottom, layoutValue.marginInsets.right);
+      this.origMarginTop = layoutValue.origMarginTop;
+      this.origMarginBottom = layoutValue.origMarginBottom;
     }
     this.width = layoutValue.width;
     this.height = layoutValue.height;
@@ -275,14 +333,19 @@ class RTable extends BaseBlockyRenderable {
     public final int whitespace;
     public final Font font;
     public final boolean overrideNoWrap;
+    public final boolean collapseTopMargin;
+    public final boolean collapseBottomMargin;
 
-    public LayoutKey(final int availWidth, final int availHeight, final int whitespace, final Font font, final boolean overrideNoWrap) {
+    public LayoutKey(final int availWidth, final int availHeight, final int whitespace, final Font font,
+        final boolean overrideNoWrap, final boolean collapseTopMargin, final boolean collapseBottomMargin) {
       super();
       this.availWidth = availWidth;
       this.availHeight = availHeight;
       this.whitespace = whitespace;
       this.font = font;
       this.overrideNoWrap = overrideNoWrap;
+      this.collapseTopMargin = collapseTopMargin;
+      this.collapseBottomMargin = collapseBottomMargin;
     }
 
     @Override
@@ -295,23 +358,34 @@ class RTable extends BaseBlockyRenderable {
       }
       final LayoutKey other = (LayoutKey) obj;
       return (other.availWidth == this.availWidth) && (other.availHeight == this.availHeight) && (other.whitespace == this.whitespace)
-          && (other.overrideNoWrap == this.overrideNoWrap) && java.util.Objects.equals(other.font, this.font);
+          && (other.overrideNoWrap == this.overrideNoWrap)
+          && (other.collapseTopMargin == this.collapseTopMargin)
+          && (other.collapseBottomMargin == this.collapseBottomMargin)
+          && java.util.Objects.equals(other.font, this.font);
     }
 
     @Override
     public int hashCode() {
       final Font font = this.font;
-      return ((this.availWidth * 1000) + this.availHeight) ^ (font == null ? 0 : font.hashCode()) ^ this.whitespace;
+      return ((this.availWidth * 1000) + this.availHeight) ^ (font == null ? 0 : font.hashCode()) ^ this.whitespace
+          ^ (this.collapseTopMargin ? 16 : 0) ^ (this.collapseBottomMargin ? 32 : 0);
     }
   }
 
   private static class LayoutValue {
     public final int width;
     public final int height;
+    public final Insets marginInsets;
+    public final int origMarginTop;
+    public final int origMarginBottom;
 
-    public LayoutValue(final int width, final int height) {
+    public LayoutValue(final int width, final int height, final Insets marginInsets,
+        final int origMarginTop, final int origMarginBottom) {
       this.width = width;
       this.height = height;
+      this.marginInsets = marginInsets;
+      this.origMarginTop = origMarginTop;
+      this.origMarginBottom = origMarginBottom;
     }
   }
 

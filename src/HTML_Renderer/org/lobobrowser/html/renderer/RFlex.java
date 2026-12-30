@@ -295,6 +295,55 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
     }
   }
 
+  private boolean collapseTopMargin = false;
+  private boolean collapseBottomMargin = false;
+  private int origMarginTop = 0;
+  private int origMarginBottom = 0;
+
+  void setCollapseTop(final boolean set) {
+    this.collapseTopMargin = set;
+  }
+
+  void setCollapseBottom(final boolean set) {
+    this.collapseBottomMargin = set;
+  }
+
+  boolean isCollapseTopMargin() {
+    return this.collapseTopMargin;
+  }
+
+  boolean isCollapseBottomMargin() {
+    return this.collapseBottomMargin;
+  }
+
+  int getOrigMarginTop() {
+    return this.origMarginTop;
+  }
+
+  int getOrigMarginBottom() {
+    return this.origMarginBottom;
+  }
+
+  @Override
+  protected void applyStyle(final int availWidth, final int availHeight, final boolean updateLayout) {
+    super.applyStyle(availWidth, availHeight, updateLayout);
+    if (!updateLayout) {
+      return;
+    }
+    final Insets mi = this.marginInsets;
+    this.origMarginTop = mi == null ? 0 : mi.top;
+    this.origMarginBottom = mi == null ? 0 : mi.bottom;
+    if (this.collapseTopMargin && (mi != null)) {
+      this.marginInsets = new Insets(0, mi.left, mi.bottom, mi.right);
+    }
+    if (this.collapseBottomMargin) {
+      final Insets curMi = this.marginInsets;
+      if (curMi != null) {
+        this.marginInsets = new Insets(curMi.top, curMi.left, 0, curMi.right);
+      }
+    }
+  }
+
   @Override
   public void layout(final int availWidth, final int availHeight, final boolean expandWidth, final boolean expandHeight,
       final FloatingBoundsSource source, final boolean sizeOnly) {
@@ -1133,6 +1182,14 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       final RBlock rb = (RBlock) renderable;
       rb.setCollapseTop(false);
       rb.setCollapseBottom(false);
+    } else if (renderable instanceof RTable) {
+      final RTable rt = (RTable) renderable;
+      rt.setCollapseTop(false);
+      rt.setCollapseBottom(false);
+    } else if (renderable instanceof RFlex) {
+      final RFlex rf = (RFlex) renderable;
+      rf.setCollapseTop(false);
+      rf.setCollapseBottom(false);
     }
     flexEntries.add(new FlexEntry(renderable, domCounter[0]++));
   }
@@ -1171,6 +1228,14 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
       final RBlock rb = (RBlock) absChild.renderable;
       rb.setCollapseTop(false);
       rb.setCollapseBottom(false);
+    } else if (absChild.renderable instanceof RTable) {
+      final RTable rt = (RTable) absChild.renderable;
+      rt.setCollapseTop(false);
+      rt.setCollapseBottom(false);
+    } else if (absChild.renderable instanceof RFlex) {
+      final RFlex rf = (RFlex) absChild.renderable;
+      rf.setCollapseTop(false);
+      rf.setCollapseBottom(false);
     }
     final int padLeft = this.paddingInsets != null ? this.paddingInsets.left : 0;
     final int padTop = this.paddingInsets != null ? this.paddingInsets.top : 0;

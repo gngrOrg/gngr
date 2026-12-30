@@ -121,6 +121,8 @@ public class RBlockViewport extends BaseRCollection {
   private int currentCollapsibleMarginPos;
   private int currentCollapsibleMarginNeg;
   private int trailingCollapsedBottomMargin;
+  private boolean clearedMarginChain;
+  private int lastContentBottomY;
   private Insets paddingInsets;
   private boolean overrideNoWrap;
   private FloatingBounds floatBounds = null;
@@ -131,7 +133,7 @@ public class RBlockViewport extends BaseRCollection {
 
   int scrollX = 0, scrollY = 0;
 
-  private boolean firstElementProcessed = false;
+  private boolean atTopEdge = true;
   private boolean lastElementBeingProcessed = false;
   private @Nullable List<HTMLElementImpl> inheritedFirstLetterOrigins = null;
   private FirstLetterLocator.@Nullable Plan firstLetterPlan = null;
@@ -252,6 +254,8 @@ public class RBlockViewport extends BaseRCollection {
     this.currentCollapsibleMarginPos = 0;
     this.currentCollapsibleMarginNeg = 0;
     this.trailingCollapsedBottomMargin = 0;
+    this.clearedMarginChain = false;
+    this.lastContentBottomY = paddingInsets.top;
 
     // maxX and maxY should not be reset by layoutPass.
     this.maxX = paddingInsets.left;
@@ -275,11 +279,22 @@ public class RBlockViewport extends BaseRCollection {
     int maxY = this.maxY;
     int maxYWholeBlock = maxY;
     final BoundableRenderable lastSeqBlock = this.lastSeqBlock;
+    final boolean lastIsCollapsedToParentBottom = (lastSeqBlock instanceof RBlock)
+        && ((RBlock) lastSeqBlock).isSelfCollapsed()
+        && ((RBlock) lastSeqBlock).isCollapseBottomMargin()
+        && !this.clearedMarginChain;
     if (lastSeqBlock != null) {
-      final int effBlockHeight = this.getEffectiveBlockHeight(lastSeqBlock);
-      if ((lastSeqBlock.getY() + effBlockHeight) > maxY) {
-        this.maxY = maxY = lastSeqBlock.getY() + effBlockHeight;
-        maxYWholeBlock = lastSeqBlock.getY() + lastSeqBlock.getHeight();
+      if (lastIsCollapsedToParentBottom) {
+        if (this.lastContentBottomY > maxY) {
+          this.maxY = maxY = this.lastContentBottomY;
+          maxYWholeBlock = this.lastContentBottomY;
+        }
+      } else {
+        final int effBlockHeight = this.getEffectiveBlockHeight(lastSeqBlock);
+        if ((lastSeqBlock.getY() + effBlockHeight) > maxY) {
+          this.maxY = maxY = lastSeqBlock.getY() + effBlockHeight;
+          maxYWholeBlock = lastSeqBlock.getY() + lastSeqBlock.getHeight();
+        }
       }
     }
 
@@ -288,7 +303,8 @@ public class RBlockViewport extends BaseRCollection {
     // there was a BR.
     final RLine lastLine = this.currentLine;
     final Rectangle lastBounds = lastLine.getBounds();
-    if ((lastBounds.height > 0) || (lastBounds.width > 0) || (lastBounds.y > maxYWholeBlock)) {
+    if ((lastBounds.height > 0) || (lastBounds.width > 0)
+        || (!lastIsCollapsedToParentBottom && (lastBounds.y > maxYWholeBlock))) {
       final int lastTopX = lastBounds.x + lastBounds.width;
       if (lastTopX > this.maxX) {
         this.maxX = lastTopX;
@@ -362,7 +378,9 @@ public class RBlockViewport extends BaseRCollection {
     // Call addLine after setting margins
     this.currentLine = this.addLine(rootNode, null, this.paddingInsets.top);
 
-    this.firstElementProcessed = false;
+    this.atTopEdge = true;
+    this.clearedMarginChain = false;
+    this.lastContentBottomY = this.paddingInsets.top;
     this.lastElementBeingProcessed = false;
 
     // Start laying out...
@@ -546,6 +564,12 @@ public class RBlockViewport extends BaseRCollection {
         this.currentCollapsibleMarginPos = 0;
         this.currentCollapsibleMarginNeg = 0;
         this.trailingCollapsedBottomMargin = 0;
+        this.atTopEdge = false;
+        this.clearedMarginChain = false;
+        final int lineBottom = prevLine.y + prevLineHeight;
+        if (lineBottom > this.lastContentBottomY) {
+          this.lastContentBottomY = lineBottom;
+        }
       }
       initialAllowOverflow = prevLine.isAllowOverflow();
       if ((prevLine.x + prevLine.width) > this.maxX) {
@@ -774,9 +798,6 @@ public class RBlockViewport extends BaseRCollection {
           this.lastElementBeingProcessed = !outOfFlowOrNonRendered && allowLastCollapse && this.isLastInFlowChild(i, childrenArray);
           ml.layoutMarkup(this, htmlChild);
           this.currentLine.addStyleChanger(new RStyleChanger(node));
-          if (!outOfFlowOrNonRendered) {
-            this.firstElementProcessed = true;
-          }
         } else if ((nodeType == Node.COMMENT_NODE) || (nodeType == Node.PROCESSING_INSTRUCTION_NODE)) {
           // ignore
         } else if (nodeType == Node.DOCUMENT_FRAGMENT_NODE) {
@@ -833,74 +854,232 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
-  private void applyClearIfInFlowOrFloat(final ModelNode node) {
-    final RenderState rs = node == null ? null : node.getRenderState();
-    if (rs == null) {
-      return;
+  private static int getFloatClearY(final FloatingBounds fb, final int clear, final int y) {
+    if ((fb == null) || (clear == LineBreak.NONE)) {
+      return y;
     }
-    final int pos = rs.getPosition();
-    if ((pos == RenderState.POSITION_ABSOLUTE) || (pos == RenderState.POSITION_FIXED)) {
-      return;
-    }
-    final int clear = rs.getClear();
-    if (clear != LineBreak.NONE) {
-      this.addLineBreak(node, clear);
+    switch (clear) {
+    case LineBreak.LEFT:
+      return fb.getLeftClearY(y);
+    case LineBreak.RIGHT:
+      return fb.getRightClearY(y);
+    default:
+      return fb.getClearY(y);
     }
   }
 
+  private static void setElementCollapse(final RElement element, final boolean top, final boolean bottom) {
+    if (element instanceof RBlock) {
+      final RBlock rb = (RBlock) element;
+      rb.setCollapseTop(top);
+      rb.setCollapseBottom(bottom);
+    } else if (element instanceof RTable) {
+      final RTable rt = (RTable) element;
+      rt.setCollapseTop(top);
+      rt.setCollapseBottom(bottom);
+    } else if (element instanceof RFlex) {
+      final RFlex rf = (RFlex) element;
+      rf.setCollapseTop(top);
+      rf.setCollapseBottom(bottom);
+    }
+  }
+
+  private static boolean isElementCollapseBottom(final RElement element) {
+    if (element instanceof RBlock) {
+      return ((RBlock) element).isCollapseBottomMargin();
+    } else if (element instanceof RTable) {
+      return ((RTable) element).isCollapseBottomMargin();
+    } else if (element instanceof RFlex) {
+      return ((RFlex) element).isCollapseBottomMargin();
+    }
+    return false;
+  }
+
+  private static int getElementOrigMarginTop(final RElement element) {
+    if (element instanceof RBlock) {
+      return ((RBlock) element).getOwnCollapsedMarginTopPos() + ((RBlock) element).getOwnCollapsedMarginTopNeg();
+    } else if (element instanceof RTable) {
+      return ((RTable) element).getOrigMarginTop();
+    } else if (element instanceof RFlex) {
+      return ((RFlex) element).getOrigMarginTop();
+    }
+    return element.getMarginTop();
+  }
+
+  private static int getElementOrigMarginBottom(final RElement element) {
+    if (element instanceof RTable) {
+      return ((RTable) element).getOrigMarginBottom();
+    } else if (element instanceof RFlex) {
+      return ((RFlex) element).getOrigMarginBottom();
+    }
+    return element.getMarginBottom();
+  }
+
+  private int computeHypotheticalBorderTop(final RLine line, final boolean canCollapseTopWithParent,
+      final int ownTopPos, final int ownTopNeg) {
+    final int baseY = line == null ? this.paddingInsets.top : line.y + line.height;
+    final int ownTopNet = ownTopPos + ownTopNeg;
+    if (canCollapseTopWithParent && (this.parent instanceof RBlock)) {
+      final RBlock pBlock = (RBlock) this.parent;
+      final int curParentTop = pBlock.getCollapsedMarginTopPos() + pBlock.getCollapsedMarginTopNeg();
+      final int mergedParentTop = Math.max(pBlock.getCollapsedMarginTopPos(), ownTopPos)
+          + Math.min(pBlock.getCollapsedMarginTopNeg(), ownTopNeg);
+      return baseY + (mergedParentTop - curParentTop);
+    }
+    final boolean prevLineEmpty = (line == null) || ((line.height == 0) && line.isEmpty());
+    if (prevLineEmpty) {
+      final int prevPos = this.currentCollapsibleMarginPos;
+      final int prevNeg = this.currentCollapsibleMarginNeg;
+      final int prevNet = prevPos + prevNeg;
+      final int mergedNet = Math.max(prevPos, ownTopPos) + Math.min(prevNeg, ownTopNeg);
+      final int overlap = (prevNet + ownTopNet) - mergedNet;
+      return (baseY - overlap) + ownTopNet;
+    }
+    return baseY + ownTopNet;
+  }
+
+  private void removeChildGuiComponents(final RElement renderable) {
+    if ((renderable instanceof BaseElementRenderable) && (this.container instanceof BaseElementRenderable)) {
+      ((BaseElementRenderable) this.container).removeGUIComponents(
+          ((BaseElementRenderable) renderable).getGUIComponents());
+    }
+  }
+
+  private void layoutNonBfcRBlock(final RBlock renderable, final int newY) {
+    final Insets paddingInsets = this.paddingInsets;
+    final FloatingBounds floatBounds = this.floatBounds;
+    final FloatingBoundsSource floatBoundsSource = floatBounds == null ? null : new ParentFloatingBoundsSource(
+        paddingInsets.right,
+        this.availContentWidth,
+        paddingInsets.left, newY, floatBounds);
+    renderable.layout(this.availContentWidth, this.availContentHeight, true, false, floatBoundsSource, this.sizeOnly);
+  }
+
   private final void positionRBlock(final HTMLElementImpl markupElement, final RBlock renderable) {
-    this.applyClearIfInFlowOrFloat(renderable.modelNode);
     if (!this.addElsewhereIfPositioned(renderable, markupElement, false, true, false)) {
-      final int availContentHeight = this.availContentHeight;
       final RLine line = this.currentLine;
       // Inform line done before layout so floats are considered.
       this.lineDone(line);
 
-      if (isFirstBlock()) {
+      final RenderState rs = markupElement.getRenderState();
+      final int clear = rs == null ? LineBreak.NONE : rs.getClear();
+      final boolean isBfc = establishesBFC(markupElement);
+      final boolean canCollapseTopWithParent = isFirstCollapsibleBlock(renderable);
+      final boolean canCollapseBottomWithParent = isLastCollapsibleBlock(renderable);
+      final Insets paddingInsets = this.paddingInsets;
+      final int baseY = line == null ? paddingInsets.top : line.y + line.height;
+
+      bubbleUpIfRelative(markupElement, renderable);
+
+      if ((clear != LineBreak.NONE) && (this.floatBounds != null)) {
+        // CSS 2.1 §9.5.2: probe with uncollapsed margins to find hypothetical top border edge.
+        renderable.setCollapseTop(false);
+        renderable.setCollapseBottom(false);
+        if (isBfc) {
+          this.layoutBlockAtWidth(renderable, this.availContentWidth, true, false);
+        } else {
+          this.layoutNonBfcRBlock(renderable, baseY);
+        }
+        final int ownTopPos = renderable.getOwnCollapsedMarginTopPos();
+        final int ownTopNeg = renderable.getOwnCollapsedMarginTopNeg();
+        final int ownTopNet = ownTopPos + ownTopNeg;
+        final int hypBorderTop = this.computeHypotheticalBorderTop(line, canCollapseTopWithParent, ownTopPos, ownTopNeg);
+        final int floatBottomY = getFloatClearY(this.floatBounds, clear, hypBorderTop);
+        if (floatBottomY > hypBorderTop) {
+          // Clearance applies: do not collapse top margin with parent or preceding sibling.
+          final int clearedBlockY = floatBottomY - ownTopNet;
+          final boolean allowBottomCollapse = canCollapseBottomWithParent && !renderable.isSelfCollapsed();
+          if (allowBottomCollapse) {
+            renderable.setCollapseBottom(true);
+          }
+          if (isBfc) {
+            if (allowBottomCollapse) {
+              this.removeChildGuiComponents(renderable);
+              renderable.clearDelayedPairs();
+              this.layoutAndAddBlockObeyingFloats(renderable, true, true, false, true, clearedBlockY, false);
+            } else {
+              this.layoutAndAddBlockObeyingFloats(renderable, true, true, false, true, clearedBlockY, true);
+            }
+            if (allowBottomCollapse && (this.parent instanceof RBlock)) {
+              final RBlock pBlock = (RBlock) this.parent;
+              pBlock.absorbMarginBottomChild(renderable.getCollapsedMarginBottomPos(), renderable.getCollapsedMarginBottomNeg());
+            }
+            return;
+          }
+          if ((clearedBlockY != baseY) || allowBottomCollapse) {
+            this.removeChildGuiComponents(renderable);
+            renderable.clearDelayedPairs();
+            this.layoutNonBfcRBlock(renderable, clearedBlockY);
+          }
+          if (allowBottomCollapse && !renderable.isSelfCollapsed() && (this.parent instanceof RBlock)) {
+            final RBlock pBlock = (RBlock) this.parent;
+            pBlock.absorbMarginBottomChild(renderable.getCollapsedMarginBottomPos(), renderable.getCollapsedMarginBottomNeg());
+          }
+          this.addAsSeqBlockAt(renderable, paddingInsets.left, clearedBlockY, true, true, false, false, false);
+          final FloatingInfo floatingInfo = renderable.getExportableFloatingInfo();
+          if (floatingInfo != null) {
+            this.importFloatingInfo(floatingInfo, renderable);
+          }
+          this.addLineAfterBlock(renderable, false);
+          return;
+        }
+        // No clearance applies: fall through to normal collapsing behavior.
+        final boolean needRelayoutForCollapse = canCollapseTopWithParent
+            || (canCollapseBottomWithParent && (!this.clearedMarginChain || !renderable.isSelfCollapsed()));
+        if (!needRelayoutForCollapse) {
+          if (isBfc) {
+            this.layoutAndAddBlockObeyingFloats(renderable, true, true, false, false, Integer.MIN_VALUE, true);
+            return;
+          }
+          this.addAsSeqBlock(renderable, false, false, false, false, false);
+          final FloatingInfo floatingInfo = renderable.getExportableFloatingInfo();
+          if (floatingInfo != null) {
+            this.importFloatingInfo(floatingInfo, renderable);
+          }
+          this.addLineAfterBlock(renderable, false);
+          return;
+        }
+        this.removeChildGuiComponents(renderable);
+        renderable.clearDelayedPairs();
+      }
+
+      if (canCollapseTopWithParent) {
         this.currentCollapsibleMarginPos = 0;
         this.currentCollapsibleMarginNeg = 0;
         this.trailingCollapsedBottomMargin = 0;
       }
 
-      final boolean isFirstCollapsibleBlock = isFirstCollapsibleBlock(renderable);
-      final boolean isLastCollapsibleBlock = isLastCollapsibleBlock(renderable);
-      renderable.setCollapseTop(isFirstCollapsibleBlock);
-      renderable.setCollapseBottom(isLastCollapsibleBlock);
+      final boolean initialCollapseBottom = canCollapseBottomWithParent && (isBfc || !this.clearedMarginChain);
+      renderable.setCollapseTop(canCollapseTopWithParent);
+      renderable.setCollapseBottom(initialCollapseBottom);
 
-      bubbleUpIfRelative(markupElement, renderable);
-      if (establishesBFC(markupElement)) {
+      if (isBfc) {
         this.layoutAndAddBlockObeyingFloats(renderable, true, true, false);
-        if (isFirstCollapsibleBlock) {
+        if (canCollapseTopWithParent && (this.parent instanceof RBlock)) {
           final RBlock pBlock = (RBlock) this.parent;
           pBlock.absorbMarginTopChild(renderable.getCollapsedMarginTopPos(), renderable.getCollapsedMarginTopNeg());
         }
-        if (isLastCollapsibleBlock) {
+        if (renderable.isCollapseBottomMargin() && !renderable.isSelfCollapsed() && (this.parent instanceof RBlock)) {
           final RBlock pBlock = (RBlock) this.parent;
           pBlock.absorbMarginBottomChild(renderable.getCollapsedMarginBottomPos(), renderable.getCollapsedMarginBottomNeg());
         }
         return;
       }
 
-      final Insets paddingInsets = this.paddingInsets;
-      final int newLineY = line == null ? paddingInsets.top : line.y + line.height;
-      // Float offsets are ignored with non-BFC block.
-      final int availContentWidth = this.availContentWidth;
-      final int expectedWidth = availContentWidth;
-      final int blockShiftRight = paddingInsets.right;
-      final int newX = paddingInsets.left;
-      final int newY = newLineY;
-      final FloatingBounds floatBounds = this.floatBounds;
-      final FloatingBoundsSource floatBoundsSource = floatBounds == null ? null : new ParentFloatingBoundsSource(blockShiftRight,
-          expectedWidth,
-          newX, newY, floatBounds);
+      this.layoutNonBfcRBlock(renderable, baseY);
 
-      renderable.layout(availContentWidth, availContentHeight, true, false, floatBoundsSource, this.sizeOnly);
+      if (this.clearedMarginChain && canCollapseBottomWithParent && !renderable.isSelfCollapsed()) {
+        this.removeChildGuiComponents(renderable);
+        renderable.clearDelayedPairs();
+        renderable.setCollapseBottom(true);
+        this.layoutNonBfcRBlock(renderable, baseY);
+      }
 
-      if (isFirstCollapsibleBlock) {
+      if (canCollapseTopWithParent && (this.parent instanceof RBlock)) {
         final RBlock pBlock = (RBlock) this.parent;
         pBlock.absorbMarginTopChild(renderable.getCollapsedMarginTopPos(), renderable.getCollapsedMarginTopNeg());
       }
-      if (isLastCollapsibleBlock) {
+      if (renderable.isCollapseBottomMargin() && !renderable.isSelfCollapsed() && (this.parent instanceof RBlock)) {
         final RBlock pBlock = (RBlock) this.parent;
         pBlock.absorbMarginBottomChild(renderable.getCollapsedMarginBottomPos(), renderable.getCollapsedMarginBottomNeg());
       }
@@ -951,7 +1130,6 @@ public class RBlockViewport extends BaseRCollection {
   private final void positionRElement(final HTMLElementImpl markupElement, final @NonNull RElement renderable, final boolean usesAlignAttribute,
       final boolean obeysFloats,
       final boolean alignCenterAttribute) {
-    this.applyClearIfInFlowOrFloat(renderable.getModelNode());
     if (!this.addElsewhereIfPositioned(renderable, markupElement, usesAlignAttribute, true, true)) {
       final RLine line = this.currentLine;
       // Inform line done before layout so floats are considered.
@@ -962,11 +1140,78 @@ public class RBlockViewport extends BaseRCollection {
         final String align = markupElement.getAttribute("align");
         centerBlock = (align != null) && align.equalsIgnoreCase("center");
       }
+
+      final boolean isCollapsibleElem = (renderable instanceof RTable) || (renderable instanceof RFlex);
+      final RenderState rs = markupElement.getRenderState();
+      final int clear = rs == null ? LineBreak.NONE : rs.getClear();
+      final boolean canCollapseTopWithParent = isCollapsibleElem && isFirstCollapsibleBlock(renderable);
+      final boolean canCollapseBottomWithParent = isCollapsibleElem && isLastCollapsibleBlock(renderable);
+
+      if ((clear != LineBreak.NONE) && (this.floatBounds != null)) {
+        setElementCollapse(renderable, false, false);
+        if (obeysFloats) {
+          this.layoutBlockAtWidth(renderable, this.availContentWidth, false, false);
+        } else {
+          renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
+        }
+        final int ownTopNet = getElementOrigMarginTop(renderable);
+        final int ownTopPos = Math.max(0, ownTopNet);
+        final int ownTopNeg = Math.min(0, ownTopNet);
+        final int hypBorderTop = this.computeHypotheticalBorderTop(line, canCollapseTopWithParent, ownTopPos, ownTopNeg);
+        final int floatBottomY = getFloatClearY(this.floatBounds, clear, hypBorderTop);
+        if (floatBottomY > hypBorderTop) {
+          final int clearedBlockY = floatBottomY - ownTopNet;
+          setElementCollapse(renderable, false, canCollapseBottomWithParent);
+          if (obeysFloats) {
+            if (canCollapseBottomWithParent) {
+              this.removeChildGuiComponents(renderable);
+            }
+            this.layoutAndAddBlockObeyingFloats(renderable, false, true, centerBlock, true, clearedBlockY, !canCollapseBottomWithParent);
+          } else {
+            if (canCollapseBottomWithParent) {
+              this.removeChildGuiComponents(renderable);
+              renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
+            }
+            int blockX = this.paddingInsets.left;
+            if (centerBlock) {
+              final int roomX = this.availContentWidth - renderable.getWidth();
+              if (roomX > 0) {
+                blockX += (roomX / 2);
+              }
+            }
+            this.addAsSeqBlockAt(renderable, blockX, clearedBlockY, true, true, false, true, false);
+          }
+          if (canCollapseBottomWithParent && (this.parent instanceof RBlock)) {
+            final int mb = getElementOrigMarginBottom(renderable);
+            ((RBlock) this.parent).absorbMarginBottomChild(Math.max(0, mb), Math.min(0, mb));
+          }
+          return;
+        }
+        if (canCollapseTopWithParent || canCollapseBottomWithParent) {
+          this.removeChildGuiComponents(renderable);
+        }
+      }
+
+      if (canCollapseTopWithParent) {
+        this.currentCollapsibleMarginPos = 0;
+        this.currentCollapsibleMarginNeg = 0;
+        this.trailingCollapsedBottomMargin = 0;
+      }
+      setElementCollapse(renderable, canCollapseTopWithParent, canCollapseBottomWithParent);
+
       if (obeysFloats) {
         this.layoutAndAddBlockObeyingFloats(renderable, false, true, centerBlock);
       } else {
         renderable.layout(this.availContentWidth, this.availContentHeight, this.sizeOnly);
         this.addAsSeqBlock(renderable, false, false, true, centerBlock, false);
+      }
+      if (canCollapseTopWithParent && (this.parent instanceof RBlock)) {
+        final int mt = getElementOrigMarginTop(renderable);
+        ((RBlock) this.parent).absorbMarginTopChild(Math.max(0, mt), Math.min(0, mt));
+      }
+      if (canCollapseBottomWithParent && (this.parent instanceof RBlock)) {
+        final int mb = getElementOrigMarginBottom(renderable);
+        ((RBlock) this.parent).absorbMarginBottomChild(Math.max(0, mb), Math.min(0, mb));
       }
     }
   }
@@ -1088,6 +1333,8 @@ public class RBlockViewport extends BaseRCollection {
       final RenderState rs = startNode.getRenderState();
       line.applyEmptyLineBreakHeight(rs);
     }
+    this.atTopEdge = false;
+    this.clearedMarginChain = false;
     line.setLineBreak(new LineBreak(breakType));
     int newLineY;
     final FloatingBounds fb = this.floatBounds;
@@ -1126,19 +1373,11 @@ public class RBlockViewport extends BaseRCollection {
     }
     if (align != null) {
       if ("left".equalsIgnoreCase(align)) {
-        if (renderable instanceof RBlock) {
-          final RBlock rb = (RBlock) renderable;
-          rb.setCollapseTop(false);
-          rb.setCollapseBottom(false);
-        }
+        setElementCollapse(renderable, false, false);
         this.layoutFloat(renderable, layout, true);
         return true;
       } else if ("right".equalsIgnoreCase(align)) {
-        if (renderable instanceof RBlock) {
-          final RBlock rb = (RBlock) renderable;
-          rb.setCollapseTop(false);
-          rb.setCollapseBottom(false);
-        }
+        setElementCollapse(renderable, false, false);
         this.layoutFloat(renderable, layout, false);
         return true;
       } else {
@@ -1216,11 +1455,7 @@ public class RBlockViewport extends BaseRCollection {
     final boolean fixed = position == RenderState.POSITION_FIXED;
     if (absolute || fixed) {
       renderable.setDelegator(null);
-      if (renderable instanceof RBlock) {
-        final RBlock rb = (RBlock) renderable;
-        rb.setCollapseTop(false);
-        rb.setCollapseBottom(false);
-      }
+      setElementCollapse(renderable, false, false);
       final RenderState rs = element.getRenderState();
       final int origDisplay = rs == null ? RenderState.DISPLAY_INLINE : rs.getDisplay();
       final boolean inlineStatic = (origDisplay == RenderState.DISPLAY_INLINE)
@@ -1265,6 +1500,8 @@ public class RBlockViewport extends BaseRCollection {
   private void addRenderableToLine(final Renderable renderable) {
     // this.skipLineBreakBefore = false;
     this.trailingCollapsedBottomMargin = 0;
+    this.atTopEdge = false;
+    this.clearedMarginChain = false;
     final RLine line = this.currentLine;
     final int liney = line.y;
     final boolean emptyLine = line.isEmpty();
@@ -1304,6 +1541,8 @@ public class RBlockViewport extends BaseRCollection {
   private void addWordToLine(final RWord renderable) {
     // this.skipLineBreakBefore = false;
     this.trailingCollapsedBottomMargin = 0;
+    this.atTopEdge = false;
+    this.clearedMarginChain = false;
     final RLine line = this.currentLine;
     final int liney = line.y;
     final boolean emptyLine = line.isEmpty();
@@ -1430,6 +1669,12 @@ public class RBlockViewport extends BaseRCollection {
 
   private void layoutAndAddBlockObeyingFloats(final RElement renderable, final boolean isRBlock,
       final boolean addLine, final boolean centerBlock) {
+    this.layoutAndAddBlockObeyingFloats(renderable, isRBlock, addLine, centerBlock, false, Integer.MIN_VALUE, false);
+  }
+
+  private void layoutAndAddBlockObeyingFloats(final RElement renderable, final boolean isRBlock,
+      final boolean addLine, final boolean centerBlock, final boolean clearanceApplied,
+      final int forcedInitialBlockY, final boolean alreadyLaidOutAtFullWidth) {
     final Insets insets = this.paddingInsets;
     final int insetsl = insets.left;
     final int insetsr = insets.right;
@@ -1441,8 +1686,12 @@ public class RBlockViewport extends BaseRCollection {
     final FloatingBounds floatBounds = this.floatBounds;
 
     if (floatBounds == null) {
-      this.layoutBlockAtWidth(renderable, fullAvailWidth, isRBlock, false);
-      final int blockY = prevLineEmpty ? this.getNewBlockY(renderable, newLineY) : newLineY;
+      if (!alreadyLaidOutAtFullWidth) {
+        this.layoutBlockAtWidth(renderable, fullAvailWidth, isRBlock, false);
+      }
+      final int blockY = forcedInitialBlockY != Integer.MIN_VALUE
+          ? forcedInitialBlockY
+          : (prevLineEmpty ? this.getNewBlockY(renderable, newLineY) : newLineY);
       int blockX = insetsl;
       if (centerBlock) {
         final int roomX = fullAvailWidth - renderable.getWidth();
@@ -1450,16 +1699,18 @@ public class RBlockViewport extends BaseRCollection {
           blockX += (roomX / 2);
         }
       }
-      this.addAsSeqBlockAt(renderable, blockX, blockY, false, false, addLine, false);
+      this.addAsSeqBlockAt(renderable, blockX, blockY, false, clearanceApplied, false, addLine, false);
       return;
     }
 
-    int candidateY = newLineY;
-    int initialBlockY = Integer.MIN_VALUE;
-    int lastLaidOutWidth = Integer.MIN_VALUE;
-    boolean clearedFloat = false;
+    int candidateY = (forcedInitialBlockY != Integer.MIN_VALUE)
+        ? forcedInitialBlockY + renderable.getMarginTop()
+        : newLineY;
+    int initialBlockY = forcedInitialBlockY;
+    int lastLaidOutWidth = alreadyLaidOutAtFullWidth ? fullAvailWidth : Integer.MIN_VALUE;
+    boolean clearedFloat = clearanceApplied;
     int blockX = insetsl;
-    int blockY = newLineY;
+    int blockY = forcedInitialBlockY != Integer.MIN_VALUE ? forcedInitialBlockY : newLineY;
     int actualAvailWidth = fullAvailWidth;
 
     for (;;) {
@@ -1554,7 +1805,7 @@ public class RBlockViewport extends BaseRCollection {
         blockX += (roomX / 2);
       }
     }
-    this.addAsSeqBlockAt(renderable, blockX, blockY, clearedFloat, false, addLine, false);
+    this.addAsSeqBlockAt(renderable, blockX, blockY, clearedFloat, clearanceApplied, false, addLine, false);
   }
 
   private void addAsSeqBlock(final BoundableRenderable block, final boolean obeysFloats, final boolean informLineDone,
@@ -1613,11 +1864,12 @@ public class RBlockViewport extends BaseRCollection {
       // Block does not obey alignment margins
       blockX = insetsl;
     }
-    this.addAsSeqBlockAt(block, blockX, blockY, clearedFloat, informLineDone, addLine, isRelative);
+    this.addAsSeqBlockAt(block, blockX, blockY, clearedFloat, false, informLineDone, addLine, isRelative);
   }
 
   private void addAsSeqBlockAt(final BoundableRenderable block, final int blockX, final int blockY,
-      final boolean clearedFloat, final boolean informLineDone, final boolean addLine, final boolean isRelative) {
+      final boolean clearedFloat, final boolean clearanceApplied, final boolean informLineDone,
+      final boolean addLine, final boolean isRelative) {
     ArrayList<@NonNull BoundableRenderable> sr = this.seqRenderables;
     if (sr == null) {
       sr = new ArrayList<>(1);
@@ -1639,10 +1891,17 @@ public class RBlockViewport extends BaseRCollection {
     }
     final int prevLineHeight = prevLine == null ? 0 : prevLine.height;
     final boolean prevLineEmpty = (prevLine == null) || ((prevLineHeight == 0) && prevLine.isEmpty());
+    if (!prevLineEmpty && (prevLine != null)) {
+      final int prevLineBottom = prevLine.y + prevLineHeight;
+      if (prevLineBottom > this.lastContentBottomY) {
+        this.lastContentBottomY = prevLineBottom;
+      }
+    }
     final int prevPos = prevLineEmpty ? this.currentCollapsibleMarginPos : 0;
     final int prevNeg = prevLineEmpty ? this.currentCollapsibleMarginNeg : 0;
     final int blockWidth = block.getWidth();
-    block.setOrigin(blockX, blockY);
+    int effectiveBlockY = blockY;
+    block.setOrigin(blockX, effectiveBlockY);
     if (!isRelative) {
       sr.add(block);
       block.setParent(this);
@@ -1654,35 +1913,89 @@ public class RBlockViewport extends BaseRCollection {
     if (block instanceof RBlock) {
       final RBlock rb = (RBlock) block;
       if (rb.isSelfCollapsed()) {
-        this.trailingCollapsedBottomMargin = 0;
-        if (prevLineEmpty && !clearedFloat) {
-          this.currentCollapsibleMarginPos = Math.max(prevPos, rb.getCollapsedMarginBottomPos());
-          this.currentCollapsibleMarginNeg = Math.min(prevNeg, rb.getCollapsedMarginBottomNeg());
+        if (clearanceApplied) {
+          this.atTopEdge = false;
+          this.clearedMarginChain = true;
+          this.trailingCollapsedBottomMargin = 0;
+          this.currentCollapsibleMarginPos = rb.getCollapsedMarginBottomPos();
+          this.currentCollapsibleMarginNeg = rb.getCollapsedMarginBottomNeg();
+          this.lastContentBottomY = effectiveBlockY;
+        } else if (rb.isCollapseBottomMargin() && !this.clearedMarginChain) {
+          final int mergedPos = prevLineEmpty
+              ? Math.max(prevPos, rb.getCollapsedMarginBottomPos())
+              : rb.getCollapsedMarginBottomPos();
+          final int mergedNeg = prevLineEmpty
+              ? Math.min(prevNeg, rb.getCollapsedMarginBottomNeg())
+              : rb.getCollapsedMarginBottomNeg();
+          if (this.parent instanceof RBlock) {
+            ((RBlock) this.parent).absorbMarginBottomChild(mergedPos, mergedNeg);
+          }
+          // Keep rb's origin at its CSS 2.1 §8.3.1 top border edge (after the collapsed
+          // preceding-sibling / own-top margin group) so exported floats and abspos descendants
+          // stay correctly placed while layout() caps the parent's bodyHeight at lastContentBottomY.
+          if (!rb.isCollapseTopMargin()) {
+            final int ownTopPos = rb.getOwnCollapsedMarginTopPos();
+            final int ownTopNeg = rb.getOwnCollapsedMarginTopNeg();
+            final int topGroupNet = Math.max(prevPos, ownTopPos) + Math.min(prevNeg, ownTopNeg);
+            effectiveBlockY = this.lastContentBottomY + topGroupNet;
+            rb.setOrigin(blockX, effectiveBlockY);
+          }
+          this.trailingCollapsedBottomMargin = (this.lastContentBottomY + mergedPos + mergedNeg) - effectiveBlockY;
+          this.currentCollapsibleMarginPos = 0;
+          this.currentCollapsibleMarginNeg = 0;
+        } else if (rb.isCollapseTopMargin()) {
+          this.currentCollapsibleMarginPos = 0;
+          this.currentCollapsibleMarginNeg = 0;
+          this.trailingCollapsedBottomMargin = 0;
+        } else {
+          this.trailingCollapsedBottomMargin = 0;
+          if (prevLineEmpty && !clearedFloat) {
+            this.currentCollapsibleMarginPos = Math.max(prevPos, rb.getCollapsedMarginBottomPos());
+            this.currentCollapsibleMarginNeg = Math.min(prevNeg, rb.getCollapsedMarginBottomNeg());
+          } else {
+            this.currentCollapsibleMarginPos = rb.getCollapsedMarginBottomPos();
+            this.currentCollapsibleMarginNeg = rb.getCollapsedMarginBottomNeg();
+          }
+        }
+      } else {
+        this.atTopEdge = false;
+        this.clearedMarginChain = false;
+        this.lastContentBottomY = effectiveBlockY + rb.getHeight() - rb.getMarginBottom();
+        if (rb.isCollapseBottomMargin()) {
+          this.currentCollapsibleMarginPos = 0;
+          this.currentCollapsibleMarginNeg = 0;
+          this.trailingCollapsedBottomMargin = rb.getCollapsedMarginBottomPos() + rb.getCollapsedMarginBottomNeg();
         } else {
           this.currentCollapsibleMarginPos = rb.getCollapsedMarginBottomPos();
           this.currentCollapsibleMarginNeg = rb.getCollapsedMarginBottomNeg();
+          this.trailingCollapsedBottomMargin = 0;
         }
-      } else if (rb.isCollapseBottomMargin()) {
-        this.currentCollapsibleMarginPos = 0;
-        this.currentCollapsibleMarginNeg = 0;
-        this.trailingCollapsedBottomMargin = rb.getCollapsedMarginBottomPos() + rb.getCollapsedMarginBottomNeg();
-      } else {
-        this.currentCollapsibleMarginPos = rb.getCollapsedMarginBottomPos();
-        this.currentCollapsibleMarginNeg = rb.getCollapsedMarginBottomNeg();
-        this.trailingCollapsedBottomMargin = 0;
       }
     } else if (block instanceof RElement) {
-      final int mb = ((RElement) block).getMarginBottom();
-      this.currentCollapsibleMarginPos = Math.max(0, mb);
-      this.currentCollapsibleMarginNeg = Math.min(0, mb);
-      this.trailingCollapsedBottomMargin = 0;
+      final RElement elem = (RElement) block;
+      this.atTopEdge = false;
+      this.clearedMarginChain = false;
+      this.lastContentBottomY = effectiveBlockY + elem.getHeight() - elem.getMarginBottom();
+      if (isElementCollapseBottom(elem)) {
+        this.currentCollapsibleMarginPos = 0;
+        this.currentCollapsibleMarginNeg = 0;
+        this.trailingCollapsedBottomMargin = getElementOrigMarginBottom(elem);
+      } else {
+        final int mb = elem.getMarginBottom();
+        this.currentCollapsibleMarginPos = Math.max(0, mb);
+        this.currentCollapsibleMarginNeg = Math.min(0, mb);
+        this.trailingCollapsedBottomMargin = 0;
+      }
     } else {
+      this.atTopEdge = false;
+      this.clearedMarginChain = false;
+      this.lastContentBottomY = effectiveBlockY + block.getHeight();
       this.currentCollapsibleMarginPos = 0;
       this.currentCollapsibleMarginNeg = 0;
       this.trailingCollapsedBottomMargin = 0;
     }
     if (addLine) {
-      final int newLineY = blockY + block.getHeight();
+      final int newLineY = effectiveBlockY + block.getHeight();
       this.checkY(newLineY);
       final int leftOffset = this.fetchLeftOffset(newLineY);
       final int newX = leftOffset;
@@ -1700,9 +2013,9 @@ public class RBlockViewport extends BaseRCollection {
     }
   }
 
-  private static boolean isCollapsibleBlockType(final ModelNode mn, final RenderState rs) {
+  private static boolean isCollapsibleParentBlockType(final ModelNode mn, final RenderState rs) {
     final int display = rs.getDisplay();
-    final boolean isDisplayBlock = (display == RenderState.DISPLAY_BLOCK) || (display == RenderState.DISPLAY_FLOW_ROOT);
+    final boolean isDisplayBlock = (display == RenderState.DISPLAY_BLOCK) || (display == RenderState.DISPLAY_LIST_ITEM);
     final int pos = rs.getPosition();
     final boolean isPosStaticOrRelative = (pos == RenderState.POSITION_STATIC)
         || (pos == RenderState.POSITION_RELATIVE)
@@ -1711,26 +2024,25 @@ public class RBlockViewport extends BaseRCollection {
         && (rs.getFloat() == RenderState.FLOAT_NONE);
   }
 
-  private static boolean isZeroUsedInset(final HtmlInsets insets, final boolean checkTop, final int containingBlockWidth) {
-    if (insets == null) {
-      return true;
-    }
-    final int refWidth = Math.max(0, containingBlockWidth);
-    final int used = checkTop ? insets.getTopPixels(0, refWidth, 0) : insets.getBottomPixels(0, refWidth, 0);
-    return used == 0;
+  private static boolean isCollapsibleChildBlockType(final ModelNode mn, final RenderState rs) {
+    final int display = rs.getDisplay();
+    final boolean isDisplayBlock = (display == RenderState.DISPLAY_BLOCK)
+        || (display == RenderState.DISPLAY_FLOW_ROOT)
+        || (display == RenderState.DISPLAY_LIST_ITEM)
+        || (display == RenderState.DISPLAY_TABLE)
+        || (display == RenderState.DISPLAY_FLEX);
+    final int pos = rs.getPosition();
+    final boolean isPosStaticOrRelative = (pos == RenderState.POSITION_STATIC)
+        || (pos == RenderState.POSITION_RELATIVE)
+        || (pos == RenderState.POSITION_STICKY);
+    return (!(mn instanceof HTMLHtmlElement)) && isDisplayBlock && isPosStaticOrRelative
+        && (rs.getFloat() == RenderState.FLOAT_NONE);
   }
 
-  private static boolean isCollapsibleChildBlock(final RBlock child, final boolean checkTop, final int containingBlockWidth) {
+  private static boolean isCollapsibleChildBlock(final RElement child) {
     final ModelNode mn = child.getModelNode();
-    final RenderState rs = mn.getRenderState();
-    if (!isCollapsibleBlockType(mn, rs)) {
-      return false;
-    }
-    final BorderInfo binfo = rs.getBorderInfo();
-    final HtmlInsets borderInsets = binfo == null ? null : binfo.insets;
-    final HtmlInsets paddingInsets = rs.getPaddingInsets();
-    return isZeroUsedInset(borderInsets, checkTop, containingBlockWidth)
-        && isZeroUsedInset(paddingInsets, checkTop, containingBlockWidth);
+    final RenderState rs = mn == null ? null : mn.getRenderState();
+    return (rs != null) && isCollapsibleChildBlockType(mn, rs);
   }
 
   private static boolean isCollapsibleParentBlock(final RBlock parent, final boolean checkTop) {
@@ -1739,7 +2051,7 @@ public class RBlockViewport extends BaseRCollection {
     }
     final ModelNode mn = parent.getModelNode();
     final RenderState rs = mn.getRenderState();
-    if (!isCollapsibleBlockType(mn, rs) || !isOverflowVisibleOrNone(rs)) {
+    if (!isCollapsibleParentBlockType(mn, rs) || !isOverflowVisibleOrNone(rs)) {
       return false;
     }
     final Insets usedBorder = parent.borderInsets;
@@ -1758,19 +2070,18 @@ public class RBlockViewport extends BaseRCollection {
     return overflowFine;
   }
 
-  private boolean isFirstCollapsibleBlock(final RBlock child) {
-    return isFirstBlock() && isCollapsibleChildBlock(child, true, this.availContentWidth)
+  private boolean isFirstCollapsibleBlock(final RElement child) {
+    return (this.parent instanceof RBlock) && isFirstBlock() && isCollapsibleChildBlock(child)
         && isCollapsibleParentBlock((RBlock) this.parent, true);
   }
 
-  private boolean isLastCollapsibleBlock(final RBlock child) {
-    return lastElementBeingProcessed && isCollapsibleChildBlock(child, false, this.availContentWidth)
+  private boolean isLastCollapsibleBlock(final RElement child) {
+    return (this.parent instanceof RBlock) && lastElementBeingProcessed && isCollapsibleChildBlock(child)
         && isCollapsibleParentBlock((RBlock) this.parent, false);
   }
 
   private boolean isFirstBlock() {
-    final ArrayList<@NonNull BoundableRenderable> sr = this.seqRenderables;
-    return (!firstElementProcessed) && (sr == null || ((sr.size() == 1) && (sr.get(0) instanceof RLine) && ((RLine)sr.get(0)).isEmpty()));
+    return this.atTopEdge;
   }
 
   private void addLineAfterBlock(final RBlock block, final boolean informLineDone) {
@@ -3517,6 +3828,14 @@ public class RBlockViewport extends BaseRCollection {
   private void placeFloat(final RElement element, final int y, final boolean leftFloat) {
     final Insets insets = this.paddingInsets;
     int boxY = y;
+    final ModelNode floatNode = element.getModelNode();
+    final RenderState floatRs = floatNode == null ? null : floatNode.getRenderState();
+    if ((floatRs != null) && (this.floatBounds != null)) {
+      final int clear = floatRs.getClear();
+      if (clear != LineBreak.NONE) {
+        boxY = getFloatClearY(this.floatBounds, clear, boxY);
+      }
+    }
     int boxWidth = element.getWidth();
     int boxHeight = element.getHeight();
     final int desiredWidth = this.desiredWidth;
