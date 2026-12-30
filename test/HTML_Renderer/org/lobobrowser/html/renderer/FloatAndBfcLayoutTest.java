@@ -645,4 +645,48 @@ class FloatAndBfcLayoutTest {
     assertEquals(0, innerBfc.getX(), "Nested BFC inside non-BFC wrapper should drop below outer float at x=0");
     assertEquals(px(60), innerBfc.getY(), "Nested BFC inside non-BFC wrapper should drop below outer float at y=60");
   }
+
+  @Test
+  void floatingViewportBoundsGetLeftClearYRecursesIntoLeftFloatsOnly() {
+    final FloatingViewportBounds left100 = new FloatingViewportBounds(null, true, 0, 80, 100);
+    final FloatingViewportBounds right40 = new FloatingViewportBounds(left100, false, 0, 80, 40);
+    assertEquals(100, right40.getLeftClearY(0));
+    assertEquals(40, right40.getRightClearY(0));
+
+    final FloatingViewportBounds right100 = new FloatingViewportBounds(null, false, 0, 80, 100);
+    final FloatingViewportBounds left40 = new FloatingViewportBounds(right100, true, 0, 80, 40);
+    assertEquals(40, left40.getLeftClearY(0));
+    assertEquals(100, left40.getRightClearY(0));
+
+    final FloatingViewportBounds leftFirst = new FloatingViewportBounds(null, true, 0, 80, 100);
+    final FloatingViewportBounds leftSecond = new FloatingViewportBounds(leftFirst, true, 0, 80, 40);
+    assertEquals(100, leftSecond.getLeftClearY(0));
+  }
+
+  @Test
+  void clearLeftClearsEarlierLeftFloatAndIgnoresEarlierRightFloat() throws Exception {
+    final HTMLDocumentImpl doc = layoutHtml("""
+        <!DOCTYPE html><html><body style='margin:0'>
+        <div style='width:300px; overflow:hidden;'>
+          <div style='float:left; width:80px; height:100px;'></div>
+          <div style='float:right; width:80px; height:40px;'></div>
+          <div id='clearEarlierLeft' style='display:flow-root; clear:left; width:120px; height:20px;'></div>
+        </div>
+        <div style='width:300px; overflow:hidden;'>
+          <div style='float:right; width:80px; height:100px;'></div>
+          <div style='float:left; width:80px; height:40px;'></div>
+          <div id='ignoreEarlierRight' style='display:flow-root; clear:left; width:120px; height:20px;'></div>
+        </div>
+        </body></html>""",
+        600, 600);
+
+    final RBlock clearEarlierLeft = rblock(doc, "clearEarlierLeft");
+    assertEquals(px(100), clearEarlierLeft.getY(),
+        "clear:left should clear earlier left float (100) even after a later right float (40)");
+
+    final RBlock ignoreEarlierRight = rblock(doc, "ignoreEarlierRight");
+    assertEquals(px(40), ignoreEarlierRight.getY(),
+        "clear:left should stop at left float bottom (40), not earlier right float (100)");
+    assertEquals(0, ignoreEarlierRight.getX());
+  }
 }
