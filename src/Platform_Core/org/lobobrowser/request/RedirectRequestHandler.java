@@ -70,6 +70,11 @@ public class RedirectRequestHandler implements RequestHandler {
     return origHandler.getNetworkContext();
   }
 
+  @Override
+  public Optional<UserAgentContext.RequestKind> getRequestKind() {
+    return origHandler.getRequestKind();
+  }
+
   /**
    * Creates a redirect handler that converts the request method to {@code GET}
    * and drops any request body (for 301/302/303 responses).

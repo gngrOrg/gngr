@@ -52,10 +52,15 @@ public final class RequestManager {
   private static final Logger logger = Logger.getLogger(RequestManager.class.getName());
 
   private final NavigatorFrame frame;
-
+  private final RequestRuleStore ruleStoreOverride;
 
   public RequestManager(final NavigatorFrame frame) {
+    this(frame, null);
+  }
+
+  RequestManager(final NavigatorFrame frame, final RequestRuleStore ruleStoreOverride) {
     this.frame = frame;
+    this.ruleStoreOverride = ruleStoreOverride;
   }
 
   private static class RequestCounters {
@@ -75,6 +80,8 @@ public final class RequestManager {
 
   private Map<String, RequestCounters> hostToCounterMap = new HashMap<>();
   private Optional<PermissionSystem> permissionSystemOpt = Optional.empty();
+  private volatile URL frameUrl;
+  private volatile AddressSpace frameAddressSpace = AddressSpace.PUBLIC;
   private ManageDialog activeDialog;
   private int allowedCount = 0;
   private int blockedCount = 0;
@@ -133,14 +140,14 @@ public final class RequestManager {
   }
 
   private Optional<String> getFrameHost() {
-    return getFrameNavigationEntry().map(e -> {
-      final String host = e.getUrl().getHost();
+    return getFrameURL().map(url -> {
+      final String host = url.getHost();
       return host == null ? "" : host.toLowerCase();
     });
   }
 
   private Optional<URL> getFrameURL() {
-    return getFrameNavigationEntry().map(e -> e.getUrl());
+    return Optional.ofNullable(this.frameUrl).or(() -> getFrameNavigationEntry().map(NavigationEntry::getUrl));
   }
 
   private Request rewriteRequest(final Request request) {
@@ -159,10 +166,22 @@ public final class RequestManager {
   public boolean isRequestPermitted(final Request request) {
 
     final Request finalRequest = rewriteRequest(request);
-    final Optional<PermissionSystem> currentPermissionSystemOpt = permissionSystemOpt;
+    final Optional<PermissionSystem> currentPermissionSystemOpt;
+    final AddressSpace currentAddressSpace;
+    synchronized (this) {
+      currentPermissionSystemOpt = permissionSystemOpt;
+      currentAddressSpace = frameAddressSpace;
+    }
 
     if (currentPermissionSystemOpt.isEmpty()) {
       logger.severe("Unexpected permission system state. Request without context!");
+      return false;
+    }
+
+    if (!LocalAccessPolicy.isSubresourceAllowed(currentAddressSpace, request.url)) {
+      logger.warning("Blocked local subresource request from " + currentAddressSpace + " context: " + request.url);
+      final RequestStats snapshot = recordDecision(false);
+      notifyStatsListeners(snapshot);
       return false;
     }
 
@@ -188,8 +207,12 @@ public final class RequestManager {
     return permitted;
   }
 
+  synchronized Optional<PermissionSystem> getPermissionSystem() {
+    return permissionSystemOpt;
+  }
+
   private void setupPermissionSystem(final String frameHost) {
-    final RequestRuleStore permissionStore = RequestRuleStore.getStore();
+    final RequestRuleStore permissionStore = this.ruleStoreOverride != null ? this.ruleStoreOverride : RequestRuleStore.getStore();
     final PermissionSystem system = new PermissionSystem(frameHost, permissionStore);
 
     // Prime the boards with atleast one row
@@ -216,6 +239,10 @@ public final class RequestManager {
   }
 
   public void reset(final URL frameUrl) {
+    reset(frameUrl, null);
+  }
+
+  public void reset(final URL frameUrl, final AddressSpace inheritedSpace) {
     final ManageDialog dialogToClose;
     synchronized (this) {
       dialogToClose = activeDialog;
@@ -223,7 +250,9 @@ public final class RequestManager {
       hostToCounterMap = new HashMap<>();
       allowedCount = 0;
       blockedCount = 0;
-      final String frameHostOrig = frameUrl.getHost();
+      this.frameUrl = frameUrl;
+      this.frameAddressSpace = AddressSpace.classifyUrl(frameUrl, inheritedSpace);
+      final String frameHostOrig = frameUrl == null ? null : frameUrl.getHost();
       final String frameHost = frameHostOrig == null ? "" : frameHostOrig.toLowerCase();
       ensureHostInCounter(frameHost);
       setupPermissionSystem(frameHost);
@@ -236,6 +265,20 @@ public final class RequestManager {
       }
     }
     notifyStatsListeners(RequestStats.EMPTY);
+  }
+
+  public AddressSpace getFrameAddressSpace() {
+    return this.frameAddressSpace;
+  }
+
+  public synchronized void updateResolvedAddressSpace(final AddressSpace resolvedSpace) {
+    if ((resolvedSpace == null) || (this.frameUrl == null)) {
+      return;
+    }
+    final String protocol = this.frameUrl.getProtocol();
+    if ("http".equalsIgnoreCase(protocol) || "https".equalsIgnoreCase(protocol)) {
+      this.frameAddressSpace = resolvedSpace;
+    }
   }
 
   public void manageRequests(final JComponent initiatorComponent) {

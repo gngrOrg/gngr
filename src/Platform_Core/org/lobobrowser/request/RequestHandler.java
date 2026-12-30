@@ -73,6 +73,10 @@ public interface RequestHandler {
     return getRequest().getRequestType();
   }
 
+  default public Optional<UserAgentContext.RequestKind> getRequestKind() {
+    return Optional.empty();
+  }
+
   default public Optional<Map<String, String>> getRequestedHeaders() {
     return Optional.empty();
   }

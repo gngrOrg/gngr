@@ -209,7 +209,7 @@ public class NetworkRequestImpl implements NetworkRequest {
       try {
         final Map<String, String> requestedHeadersCopy = new HashMap<>(requestedHeaders);
         final RequestHandler rhandler = new LocalRequestHandler(requestURLLocal, this.requestMethod, content, uaContext,
-            requestedHeadersCopy);
+            requestedHeadersCopy, requestType.kind);
         this.currentRequestHandler = rhandler;
         try {
           // TODO: Username and password support
@@ -372,12 +372,19 @@ public class NetworkRequestImpl implements NetworkRequest {
   private class LocalRequestHandler extends SimpleRequestHandler {
     private final String method;
     private final Map<String, String> requestedHeadersCopy;
+    private final UserAgentContext.RequestKind requestKind;
 
     public LocalRequestHandler(final @NonNull URL url, final String method, final String altPostData, final UserAgentContext uaContext,
-        final Map<String, String> requestedHeaders) {
+        final Map<String, String> requestedHeaders, final UserAgentContext.RequestKind requestKind) {
       super(url, method, altPostData, RequestType.ELEMENT, uaContext);
       this.method = method;
       this.requestedHeadersCopy = requestedHeaders;
+      this.requestKind = requestKind;
+    }
+
+    @Override
+    public Optional<UserAgentContext.RequestKind> getRequestKind() {
+      return Optional.ofNullable(this.requestKind);
     }
 
     @Override
