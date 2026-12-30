@@ -5,6 +5,11 @@
 * Don't mention website URLs or website names, which might have been used during debugging, in comments and commit messages.
 * When creating new files, apply LGPL license header with copyright notice as "Copyright (C) <year> gngrOrg". Don't change the license of existing files
 
+# Java Coding guidelines
+* Prefer immutability wherever possible.
+* Use `final` to declare immutable variables and parameters wherever possible.
+* Prefer multi-strings over concatenated strings with new-lines.
+
 
 # Documentation
 
