@@ -862,7 +862,15 @@ public class StyleSheetRenderState implements RenderState {
     return mi;
   }
 
-  private void applyBackgroundHorizontalPositon(final BackgroundInfo binfo, final String xposition) {
+  private static boolean isVerticalPositionKeyword(final String token) {
+    return "top".equalsIgnoreCase(token) || "bottom".equalsIgnoreCase(token);
+  }
+
+  private static boolean isHorizontalPositionKeyword(final String token) {
+    return "left".equalsIgnoreCase(token) || "right".equalsIgnoreCase(token);
+  }
+
+  private void applyBackgroundHorizontalPosition(final BackgroundInfo binfo, final String xposition) {
     if (xposition.endsWith("%")) {
       binfo.backgroundXPositionAbsolute = false;
       try {
@@ -879,14 +887,6 @@ public class StyleSheetRenderState implements RenderState {
     } else if ("left".equalsIgnoreCase(xposition)) {
       binfo.backgroundXPositionAbsolute = false;
       binfo.backgroundXPosition = 0;
-    } else if ("bottom".equalsIgnoreCase(xposition)) {
-      // Can happen
-      binfo.backgroundYPositionAbsolute = false;
-      binfo.backgroundYPosition = 100;
-    } else if ("top".equalsIgnoreCase(xposition)) {
-      // Can happen
-      binfo.backgroundYPositionAbsolute = false;
-      binfo.backgroundYPosition = 0;
     } else {
       binfo.backgroundXPositionAbsolute = true;
       binfo.backgroundXPosition = HtmlValues.getPixelSize(xposition, this, 0);
@@ -910,32 +910,33 @@ public class StyleSheetRenderState implements RenderState {
     } else if ("top".equalsIgnoreCase(yposition)) {
       binfo.backgroundYPositionAbsolute = false;
       binfo.backgroundYPosition = 0;
-    } else if ("right".equalsIgnoreCase(yposition)) {
-      // Can happen
-      binfo.backgroundXPositionAbsolute = false;
-      binfo.backgroundXPosition = 100;
-    } else if ("left".equalsIgnoreCase(yposition)) {
-      // Can happen
-      binfo.backgroundXPositionAbsolute = false;
-      binfo.backgroundXPosition = 0;
     } else {
       binfo.backgroundYPositionAbsolute = true;
       binfo.backgroundYPosition = HtmlValues.getPixelSize(yposition, this, 0);
     }
   }
 
-  private void applyBackgroundPosition(final BackgroundInfo binfo, final String position) {
+  void applyBackgroundPosition(final BackgroundInfo binfo, final String position) {
     binfo.backgroundXPositionAbsolute = false;
     binfo.backgroundYPositionAbsolute = false;
     binfo.backgroundXPosition = 50;
     binfo.backgroundYPosition = 50;
     final StringTokenizer tok = new StringTokenizer(position, " \t\r\n");
     if (tok.hasMoreTokens()) {
-      final String xposition = tok.nextToken();
-      this.applyBackgroundHorizontalPositon(binfo, xposition);
+      final String first = tok.nextToken();
       if (tok.hasMoreTokens()) {
-        final String yposition = tok.nextToken();
-        this.applyBackgroundVerticalPosition(binfo, yposition);
+        final String second = tok.nextToken();
+        if (isVerticalPositionKeyword(first) || isHorizontalPositionKeyword(second)) {
+          this.applyBackgroundVerticalPosition(binfo, first);
+          this.applyBackgroundHorizontalPosition(binfo, second);
+        } else {
+          this.applyBackgroundHorizontalPosition(binfo, first);
+          this.applyBackgroundVerticalPosition(binfo, second);
+        }
+      } else if (isVerticalPositionKeyword(first)) {
+        this.applyBackgroundVerticalPosition(binfo, first);
+      } else {
+        this.applyBackgroundHorizontalPosition(binfo, first);
       }
     }
   }
