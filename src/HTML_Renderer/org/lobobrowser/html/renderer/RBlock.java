@@ -157,7 +157,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     JScrollBar sb = this.hScrollBar;
     if (sb == null) {
       // Should never go back to null
-      sb = new JScrollBar(Adjustable.HORIZONTAL);
+      sb = new WebScrollBar(Adjustable.HORIZONTAL);
       sb.addAdjustmentListener(new LocalAdjustmentListener(Adjustable.HORIZONTAL));
       this.hScrollBar = sb;
     }
@@ -168,7 +168,7 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     JScrollBar sb = this.vScrollBar;
     if (sb == null) {
       // Should never go back to null
-      sb = new JScrollBar(Adjustable.VERTICAL);
+      sb = new WebScrollBar(Adjustable.VERTICAL);
       sb.addAdjustmentListener(new LocalAdjustmentListener(Adjustable.VERTICAL));
       this.vScrollBar = sb;
     }
@@ -276,24 +276,35 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
     }
     // Must paint scrollbars too.
     final JScrollBar hsb = this.hScrollBar;
-    if (hsb != null) {
-      final Graphics sbg = g.create(insets.left, this.height - insets.bottom, this.width - insets.left - insets.right,
-          SCROLL_BAR_THICKNESS);
-      try {
-        hsb.paint(sbg);
-      } finally {
-        sbg.dispose();
+    if (this.hasHScrollBar && (hsb != null)) {
+      final int hsbW = Math.max(0, this.width - insets.left - insets.right);
+      if (hsbW > 0) {
+        final Graphics sbg = g.create(insets.left, this.height - insets.bottom, hsbW, SCROLL_BAR_THICKNESS);
+        try {
+          hsb.paint(sbg);
+        } finally {
+          sbg.dispose();
+        }
       }
     }
     final JScrollBar vsb = this.vScrollBar;
-    if (vsb != null) {
-      final Graphics sbg = g
-          .create(this.width - insets.right, insets.top, SCROLL_BAR_THICKNESS, this.height - insets.top - insets.bottom);
-      try {
-        vsb.paint(sbg);
-      } finally {
-        sbg.dispose();
+    if (this.hasVScrollBar && (vsb != null)) {
+      final int vsbH = Math.max(0, this.height - insets.top - insets.bottom);
+      if (vsbH > 0) {
+        final Graphics sbg = g.create(this.width - insets.right, insets.top, SCROLL_BAR_THICKNESS, vsbH);
+        try {
+          vsb.paint(sbg);
+        } finally {
+          sbg.dispose();
+        }
       }
+    }
+    if (this.hasHScrollBar && this.hasVScrollBar) {
+      final int cornerX = this.width - insets.right;
+      final int cornerY = this.height - insets.bottom;
+      final int cornerW = Math.max(0, Math.min(SCROLL_BAR_THICKNESS, this.width - cornerX));
+      final int cornerH = Math.max(0, Math.min(SCROLL_BAR_THICKNESS, this.height - cornerY));
+      WebScrollBarUI.paintCorner(g, cornerX, cornerY, cornerW, cornerH);
     }
   }
 
@@ -1601,15 +1612,15 @@ public class RBlock extends BaseBlockyRenderable implements ScrollableRenderable
       if (hscroll) {
         final JScrollBar hsb = this.hScrollBar;
         if (hsb != null) {
-          hsb.setBounds(guiX + insets.left, (guiY + this.height) - insets.bottom, this.width - insets.left - insets.right,
-              SCROLL_BAR_THICKNESS);
+          hsb.setBounds(guiX + insets.left, (guiY + this.height) - insets.bottom,
+              Math.max(0, this.width - insets.left - insets.right), SCROLL_BAR_THICKNESS);
         }
       }
       if (vscroll) {
         final JScrollBar vsb = this.vScrollBar;
         if (vsb != null) {
-          vsb.setBounds((guiX + this.width) - insets.right, guiY + insets.top, SCROLL_BAR_THICKNESS, this.height - insets.top
-              - insets.bottom);
+          vsb.setBounds((guiX + this.width) - insets.right, guiY + insets.top, SCROLL_BAR_THICKNESS,
+              Math.max(0, this.height - insets.top - insets.bottom));
         }
       }
     }

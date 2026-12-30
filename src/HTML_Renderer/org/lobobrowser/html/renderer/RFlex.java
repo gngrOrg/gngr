@@ -293,6 +293,13 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
         }
       }
     }
+    if (this.hasHScrollBar && this.hasVScrollBar) {
+      final int cornerX = this.width - insets.right;
+      final int cornerY = this.height - insets.bottom;
+      final int cornerW = Math.max(0, Math.min(SCROLL_BAR_THICKNESS, this.width - cornerX));
+      final int cornerH = Math.max(0, Math.min(SCROLL_BAR_THICKNESS, this.height - cornerY));
+      WebScrollBarUI.paintCorner(g, cornerX, cornerY, cornerW, cornerH);
+    }
   }
 
   private boolean collapseTopMargin = false;
@@ -1687,7 +1694,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
   private JScrollBar getHScrollBar() {
     JScrollBar sb = this.hScrollBar;
     if (sb == null) {
-      sb = new JScrollBar(Adjustable.HORIZONTAL);
+      sb = new WebScrollBar(Adjustable.HORIZONTAL);
       sb.addAdjustmentListener(new LocalAdjustmentListener(Adjustable.HORIZONTAL));
       this.hScrollBar = sb;
     }
@@ -1697,7 +1704,7 @@ class RFlex extends BaseBlockyRenderable implements ScrollableRenderable {
   private JScrollBar getVScrollBar() {
     JScrollBar sb = this.vScrollBar;
     if (sb == null) {
-      sb = new JScrollBar(Adjustable.VERTICAL);
+      sb = new WebScrollBar(Adjustable.VERTICAL);
       sb.addAdjustmentListener(new LocalAdjustmentListener(Adjustable.VERTICAL));
       this.vScrollBar = sb;
     }
