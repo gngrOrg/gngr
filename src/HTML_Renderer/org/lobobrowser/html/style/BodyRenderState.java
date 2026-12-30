@@ -71,7 +71,7 @@ public class BodyRenderState extends StyleSheetRenderState {
       final HTMLElementImpl element = this.element;
       String leftMargin = element.getAttribute("leftmargin");
       String rightMargin = element.getAttribute("rightmargin");
-      String bottomMargin = element.getAttribute("rightmargin");
+      String bottomMargin = element.getAttribute("bottommargin");
       String topMargin = element.getAttribute("topmargin");
       final String marginWidth = element.getAttribute("marginwidth");
       final String marginHeight = element.getAttribute("marginheight");
