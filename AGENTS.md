@@ -4,6 +4,7 @@
 * Prefer running standalone or one-off Java source files directly with `java <file.java>` (supported in modern JDKs) instead of compiling them separately with `javac`.
 * Don't mention website URLs or website names, which might have been used during debugging, in comments and commit messages.
 * When creating new files, apply LGPL license header with copyright notice as "Copyright (C) <year> gngrOrg". Don't change the license of existing files
+* Group related changes together and keep unrelated changes separate; when a task spans multiple unrelated areas or phases, pause at logical commit boundaries so the user can review and commit before continuing.
 
 # Java Coding guidelines
 * Prefer immutability wherever possible.
