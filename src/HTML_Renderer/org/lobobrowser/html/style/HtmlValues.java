@@ -36,10 +36,17 @@ import org.lobobrowser.util.Urls;
 import org.lobobrowser.util.gui.ColorFactory;
 import org.w3c.dom.css.CSS2Properties;
 
+import cz.vutbr.web.css.CSSProperty;
+import cz.vutbr.web.css.NodeData;
+import cz.vutbr.web.css.Term;
+
 public class HtmlValues {
   static final String BORDER_THIN_SIZE = "1px";
   static final String BORDER_MEDIUM_SIZE = "3px";
   static final String BORDER_THICK_SIZE = "5px";
+  private static final int BORDER_THIN_CSS_PX = 1;
+  private static final int BORDER_MEDIUM_CSS_PX = 3;
+  private static final int BORDER_THICK_CSS_PX = 5;
 
   public static final Map<String, FontInfo> SYSTEM_FONTS;
   private static final Logger logger = Logger.getLogger(HtmlValues.class.getName());
@@ -114,28 +121,28 @@ public class HtmlValues {
    *
    * @param binfo
    *          A BorderInfo with its styles already populated.
-   * @param cssProperties
-   *          The CSS properties object.
+   * @param nodeData
+   *          The resolved CSS node data for the element.
    * @param renderState
    *          The current render state.
    */
-  public static void populateBorderInsets(final BorderInfo binfo, final CSS2Properties cssProperties, final RenderState renderState) {
+  public static void populateBorderInsets(final BorderInfo binfo, final NodeData nodeData, final RenderState renderState) {
+    if (nodeData == null) {
+      binfo.insets = null;
+      return;
+    }
     HtmlInsets insets = null;
     if (binfo.topStyle != HtmlValues.BORDER_STYLE_NONE && binfo.topStyle != HtmlValues.BORDER_STYLE_HIDDEN) {
-      final String topText = cssProperties.getBorderTopWidth();
-      insets = updateBorderInset(insets, topText, renderState, topUpdater, binfo.topStyle);
+      insets = updateBorderInset(insets, nodeData, "border-top-width", renderState, topUpdater);
     }
     if (binfo.leftStyle != HtmlValues.BORDER_STYLE_NONE && binfo.leftStyle != HtmlValues.BORDER_STYLE_HIDDEN) {
-      final String leftText = cssProperties.getBorderLeftWidth();
-      insets = updateBorderInset(insets, leftText, renderState, leftUpdater, binfo.leftStyle);
+      insets = updateBorderInset(insets, nodeData, "border-left-width", renderState, leftUpdater);
     }
     if (binfo.bottomStyle != HtmlValues.BORDER_STYLE_NONE && binfo.bottomStyle != HtmlValues.BORDER_STYLE_HIDDEN) {
-      final String bottomText = cssProperties.getBorderBottomWidth();
-      insets = updateBorderInset(insets, bottomText, renderState, bottomUpdater, binfo.bottomStyle);
+      insets = updateBorderInset(insets, nodeData, "border-bottom-width", renderState, bottomUpdater);
     }
     if (binfo.rightStyle != HtmlValues.BORDER_STYLE_NONE && binfo.rightStyle != HtmlValues.BORDER_STYLE_HIDDEN) {
-      final String rightText = cssProperties.getBorderRightWidth();
-      insets = updateBorderInset(insets, rightText, renderState, rightUpdater, binfo.rightStyle);
+      insets = updateBorderInset(insets, nodeData, "border-right-width", renderState, rightUpdater);
     }
     binfo.insets = insets;
   }
@@ -224,13 +231,29 @@ public class HtmlValues {
     return insets;
   }
 
-  private static HtmlInsets updateBorderInset(HtmlInsets insets, String sizeText, final RenderState renderState, final InsetUpdater updater, final int borderStyle) {
-    if (sizeText == null) {
-      if (borderStyle != BORDER_STYLE_NONE) {
-        sizeText = BORDER_MEDIUM_SIZE;
-      }
+  private static HtmlInsets updateBorderInset(HtmlInsets insets, final NodeData nodeData, final String propertyName,
+      final RenderState renderState, final InsetUpdater updater) {
+    final CSSProperty.BorderWidth widthProp = nodeData.getSpecifiedProperty(propertyName);
+    final int pixels;
+    if (widthProp == CSSProperty.BorderWidth.THIN) {
+      pixels = scaleToDevicePixels(BORDER_THIN_CSS_PX);
+    } else if (widthProp == CSSProperty.BorderWidth.THICK) {
+      pixels = scaleToDevicePixels(BORDER_THICK_CSS_PX);
+    } else if (widthProp == CSSProperty.BorderWidth.length) {
+      final Term<?> lengthTerm = nodeData.getSpecifiedValue(propertyName);
+      pixels = lengthTerm != null
+          ? getPixelSize(lengthTerm.toString(), renderState, 0)
+          : scaleToDevicePixels(BORDER_MEDIUM_CSS_PX);
+    } else {
+      // MEDIUM, or unconcretized INHERIT/INITIAL/UNSET on root <html>.
+      pixels = scaleToDevicePixels(BORDER_MEDIUM_CSS_PX);
     }
-    return updateInset(insets, sizeText, renderState, updater);
+    if (insets == null) {
+      insets = new HtmlInsets();
+    }
+    updater.updateType(insets, HtmlInsets.TYPE_PIXELS);
+    updater.updateValue(insets, pixels);
+    return insets;
   }
 
   public static Insets getInsets(final String insetsSpec, final RenderState renderState, final boolean negativeOK) {
@@ -914,7 +937,7 @@ public class HtmlValues {
     }
   }
 
-  public static BorderInfo getBorderInfo(final CSS2Properties properties, final RenderState renderState) {
+  public static BorderInfo getBorderInfo(final JStyleProperties properties, final RenderState renderState) {
     final BorderInfo binfo = new BorderInfo();
 
     binfo.topStyle = getBorderStyle(properties.getBorderTopStyle());
@@ -929,7 +952,7 @@ public class HtmlValues {
     binfo.bottomColor = getBorderColor(cf, properties.getBorderBottomColor(), renderState);
     binfo.leftColor = getBorderColor(cf, properties.getBorderLeftColor(), renderState);
 
-    HtmlValues.populateBorderInsets(binfo, properties, renderState);
+    HtmlValues.populateBorderInsets(binfo, properties.getNodeData(), renderState);
 
     return binfo;
   }
