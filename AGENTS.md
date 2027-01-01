@@ -10,6 +10,7 @@
 * Prefer immutability wherever possible.
 * Use `final` to declare immutable variables and parameters wherever possible.
 * Prefer multi-strings over concatenated strings with new-lines.
+* Use Java source features available upto and including JDK 17.
 
 
 # Documentation
