@@ -788,6 +788,33 @@ abstract public class JStyleProperties extends AbstractScriptableDelegate implem
     return helperGetProperty(string);
   }
 
+  /**
+   * Returns a value explicitly declared on this element (without inheriting
+   * from ancestors), or {@code null} when absent.
+   */
+  @HideFromJS
+  public @Nullable String getDeclaredPropertyValue(final String propertyName) {
+    final NodeData nodeData = getNodeData();
+    if (nodeData == null) {
+      return null;
+    }
+    final Term<?> value = nodeData.getValue(propertyName, false);
+    if (value != null) {
+      final String text = value.toString().trim();
+      if (!text.isEmpty()) {
+        return text;
+      }
+    }
+    final CSSProperty property = nodeData.getProperty(propertyName, false);
+    if (property != null) {
+      final String text = property.toString().trim();
+      if (!text.isEmpty()) {
+        return text;
+      }
+    }
+    return null;
+  }
+
   public String getPropertyValue(final String string) {
     if ("background-size".equalsIgnoreCase(string)) {
       return getBackgroundSize();

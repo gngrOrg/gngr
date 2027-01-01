@@ -42,11 +42,11 @@ final class FirstLetterLocator {
 
   private static final Set<String> REPLACED_OR_BREAK_TAGS = Set.of(
       "IMG", "INPUT", "TEXTAREA", "SELECT", "HR", "IFRAME",
-      "OBJECT", "APPLET", "EMBED", "CANVAS", "BR");
+      "OBJECT", "APPLET", "EMBED", "CANVAS", "SVG", "BR");
 
   private static final Set<String> NON_CONTAINER_TAGS = Set.of(
       "IMG", "INPUT", "TEXTAREA", "SELECT", "HR", "IFRAME",
-      "OBJECT", "APPLET", "EMBED", "CANVAS", "BR",
+      "OBJECT", "APPLET", "EMBED", "CANVAS", "SVG", "BR",
       "SCRIPT", "STYLE", "HEAD", "TITLE", "META", "LINK");
 
   private enum State {

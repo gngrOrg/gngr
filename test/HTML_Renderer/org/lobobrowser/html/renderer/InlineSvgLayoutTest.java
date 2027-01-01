@@ -1,0 +1,381 @@
+/*
+    GNU LESSER GENERAL PUBLIC LICENSE
+    Copyright (C) 2027 gngrOrg
+
+    This library is free software; you can redistribute it and/or
+    modify it under the terms of the GNU Lesser General Public
+    License as published by the Free Software Foundation; either
+    version 2.1 of the License, or (at your option) any later version.
+
+    This library is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    Lesser General Public License for more details.
+
+    You should have received a copy of the GNU Lesser General Public
+    License along with this library; if not, write to the Free Software
+    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ */
+package org.lobobrowser.html.renderer;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Graphics2D;
+import java.awt.Insets;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.StringReader;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
+import org.lobobrowser.html.domimpl.HTMLElementImpl;
+import org.lobobrowser.html.domimpl.HTMLSvgElementImpl;
+import org.lobobrowser.html.domimpl.NodeImpl;
+import org.lobobrowser.html.domimpl.UINode;
+import org.lobobrowser.html.parser.DocumentBuilderImpl;
+import org.lobobrowser.html.parser.InputSourceImpl;
+import org.lobobrowser.html.style.HtmlValues;
+import org.lobobrowser.test.FakeUserAgentContext;
+
+class InlineSvgLayoutTest {
+
+  private static final class StubRenderableContainer implements RenderableContainer {
+    private final int width;
+    private final int height;
+    private Collection<DelayedPair> delayedPairs;
+
+    StubRenderableContainer(final int width, final int height) {
+      this.width = width;
+      this.height = height;
+    }
+
+    @Override
+    public Component addComponent(final Component component) {
+      return component;
+    }
+
+    @Override
+    public void invalidateLayoutUpTree() {
+    }
+
+    @Override
+    public void repaint(final int x, final int y, final int width, final int height) {
+    }
+
+    @Override
+    public void relayout() {
+    }
+
+    @Override
+    public void updateAllWidgetBounds() {
+    }
+
+    @Override
+    public Color getPaintedBackgroundColor() {
+      return null;
+    }
+
+    @Override
+    public Point getGUIPoint(final int x, final int y) {
+      return new Point(x, y);
+    }
+
+    @Override
+    public void focus() {
+    }
+
+    @Override
+    public void addDelayedPair(final DelayedPair pair) {
+      if (this.delayedPairs == null) {
+        this.delayedPairs = new ArrayList<>();
+      }
+      this.delayedPairs.add(pair);
+    }
+
+    @Override
+    public Collection<DelayedPair> getDelayedPairs() {
+      return this.delayedPairs;
+    }
+
+    @Override
+    public RenderableContainer getParentContainer() {
+      return null;
+    }
+
+    @Override
+    public void clearDelayedPairs() {
+      if (this.delayedPairs != null) {
+        this.delayedPairs.clear();
+      }
+    }
+
+    @Override
+    public int getHeight() {
+      return this.height;
+    }
+
+    @Override
+    public int getWidth() {
+      return this.width;
+    }
+
+    @Override
+    public int getX() {
+      return 0;
+    }
+
+    @Override
+    public int getY() {
+      return 0;
+    }
+
+    @Override
+    public Insets getInsets(final boolean hscroll, final boolean vscroll) {
+      return RBlockViewport.ZERO_INSETS;
+    }
+
+    @Override
+    public Insets getInsetsMarginBorder(final boolean hscroll, final boolean vscroll) {
+      return RBlockViewport.ZERO_INSETS;
+    }
+
+    @Override
+    public Rectangle getVisualBounds() {
+      return new Rectangle(0, 0, this.width, this.height);
+    }
+
+    @Override
+    public int getVisualWidth() {
+      return this.width;
+    }
+
+    @Override
+    public int getVisualHeight() {
+      return this.height;
+    }
+
+    @Override
+    public Point translateDescendentPoint(final BoundableRenderable descendent, final int x, final int y) {
+      return new Point(x, y);
+    }
+
+    @Override
+    public Point getOriginRelativeTo(final RCollection bodyLayout) {
+      return new Point(0, 0);
+    }
+
+    @Override
+    public Point getOriginRelativeToAbs(final RCollection bodyLayout) {
+      return new Point(0, 0);
+    }
+  }
+
+  private static final FrameContext STUB_FRAME_CONTEXT = new FrameContext() {
+    @Override
+    public void resetSelection(final RenderableSpot rpoint) {
+    }
+
+    @Override
+    public void expandSelection(final RenderableSpot rpoint) {
+    }
+
+    @Override
+    public void delayedRelayout(final NodeImpl node) {
+    }
+  };
+
+  private static HTMLDocumentImpl parseHtml(final String html) throws Exception {
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(
+        new FakeUserAgentContext().withInternalCSSEnabled(true));
+    final InputSourceImpl is = new InputSourceImpl(new StringReader(html), "http://example.test/svg.html");
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(is);
+    assertNotNull(doc);
+    doc.primeNodeData();
+    return doc;
+  }
+
+  private static RBlock layoutRoot(final HTMLDocumentImpl doc, final int width, final int height) {
+    final FakeUserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final StubRenderableContainer container = new StubRenderableContainer(width, height);
+    final RBlock root = new RBlock(doc, 0, uac, null, STUB_FRAME_CONTEXT, container);
+    root.layout(width, height, false);
+    root.updateWidgetBounds(0, 0);
+    return root;
+  }
+
+  private static BufferedImage paintToImage(final RBlock root, final int width, final int height) {
+    final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+    final Graphics2D g = img.createGraphics();
+    try {
+      g.setClip(0, 0, width, height);
+      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+      root.paint(g);
+    } finally {
+      g.dispose();
+    }
+    return img;
+  }
+
+  @Test
+  void inlineSvgSizesFromAttributesAndPaintsInsideBox() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="s" width="40" height="20" viewBox="0 0 40 20">
+              <rect x="0" y="0" width="40" height="20" fill="#ff0000"/>
+            </svg>
+          </body>
+        </html>
+        """);
+    final RBlock root = layoutRoot(doc, 400, 300);
+    final HTMLSvgElementImpl svgEl = assertInstanceOf(HTMLSvgElementImpl.class, doc.getElementById("s"));
+    final RSvgControl rsvg = assertInstanceOf(RSvgControl.class, svgEl.getUINode());
+
+    final int expW = HtmlValues.scaleToDevicePixels(40);
+    final int expH = HtmlValues.scaleToDevicePixels(20);
+    assertEquals(expW, rsvg.getWidth());
+    assertEquals(expH, rsvg.getHeight());
+    assertTrue(rsvg.isReplacedElement());
+
+    final BufferedImage img = paintToImage(root, 100, 100);
+    assertEquals(new Color(0xff, 0x00, 0x00, 0xff), new Color(img.getRGB(expW / 2, expH / 2), true));
+  }
+
+  @Test
+  void cssRuleOverridesAttributesAndSingleAxisDerivesAspectRatio() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; }
+              #override { width: 100px; height: 60px; }
+              #ratio { width: 80px; }
+            </style>
+          </head>
+          <body>
+            <svg id="override" width="20" height="20" viewBox="0 0 20 20"></svg>
+            <svg id="ratio" viewBox="0 0 100 50"></svg>
+            <svg id="bare"></svg>
+          </body>
+        </html>
+        """);
+    layoutRoot(doc, 800, 600);
+
+    final RSvgControl override = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("override")).getUINode());
+    assertEquals(HtmlValues.scaleToDevicePixels(100), override.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(60), override.getHeight());
+
+    final RSvgControl ratio = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("ratio")).getUINode());
+    assertEquals(HtmlValues.scaleToDevicePixels(80), ratio.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(40), ratio.getHeight());
+
+    final RSvgControl bare = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("bare")).getUINode());
+    assertEquals(HtmlValues.scaleToDevicePixels(300), bare.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(150), bare.getHeight());
+  }
+
+  @Test
+  void displayBlockDisplayNoneAndFlexItemWork() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="blk" style="display: block" width="40" height="20"></svg>
+            <svg id="hidden" style="display: none" width="40" height="20"></svg>
+            <div style="display: flex">
+              <svg id="flexSvg" width="40" height="20"></svg>
+            </div>
+          </body>
+        </html>
+        """);
+    layoutRoot(doc, 400, 300);
+
+    final RSvgControl blk = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("blk")).getUINode());
+    assertEquals(HtmlValues.scaleToDevicePixels(40), blk.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(20), blk.getHeight());
+
+    final UINode hiddenNode = ((HTMLElementImpl) doc.getElementById("hidden")).getUINode();
+    assertNull(hiddenNode);
+
+    final RSvgControl flexSvg = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("flexSvg")).getUINode());
+    assertEquals(HtmlValues.scaleToDevicePixels(40), flexSvg.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(20), flexSvg.getHeight());
+  }
+
+  @Test
+  void currentColorInheritsFromHtmlParentAndPaddingBorderInsetContentBox() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; }
+              #wrap { color: #0000ff; }
+              #s { padding: 10px; border: 4px solid #ff0000; }
+            </style>
+          </head>
+          <body>
+            <div id="wrap">
+              <svg id="s" width="40" height="20" viewBox="0 0 40 20">
+                <rect x="0" y="0" width="40" height="20" fill="currentColor"/>
+              </svg>
+            </div>
+          </body>
+        </html>
+        """);
+    final RBlock root = layoutRoot(doc, 400, 300);
+    final RSvgControl rsvg = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("s")).getUINode());
+
+    final int pad = HtmlValues.scaleToDevicePixels(10);
+    final int bor = HtmlValues.scaleToDevicePixels(4);
+    final int contentW = HtmlValues.scaleToDevicePixels(40);
+    final int contentH = HtmlValues.scaleToDevicePixels(20);
+    final Insets insets = rsvg.getWidgetInsets();
+    assertEquals(pad + bor, insets.left);
+    assertEquals(pad + bor, insets.top);
+    assertEquals(contentW + 2 * (pad + bor), rsvg.getWidth());
+    assertEquals(contentH + 2 * (pad + bor), rsvg.getHeight());
+
+    final BufferedImage img = paintToImage(root, 120, 120);
+    final int cx = pad + bor + contentW / 2;
+    final int cy = pad + bor + contentH / 2;
+    assertEquals(new Color(0x00, 0x00, 0xff, 0xff), new Color(img.getRGB(cx, cy), true));
+  }
+
+  @Test
+  void defaultOverflowHiddenClipsOutsideBoxAndFirstLetterSkipsSvg() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="clip" width="20" height="20" viewBox="0 0 20 20">
+              <rect x="0" y="0" width="60" height="60" fill="#00ff00"/>
+            </svg>
+            <p id="p"><svg width="10" height="10"><title>T</title></svg>Hello</p>
+          </body>
+        </html>
+        """);
+    final RBlock root = layoutRoot(doc, 400, 300);
+    final int boxW = HtmlValues.scaleToDevicePixels(20);
+    final int boxH = HtmlValues.scaleToDevicePixels(20);
+
+    final BufferedImage img = paintToImage(root, 100, 100);
+    assertEquals(new Color(0x00, 0xff, 0x00, 0xff), new Color(img.getRGB(boxW / 2, boxH / 2), true));
+    assertEquals(0, (img.getRGB(boxW + 10, boxH / 2) >>> 24) & 0xFF);
+
+    final HTMLElementImpl p = (HTMLElementImpl) doc.getElementById("p");
+    final FirstLetterLocator.Plan plan = FirstLetterLocator.locate(p, List.of(p), new FakeUserAgentContext());
+    assertNull(plan);
+  }
+}

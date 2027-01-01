@@ -317,4 +317,13 @@ public abstract class HTMLElementBuilder {
 
   }
 
+  public static final class Svg extends HTMLElementBuilder {
+
+    @Override
+    protected HTMLElementImpl build(final String name) {
+      return new HTMLSvgElementImpl(name);
+    }
+
+  }
+
 }

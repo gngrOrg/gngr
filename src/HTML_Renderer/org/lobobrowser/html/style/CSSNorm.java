@@ -166,7 +166,8 @@ public class CSSNorm
         "table {text-align: left}" +
 
         // Adding some new html5 block elements
-        "article, aside, footer, header, hgroup, main, nav, section {display:block}";
+        "article, aside, footer, header, hgroup, main, nav, section {display:block}" +
+        "svg { overflow: hidden; }";
   }
 
   /**

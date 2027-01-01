@@ -321,7 +321,7 @@ final class IntrinsicWidthCalculator {
         el, upperTag, ownerContainer, insidePositionedInline, ucontext, rcontext, frameContext, false);
     final IntrinsicWidths outerIW = new IntrinsicWidths(outerW, outerW);
 
-    final boolean usesAlignAttr = !"HR".equals(upperTag) && !"CANVAS".equals(upperTag);
+    final boolean usesAlignAttr = !"HR".equals(upperTag) && !"CANVAS".equals(upperTag) && !"SVG".equals(upperTag);
     final int floatVal = resolveFloat(el, rs, usesAlignAttr);
     if (floatVal != RenderState.FLOAT_NONE) {
       acc.addFloat(outerIW, floatVal == RenderState.FLOAT_LEFT, rs.getClear());
