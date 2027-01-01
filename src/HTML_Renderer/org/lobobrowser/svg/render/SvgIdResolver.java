@@ -24,6 +24,7 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.svg.parse.SvgDom;
+import org.w3c.dom.DOMException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -95,12 +96,16 @@ public final class SvgIdResolver {
     if (xlinkAttr != null) {
       return xlinkAttr;
     }
-    final String xlinkNs = element.getAttributeNS(XLINK_NS, "href");
-    if (xlinkNs != null) {
-      final String trimmed = xlinkNs.trim();
-      if (!trimmed.isEmpty()) {
-        return trimmed;
+    try {
+      final String xlinkNs = element.getAttributeNS(XLINK_NS, "href");
+      if (xlinkNs != null) {
+        final String trimmed = xlinkNs.trim();
+        if (!trimmed.isEmpty()) {
+          return trimmed;
+        }
       }
+    } catch (final DOMException ignored) {
+      // Non-namespace DOM implementations (e.g. HTMLDocumentImpl) throw NOT_SUPPORTED_ERR.
     }
     return null;
   }

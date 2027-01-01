@@ -378,4 +378,88 @@ class InlineSvgLayoutTest {
     final FirstLetterLocator.Plan plan = FirstLetterLocator.locate(p, List.of(p), new FakeUserAgentContext());
     assertNull(plan);
   }
+
+  @Test
+  void stylesheetRulesVarsImportantAndNestedSvgStyleCascadeProperly() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; }
+              :root { --accent: #ff00ff; }
+              .box { fill: #00ff00; stroke: #0000ff; stroke-width: 4; }
+              svg > g .inner { fill: var(--accent); }
+              #imp { fill: #00ff00 !important; }
+              #norm { fill: #00ff00; }
+            </style>
+          </head>
+          <body>
+            <svg width="100" height="40" viewBox="0 0 100 40">
+              <style>.nested { fill: #008000; }</style>
+              <rect class="box" x="0" y="0" width="20" height="20" fill="#ff0000"/>
+              <g><rect class="inner" x="20" y="0" width="20" height="20"/></g>
+              <rect id="imp" x="40" y="0" width="20" height="20" style="fill: #ff0000" fill="#0000ff"/>
+              <rect id="norm" x="60" y="0" width="20" height="20" style="fill: #ff0000" fill="#0000ff"/>
+              <rect class="nested" x="80" y="0" width="20" height="20"/>
+            </svg>
+          </body>
+        </html>
+        """);
+    final RBlock root = layoutRoot(doc, 200, 100);
+    final BufferedImage img = paintToImage(root, 100, 50);
+
+    final int h = HtmlValues.scaleToDevicePixels(40);
+    final int cy = Math.max(1, h / 4);
+    assertEquals(new Color(0x00, 0xff, 0x00, 0xff), new Color(img.getRGB(HtmlValues.scaleToDevicePixels(10), cy), true));
+    assertEquals(new Color(0xff, 0x00, 0xff, 0xff), new Color(img.getRGB(HtmlValues.scaleToDevicePixels(30), cy), true));
+    // !important stylesheet rule beats inline style.
+    assertEquals(new Color(0x00, 0xff, 0x00, 0xff), new Color(img.getRGB(HtmlValues.scaleToDevicePixels(50), cy), true));
+    // Inline style beats normal stylesheet rule.
+    assertEquals(new Color(0xff, 0x00, 0x00, 0xff), new Color(img.getRGB(HtmlValues.scaleToDevicePixels(70), cy), true));
+    // Nested <style> inside <svg>.
+    assertEquals(new Color(0x00, 0x80, 0x00, 0xff), new Color(img.getRGB(HtmlValues.scaleToDevicePixels(90), cy), true));
+  }
+
+  @Test
+  void htmlCrossSvgSpriteWithCssStyledGradientStopsClipAndMask() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; }
+              .stop1 { stop-color: #ff0000; }
+              .stop2 { stop-color: #ff0000; }
+              .sp-fill { fill: url(#grad); }
+            </style>
+          </head>
+          <body>
+            <svg style="display: none">
+              <defs>
+                <linearGradient id="grad">
+                  <stop class="stop1" offset="0%"/>
+                  <stop class="stop2" offset="100%"/>
+                </linearGradient>
+                <symbol id="sp" viewBox="0 0 20 20">
+                  <rect class="sp-fill" x="0" y="0" width="20" height="20"/>
+                </symbol>
+                <clipPath id="halfClip">
+                  <rect x="0" y="0" width="20" height="40"/>
+                </clipPath>
+              </defs>
+            </svg>
+            <svg width="40" height="40" viewBox="0 0 40 40">
+              <use href="#sp" width="40" height="40" clip-path="url(#halfClip)"/>
+            </svg>
+          </body>
+        </html>
+        """);
+    final RBlock root = layoutRoot(doc, 100, 100);
+    final BufferedImage img = paintToImage(root, 60, 60);
+
+    final int leftX = HtmlValues.scaleToDevicePixels(10);
+    final int rightX = HtmlValues.scaleToDevicePixels(30);
+    final int midY = HtmlValues.scaleToDevicePixels(20);
+    assertEquals(new Color(0xff, 0x00, 0x00, 0xff), new Color(img.getRGB(leftX, midY), true));
+    assertEquals(0, (img.getRGB(rightX, midY) >>> 24) & 0xFF);
+  }
 }

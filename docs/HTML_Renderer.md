@@ -16,7 +16,7 @@ Prefix shorthand: o.l. = org.lobobrowser., o.l.h. = org.lobobrowser.html.. (org/
 | o.l.h.gui | 6 | Swing host components: HtmlPanel, HtmlBlockPanel, FrameSetPanel, DocumentNotification, selection events |
 | o.l.h.js | 18 | Browser JS runtime: Window (+ JSScheduler), Executor, EventTargetManager, Event, XMLHttpRequest, JSURL (URL), URLSearchParams, Location, History, Navigator, Screen, Storage, Rhino security controllers |
 | o.l.js | 11 | Generic Java↔Rhino reflection bridge: JavaScript, JavaObjectWrapper, JavaClassWrapper, JavaFunctionObject, JavaConstructorObject, ScriptableDelegate, @HideFromJS |
-| o.l.svg (+ .parse, .render) | 15 | Pure Java2D inline SVG engine (zero reverse dep on o.l.h.*): SvgHostContext, SvgSizing, SvgRenderer, value/geometry parsers (SvgDom, SvgNumberScanner, SvgLengthParser, SvgViewBox, SvgTransformParser, SvgPointsParser, SvgPathParser, SvgColorParser, SvgInlineStyleParser), SvgStyle, SvgShapeBuilder, SvgPainter |
+| o.l.svg (+ .parse, .render) | 18 | Pure Java2D inline SVG engine (zero reverse dep on o.l.h.*): SvgHostContext, SvgSizing, SvgRenderer, value/geometry parsers (SvgDom, SvgNumberScanner, SvgLengthParser, SvgViewBox, SvgTransformParser, SvgPointsParser, SvgPathParser, SvgColorParser, SvgInlineStyleParser), SvgStyle, SvgShapeBuilder, SvgIdResolver, SvgGradientBuilder, SvgClipMask, SvgPainter |
 
 **External dependencies:**
 - Internal modules: o.l.ua.{UserAgentContext,NetworkRequest,ImageResponse}, o.l.util.*, o.l.main.DefferedLayoutSupport, o.l.request.DomainValidation, co.uproot.css.domimpl.{JStyleSheetWrapper,StyleSheetBridge}
@@ -211,4 +211,4 @@ Renderable
 | Click/hover/form events | html/renderer/HtmlController.java, html/js/EventTargetManager.java, Event.java |
 | JS runtime, timers, XHR, Rhino sandbox | html/js/Window.java, Executor.java, PolicySecurityController.java, XMLHttpRequest.java, JSURL.java, URLSearchParams.java |
 | Exposing/hiding Java methods to JS | js/JavaClassWrapper.java, JavaObjectWrapper.java, JavaScript.java, HideFromJS.java |
-| Inline SVG parsing, sizing & rendering | svg/SvgRenderer.java, SvgSizing.java, SvgHostContext.java, svg/parse/*, svg/render/*, html/domimpl/HTMLSvgElementImpl.java, html/renderer/{HtmlSvgHostContext,SvgControl,RSvgControl}.java |
+| Inline SVG parsing, sizing & rendering | svg/SvgRenderer.java, SvgSizing.java, SvgHostContext.java, svg/parse/*, svg/render/*, html/style/SvgCssCascade.java, html/domimpl/HTMLSvgElementImpl.java, html/renderer/{HtmlSvgHostContext,SvgControl,RSvgControl}.java |

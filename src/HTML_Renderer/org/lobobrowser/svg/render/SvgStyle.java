@@ -171,38 +171,38 @@ public final class SvgStyle {
     final double hostRootFontSize = effectiveHost.getRootFontSize();
     final double newRootFontSize = hostRootFontSize > 0.0 ? hostRootFontSize : this.rootFontSize;
 
-    // color: inline style > host declared CSS color > color attribute > parent.
+    // color: host declared CSS color > inline style > color attribute > parent.
     final Color newColor = resolveColorProperty(element, inline, effectiveHost, this.color);
 
-    // display (non-inherited): inline style > host CSS display:none > attribute.
+    // display (non-inherited): host CSS display:none > inline style > attribute.
     final boolean newDisplayNone = resolveDisplayNone(element, inline, effectiveHost);
 
-    // visibility (inherited): inline style > host declared CSS visibility > attribute > parent.
+    // visibility (inherited): host declared CSS visibility > inline style > attribute > parent.
     final boolean newVisible = resolveVisible(element, inline, effectiveHost, this.visible);
 
-    // opacity (non-inherited): inline style > host declared CSS opacity > attribute > 1.0.
+    // opacity (non-inherited): host declared CSS opacity > inline style > attribute > 1.0.
     final double newOpacity = resolveOpacity(element, inline, effectiveHost);
 
-    final PaintValue newFill = resolvePaint(element, inline, "fill", this.fill);
-    final double newFillOpacity = resolveClampedOpacity(element, inline, "fill-opacity", this.fillOpacity);
-    final int newFillRule = resolveFillRule(element, inline, this.fillRule);
+    final PaintValue newFill = resolvePaint(element, inline, effectiveHost, "fill", this.fill);
+    final double newFillOpacity = resolveClampedOpacity(element, inline, effectiveHost, "fill-opacity", this.fillOpacity);
+    final int newFillRule = resolveFillRule(element, inline, effectiveHost, this.fillRule);
 
-    final PaintValue newStroke = resolvePaint(element, inline, "stroke", this.stroke);
-    final double newStrokeOpacity = resolveClampedOpacity(element, inline, "stroke-opacity", this.strokeOpacity);
+    final PaintValue newStroke = resolvePaint(element, inline, effectiveHost, "stroke", this.stroke);
+    final double newStrokeOpacity = resolveClampedOpacity(element, inline, effectiveHost, "stroke-opacity", this.strokeOpacity);
     final double newStrokeWidth = resolveNonNegativeLength(
-        element, inline, "stroke-width", diag, newFontSize, newRootFontSize, this.strokeWidth);
-    final int newLineCap = resolveLineCap(element, inline, this.strokeLineCap);
-    final int newLineJoin = resolveLineJoin(element, inline, this.strokeLineJoin);
-    final float newMiterLimit = resolveMiterLimit(element, inline, this.strokeMiterLimit);
+        element, inline, effectiveHost, "stroke-width", diag, newFontSize, newRootFontSize, this.strokeWidth);
+    final int newLineCap = resolveLineCap(element, inline, effectiveHost, this.strokeLineCap);
+    final int newLineJoin = resolveLineJoin(element, inline, effectiveHost, this.strokeLineJoin);
+    final float newMiterLimit = resolveMiterLimit(element, inline, effectiveHost, this.strokeMiterLimit);
     final float @Nullable [] newDashArray = resolveDashArray(
-        element, inline, diag, newFontSize, newRootFontSize, this.strokeDashArray);
+        element, inline, effectiveHost, diag, newFontSize, newRootFontSize, this.strokeDashArray);
     final float newDashOffset = resolveDashOffset(
-        element, inline, diag, newFontSize, newRootFontSize, this.strokeDashOffset);
+        element, inline, effectiveHost, diag, newFontSize, newRootFontSize, this.strokeDashOffset);
 
-    final int newClipRule = resolveRule(element, inline, "clip-rule", this.clipRule);
-    final @Nullable String newClipPathId = resolveRefId(element, inline, "clip-path");
-    final @Nullable String newMaskId = resolveRefId(element, inline, "mask");
-    final boolean newMaskTypeAlpha = resolveMaskTypeAlpha(element, inline);
+    final int newClipRule = resolveRule(element, inline, effectiveHost, "clip-rule", this.clipRule);
+    final @Nullable String newClipPathId = resolveRefId(element, inline, effectiveHost, "clip-path");
+    final @Nullable String newMaskId = resolveRefId(element, inline, effectiveHost, "mask");
+    final boolean newMaskTypeAlpha = resolveMaskTypeAlpha(element, inline, effectiveHost);
 
     return new SvgStyle(
         newColor,
@@ -407,6 +407,10 @@ public final class SvgStyle {
       final Map<String, String> inline,
       final SvgHostContext host,
       final Color inherited) {
+    final Color cssColor = host.getDeclaredCssColor(element);
+    if (cssColor != null) {
+      return cssColor;
+    }
     final String inlineVal = inline.get("color");
     if (inlineVal != null) {
       final String lower = inlineVal.trim().toLowerCase(Locale.ROOT);
@@ -417,10 +421,6 @@ public final class SvgStyle {
       if (parsed != null) {
         return parsed;
       }
-    }
-    final Color cssColor = host.getDeclaredCssColor(element);
-    if (cssColor != null) {
-      return cssColor;
     }
     final String attrVal = SvgDom.getNonBlankAttribute(element, "color");
     if (attrVal != null) {
@@ -440,15 +440,15 @@ public final class SvgStyle {
       final Element element,
       final Map<String, String> inline,
       final SvgHostContext host) {
+    if (host.isDisplayNone(element)) {
+      return true;
+    }
     final String inlineVal = inline.get("display");
     if (inlineVal != null) {
       final String lower = inlineVal.trim().toLowerCase(Locale.ROOT);
       if (!lower.isEmpty()) {
         return "none".equals(lower);
       }
-    }
-    if (host.isDisplayNone(element)) {
-      return true;
     }
     final String attrVal = SvgDom.getNonBlankAttribute(element, "display");
     return attrVal != null && "none".equalsIgnoreCase(attrVal);
@@ -459,16 +459,16 @@ public final class SvgStyle {
       final Map<String, String> inline,
       final SvgHostContext host,
       final boolean inherited) {
+    final Boolean cssVisible = host.isVisible(element);
+    if (cssVisible != null) {
+      return cssVisible;
+    }
     final String inlineVal = inline.get("visibility");
     if (inlineVal != null) {
       final Boolean parsed = parseVisibility(inlineVal, inherited);
       if (parsed != null) {
         return parsed;
       }
-    }
-    final Boolean cssVisible = host.isVisible(element);
-    if (cssVisible != null) {
-      return cssVisible;
     }
     final String attrVal = SvgDom.getNonBlankAttribute(element, "visibility");
     if (attrVal != null) {
@@ -493,16 +493,16 @@ public final class SvgStyle {
       final Element element,
       final Map<String, String> inline,
       final SvgHostContext host) {
+    final Double cssOpacity = host.getDeclaredOpacity(element);
+    if (cssOpacity != null && Double.isFinite(cssOpacity)) {
+      return Math.max(0.0, Math.min(1.0, cssOpacity));
+    }
     final String inlineVal = inline.get("opacity");
     if (inlineVal != null) {
       final double parsed = SvgLengthParser.parseOpacity(inlineVal, Double.NaN);
       if (Double.isFinite(parsed)) {
         return parsed;
       }
-    }
-    final Double cssOpacity = host.getDeclaredOpacity(element);
-    if (cssOpacity != null && Double.isFinite(cssOpacity)) {
-      return Math.max(0.0, Math.min(1.0, cssOpacity));
     }
     final String attrVal = SvgDom.getNonBlankAttribute(element, "opacity");
     if (attrVal != null) {
@@ -517,9 +517,10 @@ public final class SvgStyle {
   private static PaintValue resolvePaint(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName,
       final PaintValue inherited) {
-    final String raw = getPropertyValue(element, inline, propName);
+    final String raw = getPropertyValue(element, inline, host, propName);
     if (raw == null) {
       return inherited;
     }
@@ -533,9 +534,10 @@ public final class SvgStyle {
   private static double resolveClampedOpacity(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName,
       final double inherited) {
-    final String raw = getPropertyValue(element, inline, propName);
+    final String raw = getPropertyValue(element, inline, host, propName);
     if (raw == null || "inherit".equalsIgnoreCase(raw)) {
       return inherited;
     }
@@ -545,16 +547,18 @@ public final class SvgStyle {
   private static int resolveFillRule(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final int inherited) {
-    return resolveRule(element, inline, "fill-rule", inherited);
+    return resolveRule(element, inline, host, "fill-rule", inherited);
   }
 
   private static int resolveRule(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName,
       final int inherited) {
-    final String raw = getPropertyValue(element, inline, propName);
+    final String raw = getPropertyValue(element, inline, host, propName);
     if (raw == null) {
       return inherited;
     }
@@ -569,8 +573,9 @@ public final class SvgStyle {
   private static @Nullable String resolveRefId(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName) {
-    final String raw = getPropertyValue(element, inline, propName);
+    final String raw = getPropertyValue(element, inline, host, propName);
     if (raw == null || "none".equalsIgnoreCase(raw)) {
       return null;
     }
@@ -579,20 +584,22 @@ public final class SvgStyle {
 
   private static boolean resolveMaskTypeAlpha(
       final Element element,
-      final Map<String, String> inline) {
-    final String raw = getPropertyValue(element, inline, "mask-type");
+      final Map<String, String> inline,
+      final SvgHostContext host) {
+    final String raw = getPropertyValue(element, inline, host, "mask-type");
     return raw != null && "alpha".equalsIgnoreCase(raw);
   }
 
   private static double resolveNonNegativeLength(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName,
       final double referenceSize,
       final double fontSize,
       final double rootFontSize,
       final double inherited) {
-    final String raw = getPropertyValue(element, inline, propName);
+    final String raw = getPropertyValue(element, inline, host, propName);
     if (raw == null || "inherit".equalsIgnoreCase(raw)) {
       return inherited;
     }
@@ -606,8 +613,9 @@ public final class SvgStyle {
   private static int resolveLineCap(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final int inherited) {
-    final String raw = getPropertyValue(element, inline, "stroke-linecap");
+    final String raw = getPropertyValue(element, inline, host, "stroke-linecap");
     if (raw == null) {
       return inherited;
     }
@@ -623,8 +631,9 @@ public final class SvgStyle {
   private static int resolveLineJoin(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final int inherited) {
-    final String raw = getPropertyValue(element, inline, "stroke-linejoin");
+    final String raw = getPropertyValue(element, inline, host, "stroke-linejoin");
     if (raw == null) {
       return inherited;
     }
@@ -640,8 +649,9 @@ public final class SvgStyle {
   private static float resolveMiterLimit(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final float inherited) {
-    final String raw = getPropertyValue(element, inline, "stroke-miterlimit");
+    final String raw = getPropertyValue(element, inline, host, "stroke-miterlimit");
     if (raw == null || "inherit".equalsIgnoreCase(raw)) {
       return inherited;
     }
@@ -655,11 +665,12 @@ public final class SvgStyle {
   private static float @Nullable [] resolveDashArray(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final double referenceSize,
       final double fontSize,
       final double rootFontSize,
       final float @Nullable [] inherited) {
-    final String raw = getPropertyValue(element, inline, "stroke-dasharray");
+    final String raw = getPropertyValue(element, inline, host, "stroke-dasharray");
     if (raw == null || "inherit".equalsIgnoreCase(raw)) {
       return inherited;
     }
@@ -700,11 +711,12 @@ public final class SvgStyle {
   private static float resolveDashOffset(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final double referenceSize,
       final double fontSize,
       final double rootFontSize,
       final float inherited) {
-    final String raw = getPropertyValue(element, inline, "stroke-dashoffset");
+    final String raw = getPropertyValue(element, inline, host, "stroke-dashoffset");
     if (raw == null || "inherit".equalsIgnoreCase(raw)) {
       return inherited;
     }
@@ -715,7 +727,12 @@ public final class SvgStyle {
   private static @Nullable String getPropertyValue(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName) {
+    final String cssVal = host.getDeclaredCssProperty(element, propName);
+    if (cssVal != null && !cssVal.isBlank()) {
+      return cssVal.trim();
+    }
     final String inlineVal = inline.get(propName);
     if (inlineVal != null && !inlineVal.isBlank()) {
       return inlineVal.trim();

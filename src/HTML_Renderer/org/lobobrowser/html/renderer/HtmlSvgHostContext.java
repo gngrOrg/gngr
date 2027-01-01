@@ -153,4 +153,12 @@ final class HtmlSvgHostContext implements SvgHostContext {
     }
     return false;
   }
+
+  @Override
+  public @Nullable String getDeclaredCssProperty(final Element element, final String propertyName) {
+    if (element instanceof HTMLElementImpl el) {
+      return el.getDeclaredSvgCssProperty(propertyName);
+    }
+    return null;
+  }
 }

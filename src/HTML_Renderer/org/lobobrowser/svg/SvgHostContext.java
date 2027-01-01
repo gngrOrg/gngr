@@ -133,4 +133,14 @@ public interface SvgHostContext {
    * explicitly {@code visible}.
    */
   boolean isOverflowVisible(Element element);
+
+  /**
+   * Returns a cascaded CSS property value for an SVG presentation property
+   * (such as {@code fill}, {@code stroke}, {@code clip-path}, or {@code mask})
+   * declared on {@code element} via stylesheets or inline styles, or
+   * {@code null} when absent.
+   */
+  default @Nullable String getDeclaredCssProperty(final Element element, final String propertyName) {
+    return null;
+  }
 }

@@ -244,10 +244,10 @@ public final class SvgGradientBuilder {
       final Map<String, String> inline = SvgInlineStyleParser.parse(SvgDom.getAttribute(stopEl, "style"));
       final Color stopCurrentColor = resolveEffectiveColor(stopEl, inline, host, gradientColor);
 
-      final String colorSpec = getProperty(stopEl, inline, "stop-color");
+      final String colorSpec = getProperty(stopEl, inline, host, "stop-color");
       final Color baseColor = resolveStopColor(colorSpec, stopCurrentColor);
 
-      final String opacitySpec = getProperty(stopEl, inline, "stop-opacity");
+      final String opacitySpec = getProperty(stopEl, inline, host, "stop-opacity");
       final double stopOpacity = SvgLengthParser.parseOpacity(opacitySpec, 1.0);
       final int alpha = (int) Math.round(baseColor.getAlpha() * stopOpacity * Math.max(0.0, Math.min(1.0, paintOpacity)));
       final int clampedAlpha = Math.max(0, Math.min(255, alpha));
@@ -283,6 +283,10 @@ public final class SvgGradientBuilder {
       final Map<String, String> inline,
       final SvgHostContext host,
       final Color fallback) {
+    final Color cssColor = host.getDeclaredCssColor(element);
+    if (cssColor != null) {
+      return cssColor;
+    }
     final String inlineColor = inline.get("color");
     if (inlineColor != null) {
       final String lower = inlineColor.trim().toLowerCase(Locale.ROOT);
@@ -293,10 +297,6 @@ public final class SvgGradientBuilder {
       if (parsed != null) {
         return parsed;
       }
-    }
-    final Color cssColor = host.getDeclaredCssColor(element);
-    if (cssColor != null) {
-      return cssColor;
     }
     final String attrColor = SvgDom.getNonBlankAttribute(element, "color");
     if (attrColor != null) {
@@ -315,7 +315,12 @@ public final class SvgGradientBuilder {
   private static @Nullable String getProperty(
       final Element element,
       final Map<String, String> inline,
+      final SvgHostContext host,
       final String propName) {
+    final String cssVal = host.getDeclaredCssProperty(element, propName);
+    if (cssVal != null && !cssVal.isBlank()) {
+      return cssVal.trim();
+    }
     final String inlineVal = inline.get(propName);
     if (inlineVal != null && !inlineVal.isBlank()) {
       return inlineVal.trim();

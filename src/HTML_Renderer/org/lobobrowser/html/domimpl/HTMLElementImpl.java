@@ -38,6 +38,7 @@ import java.util.StringTokenizer;
 import java.util.logging.Level;
 
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.FormInput;
 import org.lobobrowser.html.parser.HtmlParser;
 import org.lobobrowser.html.style.CSS2PropertiesContext;
@@ -48,6 +49,7 @@ import org.lobobrowser.html.style.LocalJStyleProperties;
 import org.lobobrowser.html.style.RenderState;
 import org.lobobrowser.html.style.StyleElements;
 import org.lobobrowser.html.style.StyleSheetRenderState;
+import org.lobobrowser.html.style.SvgCssCascade;
 import org.lobobrowser.js.HideFromJS;
 import org.lobobrowser.util.Strings;
 import org.w3c.css.sac.InputSource;
@@ -113,6 +115,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
 
       this.currentStyle = null;
       this.cachedNodeData = null;
+      this.cachedSvgCssProperties = null;
       this.cachedFirstLetterRules = null;
       this.cachedFirstLetterState = FIRST_LETTER_UNKNOWN;
       this.beforeNode = null;
@@ -142,6 +145,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
       this.currentStyle = null;
       this.cachedRules = null;
       this.cachedNodeData = null;
+      this.cachedSvgCssProperties = null;
       this.cachedHasHoverRule = false;
       this.cachedHasAncestorHoverRule = false;
       this.cachedFirstLetterRules = null;
@@ -198,6 +202,7 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   private static final byte FIRST_LETTER_ACTIVE = 2;
 
   private NodeData cachedNodeData = null;
+  private volatile Map<String, String> cachedSvgCssProperties = null;
   private volatile OrderedRule[] cachedRules = null;
   private volatile OrderedRule[] cachedFirstLetterRules = null;
   private volatile byte cachedFirstLetterState = FIRST_LETTER_UNKNOWN;
@@ -363,6 +368,27 @@ public class HTMLElementImpl extends ElementImpl implements HTMLElement, CSS2Pro
   @HideFromJS
   public NodeData getResolvedNodeData() {
     return getNodeData(null);
+  }
+
+  /**
+   * Returns a cascaded stylesheet/inline SVG presentation property value for
+   * this element, or {@code null} when absent.
+   */
+  @HideFromJS
+  public @Nullable String getDeclaredSvgCssProperty(final String propertyName) {
+    synchronized (this.treeLock) {
+      synchronized (this) {
+        Map<String, String> svgProps = this.cachedSvgCssProperties;
+        if (svgProps == null) {
+          final NodeData nodeData = getNodeData(null);
+          final HTMLDocumentImpl doc = (HTMLDocumentImpl) this.document;
+          svgProps = SvgCssCascade.compute(
+              this, this.cachedRules, doc.getMatcher(), elementMatchCondition, nodeData.getCustomProperties());
+          this.cachedSvgCssProperties = svgProps;
+        }
+        return svgProps.get(propertyName);
+      }
+    }
   }
 
   private static GeneratedElement setupGeneratedNode(final HTMLDocumentImpl doc, final NodeData nodeData, final Selector.PseudoElementType decl, final OrderedRule[] rules, final HTMLElementImpl elem) {
