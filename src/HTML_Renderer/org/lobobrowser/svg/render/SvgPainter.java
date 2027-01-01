@@ -20,8 +20,8 @@ package org.lobobrowser.svg.render;
 
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
-import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.Paint;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.NoninvertibleTransformException;
@@ -32,6 +32,8 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.svg.SvgHostContext;
 import org.lobobrowser.svg.SvgSizing;
+import org.lobobrowser.svg.parse.SvgColorParser.Kind;
+import org.lobobrowser.svg.parse.SvgColorParser.PaintValue;
 import org.lobobrowser.svg.parse.SvgDom;
 import org.lobobrowser.svg.parse.SvgLengthParser;
 import org.lobobrowser.svg.parse.SvgTransformParser;
@@ -60,18 +62,19 @@ public final class SvgPainter {
       double vpUserW,
       double vpUserH,
       SvgHostContext host,
+      SvgIdResolver resolver,
       int depth) {
 
     PaintFrame withNextDepth() {
-      return new PaintFrame(this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH, this.host, this.depth + 1);
+      return new PaintFrame(this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH, this.host, this.resolver, this.depth + 1);
     }
 
     PaintFrame withViewport(final double userW, final double userH) {
-      return new PaintFrame(this.rootBaseTx, this.bufW, this.bufH, userW, userH, this.host, this.depth + 1);
+      return new PaintFrame(this.rootBaseTx, this.bufW, this.bufH, userW, userH, this.host, this.resolver, this.depth + 1);
     }
 
     PaintFrame forOffscreenBuffer() {
-      return new PaintFrame(new AffineTransform(), this.bufW, this.bufH, this.vpUserW, this.vpUserH, this.host, this.depth);
+      return new PaintFrame(new AffineTransform(), this.bufW, this.bufH, this.vpUserW, this.vpUserH, this.host, this.resolver, this.depth);
     }
   }
 
@@ -124,7 +127,8 @@ public final class SvgPainter {
       final AffineTransform rootBaseTx = g2.getTransform();
       final int bufW = Math.min(MAX_OFFSCREEN_DIM, Math.max(1, (int) Math.ceil(viewportWidthDevicePx)));
       final int bufH = Math.min(MAX_OFFSCREEN_DIM, Math.max(1, (int) Math.ceil(viewportHeightDevicePx)));
-      final PaintFrame frame = new PaintFrame(rootBaseTx, bufW, bufH, vpUserW, vpUserH, effectiveHost, 0);
+      final SvgIdResolver resolver = new SvgIdResolver(svgRoot);
+      final PaintFrame frame = new PaintFrame(rootBaseTx, bufW, bufH, vpUserW, vpUserH, effectiveHost, resolver, 0);
 
       if (rootStyle.opacity() < 1.0) {
         paintWithGroupOpacity(g2, frame, vpTx, rootStyle.opacity(),
@@ -293,46 +297,68 @@ public final class SvgPainter {
       return;
     }
 
-    final Color fillColor = "line".equals(tag) ? null : style.resolveFillColor();
-    final Color strokeColor = style.resolveStrokeColor();
-    final BasicStroke stroke = strokeColor == null ? null : style.createStroke();
-    if (fillColor == null && (strokeColor == null || stroke == null)) {
+    final Paint fillPaint = "line".equals(tag) ? null : resolvePaint(style.fill(), style.fillOpacity(), shape, style, frame);
+    final Paint strokePaint = resolvePaint(style.stroke(), style.strokeOpacity(), shape, style, frame);
+    final BasicStroke stroke = strokePaint == null ? null : style.createStroke();
+    if (fillPaint == null && (strokePaint == null || stroke == null)) {
       return;
     }
 
     final Graphics2D g2 = (Graphics2D) g.create();
     try {
       applyTransform(g2, element);
-      if (style.opacity() < 1.0 && fillColor != null && strokeColor != null && stroke != null) {
+      if (style.opacity() < 1.0 && fillPaint != null && strokePaint != null && stroke != null) {
         final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
         if (localTx == null) {
           return;
         }
         paintWithGroupOpacity(g2, frame, localTx, style.opacity(),
-            (offG, offFrame) -> drawFillAndStroke(offG, shape, fillColor, strokeColor, stroke));
+            (offG, offFrame) -> drawFillAndStroke(offG, shape, fillPaint, strokePaint, stroke));
       } else {
         if (style.opacity() < 1.0) {
           g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) style.opacity()));
         }
-        drawFillAndStroke(g2, shape, fillColor, strokeColor, stroke);
+        drawFillAndStroke(g2, shape, fillPaint, strokePaint, stroke);
       }
     } finally {
       g2.dispose();
     }
   }
 
+  private static @Nullable Paint resolvePaint(
+      final PaintValue paintValue,
+      final double paintOpacity,
+      final Shape shape,
+      final SvgStyle style,
+      final PaintFrame frame) {
+    if (paintValue.kind() == Kind.URL) {
+      final Element target = frame.resolver().resolveById(paintValue.urlId());
+      if (target != null) {
+        final String targetTag = SvgDom.localTagName(target);
+        if ("lineargradient".equals(targetTag) || "radialgradient".equals(targetTag)) {
+          return SvgGradientBuilder.buildPaint(
+              target, frame.resolver(), frame.host(), style, paintOpacity,
+              shape.getBounds2D(), frame.vpUserW(), frame.vpUserH());
+        }
+      }
+      final PaintValue fallback = paintValue.fallback();
+      return fallback == null ? null : style.resolvePaintColor(fallback, paintOpacity);
+    }
+    return style.resolvePaintColor(paintValue, paintOpacity);
+  }
+
   private static void drawFillAndStroke(
       final Graphics2D g,
       final Shape shape,
-      final @Nullable Color fillColor,
-      final @Nullable Color strokeColor,
+      final @Nullable Paint fillPaint,
+      final @Nullable Paint strokePaint,
       final @Nullable BasicStroke stroke) {
-    if (fillColor != null) {
-      g.setColor(fillColor);
+    if (fillPaint != null) {
+      g.setPaint(fillPaint);
       g.fill(shape);
     }
-    if (strokeColor != null && stroke != null) {
-      g.setColor(strokeColor);
+    if (strokePaint != null && stroke != null) {
+      g.setPaint(strokePaint);
       g.setStroke(stroke);
       g.draw(shape);
     }

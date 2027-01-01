@@ -34,16 +34,25 @@ public final class SvgColorParser {
     NONE,
     CURRENT_COLOR,
     INHERIT,
-    COLOR
+    COLOR,
+    URL
   }
 
-  public record PaintValue(Kind kind, @Nullable Color color) {
-    public static final PaintValue NONE = new PaintValue(Kind.NONE, null);
-    public static final PaintValue CURRENT_COLOR = new PaintValue(Kind.CURRENT_COLOR, null);
-    public static final PaintValue INHERIT = new PaintValue(Kind.INHERIT, null);
+  public record PaintValue(
+      Kind kind,
+      @Nullable Color color,
+      @Nullable String urlId,
+      @Nullable PaintValue fallback) {
+    public static final PaintValue NONE = new PaintValue(Kind.NONE, null, null, null);
+    public static final PaintValue CURRENT_COLOR = new PaintValue(Kind.CURRENT_COLOR, null, null, null);
+    public static final PaintValue INHERIT = new PaintValue(Kind.INHERIT, null, null, null);
 
     public static PaintValue ofColor(final Color color) {
-      return new PaintValue(Kind.COLOR, color);
+      return new PaintValue(Kind.COLOR, color, null, null);
+    }
+
+    public static PaintValue ofUrl(final String urlId, final @Nullable PaintValue fallback) {
+      return new PaintValue(Kind.URL, null, urlId, fallback);
     }
   }
 
@@ -51,9 +60,8 @@ public final class SvgColorParser {
   }
 
   /**
-   * Parses an SVG paint value ({@code fill} / {@code stroke}). Unimplemented
-   * {@code url(...)} paint servers degrade gracefully to their fallback paint
-   * or {@link PaintValue#NONE}.
+   * Parses an SVG paint value ({@code fill} / {@code stroke}), retaining
+   * {@code url(#id)} fragment references and optional fallback paints.
    */
   public static @Nullable PaintValue parsePaint(final @Nullable String raw) {
     if (raw == null) {
@@ -78,16 +86,38 @@ public final class SvgColorParser {
       if (closeParen < 0) {
         return null;
       }
-      final String fallback = trimmed.substring(closeParen + 1).trim();
-      if (fallback.isEmpty() || fallback.toLowerCase(Locale.ROOT).startsWith("url(")) {
-        return PaintValue.NONE;
+      final String inner = unquote(trimmed.substring(4, closeParen).trim());
+      final int hash = inner.indexOf('#');
+      final String urlId = hash >= 0 ? inner.substring(hash + 1).trim() : "";
+
+      final String fallbackText = trimmed.substring(closeParen + 1).trim();
+      final PaintValue fallback;
+      if (!fallbackText.isEmpty() && !fallbackText.toLowerCase(Locale.ROOT).startsWith("url(")) {
+        fallback = parsePaint(fallbackText);
+      } else {
+        fallback = null;
       }
-      final PaintValue parsedFallback = parsePaint(fallback);
-      return parsedFallback == null ? PaintValue.NONE : parsedFallback;
+
+      if (!urlId.isEmpty()) {
+        return PaintValue.ofUrl(urlId, fallback);
+      }
+      return fallback != null ? fallback : PaintValue.NONE;
     }
 
     final Color color = parseColor(trimmed);
     return color == null ? null : PaintValue.ofColor(color);
+  }
+
+  private static String unquote(final String value) {
+    final int len = value.length();
+    if (len >= 2) {
+      final char first = value.charAt(0);
+      final char last = value.charAt(len - 1);
+      if ((first == '\'' && last == '\'') || (first == '"' && last == '"')) {
+        return value.substring(1, len - 1).trim();
+      }
+    }
+    return value;
   }
 
   /**

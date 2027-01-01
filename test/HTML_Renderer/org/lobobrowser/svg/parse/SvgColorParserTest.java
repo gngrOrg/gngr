@@ -46,12 +46,16 @@ class SvgColorParserTest {
   }
 
   @Test
-  void degradesUrlPaintServersAndRejectsInvalidValues() {
-    assertEquals(PaintValue.NONE, SvgColorParser.parsePaint("url(#grad)"));
-    assertEquals(PaintValue.NONE, SvgColorParser.parsePaint("url(#grad) none"));
-    assertEquals(PaintValue.ofColor(Color.RED), SvgColorParser.parsePaint("url(#grad) red"));
-    assertEquals(PaintValue.CURRENT_COLOR, SvgColorParser.parsePaint("url(#grad) currentColor"));
-    assertEquals(PaintValue.NONE, SvgColorParser.parsePaint("url(#grad) notacolor"));
+  void parsesUrlPaintReferencesFallbacksAndRejectsInvalidValues() {
+    assertEquals(PaintValue.ofUrl("grad", null), SvgColorParser.parsePaint("url(#grad)"));
+    assertEquals(PaintValue.ofUrl("grad", null), SvgColorParser.parsePaint("url('#grad')"));
+    assertEquals(PaintValue.ofUrl("grad", null), SvgColorParser.parsePaint("url(\"#grad\")"));
+    assertEquals(PaintValue.ofUrl("grad", PaintValue.NONE), SvgColorParser.parsePaint("url(#grad) none"));
+    assertEquals(PaintValue.ofUrl("grad", PaintValue.ofColor(Color.RED)), SvgColorParser.parsePaint("url(#grad) red"));
+    assertEquals(PaintValue.ofUrl("grad", PaintValue.CURRENT_COLOR), SvgColorParser.parsePaint("url(#grad) currentColor"));
+    assertEquals(PaintValue.ofUrl("grad", null), SvgColorParser.parsePaint("url(#grad) notacolor"));
+    assertEquals(PaintValue.NONE, SvgColorParser.parsePaint("url(no-fragment)"));
+    assertEquals(PaintValue.ofColor(Color.BLUE), SvgColorParser.parsePaint("url(no-fragment) blue"));
 
     assertNull(SvgColorParser.parsePaint(null));
     assertNull(SvgColorParser.parsePaint("   "));

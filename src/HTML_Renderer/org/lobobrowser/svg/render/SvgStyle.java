@@ -277,7 +277,7 @@ public final class SvgStyle {
    * {@code none}.
    */
   public @Nullable Color resolveFillColor() {
-    return resolveEffectiveColor(this.fill, this.fillOpacity);
+    return resolvePaintColor(this.fill, this.fillOpacity);
   }
 
   /**
@@ -286,7 +286,26 @@ public final class SvgStyle {
    * {@code none}.
    */
   public @Nullable Color resolveStrokeColor() {
-    return resolveEffectiveColor(this.stroke, this.strokeOpacity);
+    return resolvePaintColor(this.stroke, this.strokeOpacity);
+  }
+
+  @Nullable
+  Color resolvePaintColor(final PaintValue paint, final double alphaScale) {
+    if (paint.kind() == Kind.NONE || paint.kind() == Kind.URL || alphaScale <= 0.0) {
+      return null;
+    }
+    final Color base = paint.kind() == Kind.CURRENT_COLOR ? this.color : paint.color();
+    if (base == null) {
+      return null;
+    }
+    final int alpha = (int) Math.round(base.getAlpha() * Math.max(0.0, Math.min(1.0, alphaScale)));
+    if (alpha <= 0) {
+      return null;
+    }
+    if (alpha == base.getAlpha()) {
+      return base;
+    }
+    return new Color(base.getRed(), base.getGreen(), base.getBlue(), Math.min(255, alpha));
   }
 
   /**
@@ -340,24 +359,6 @@ public final class SvgStyle {
       return 0.0;
     }
     return Math.hypot(Math.max(0.0, viewportWidth), Math.max(0.0, viewportHeight)) / Math.sqrt(2.0);
-  }
-
-  private @Nullable Color resolveEffectiveColor(final PaintValue paint, final double alphaScale) {
-    if (paint.kind() == Kind.NONE || alphaScale <= 0.0) {
-      return null;
-    }
-    final Color base = paint.kind() == Kind.CURRENT_COLOR ? this.color : paint.color();
-    if (base == null) {
-      return null;
-    }
-    final int alpha = (int) Math.round(base.getAlpha() * Math.max(0.0, Math.min(1.0, alphaScale)));
-    if (alpha <= 0) {
-      return null;
-    }
-    if (alpha == base.getAlpha()) {
-      return base;
-    }
-    return new Color(base.getRed(), base.getGreen(), base.getBlue(), Math.min(255, alpha));
   }
 
   private static Color resolveColorProperty(
