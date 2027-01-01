@@ -36,6 +36,32 @@ final class CookieDetails {
   final Long maxAge;
   final boolean secure, httpOnly;
 
+  boolean hasDomainAttribute() {
+    return domain != null;
+  }
+
+  String getRawPath() {
+    return this.path;
+  }
+
+  private boolean isPublicSuffixExactHostMatch() {
+    if ((domain == null) || (requestHostName == null) || requestHostName.isEmpty()) {
+      return false;
+    }
+    final String plainDomain = domain.startsWith(".") ? domain.substring(1) : domain;
+    if (plainDomain.isEmpty() || plainDomain.startsWith(".")) {
+      return false;
+    }
+    return plainDomain.equalsIgnoreCase(requestHostName)
+        && !DomainValidation.isIpLiteral(plainDomain.toLowerCase(java.util.Locale.ROOT))
+        && DomainValidation.isPublicSuffix(plainDomain)
+        && !DomainValidation.isValidCookieDomain(domain, requestHostName);
+  }
+
+  boolean isHostOnly() {
+    return (domain == null) || isPublicSuffixExactHostMatch();
+  }
+
   final String getEffectivePath() {
     if ((path == null) || (path.length() == 0) || (path.charAt(0) != '/')) {
       return getDefaultPath();
@@ -57,7 +83,7 @@ final class CookieDetails {
   }
 
   final String getEffectiveDomain() {
-    if (domain == null) {
+    if (isHostOnly()) {
       return requestHostName;
     } else if (domain.startsWith(".")) {
       return domain.substring(1);
@@ -80,6 +106,10 @@ final class CookieDetails {
 
   boolean isValidDomain() {
     if (domain != null) {
+      if (isPublicSuffixExactHostMatch()) {
+        // RFC 6265 §5.3 step 5: downgrade exact-host public suffix domain to host-only.
+        return true;
+      }
       if (expires.isEmpty() && (maxAge == null) && logger.isLoggable(Level.INFO)) {
         // TODO: Check if this is true:
         // One of the RFCs says transient cookies should not have
@@ -87,7 +117,6 @@ final class CookieDetails {
         // specifically Paypal.
         logger.log(Level.INFO, "Not rejecting transient cookie that specifies domain '" + domain + "'.");
       }
-      // if (!Domains.isValidCookieDomain(domain, urlHostName)) {
       if (!DomainValidation.isValidCookieDomain(domain, requestHostName)) {
         logger.log(Level.WARNING, "saveCookie(): Rejecting cookie with invalid domain '" + domain + "' for host '"
             + requestHostName + "'.");
@@ -100,7 +129,8 @@ final class CookieDetails {
   @Override
   public String toString() {
     return "CookieDetails [name=" + name + ", value=" + value + ", domain=" + domain + ", path=" + path + ", expires=" + expires
-        + ", maxAge=" + maxAge + ", effectivePath=" + getEffectivePath() + ", expiresDate=" + getExpiresDate() + "]";
+        + ", maxAge=" + maxAge + ", secure=" + secure + ", httpOnly=" + httpOnly + ", hostOnly=" + isHostOnly()
+        + ", effectivePath=" + getEffectivePath() + ", expiresDate=" + getExpiresDate() + "]";
   }
 
 }

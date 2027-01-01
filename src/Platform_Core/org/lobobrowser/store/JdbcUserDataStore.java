@@ -53,12 +53,21 @@ public class JdbcUserDataStore implements UserDataStore {
   private static final String MERGE_PERMISSION_MASK_SQL =
       "MERGE INTO PERMISSIONS (frameHost, requestHost, permissions) KEY (frameHost, requestHost) VALUES (?, ?, ?)";
   private static final String SELECT_COOKIES_FOR_HOST_SQL =
-      "SELECT hostName, name, value, path, secure, httpOnly, creationTime, expirationTime FROM COOKIES WHERE hostName = ?";
+      "SELECT hostName, name, value, path, secure, httpOnly, hostOnly, creationTime, expirationTime FROM COOKIES WHERE hostName = ?";
+  private static final String SELECT_SECURE_COOKIES_BY_NAME_SQL =
+      "SELECT hostName, name, value, path, secure, httpOnly, hostOnly, creationTime, expirationTime"
+          + " FROM COOKIES WHERE name = ? AND secure = TRUE";
   private static final String MERGE_COOKIE_SQL =
-      "MERGE INTO COOKIES (hostName, name, value, path, secure, httpOnly, creationTime, expirationTime)"
-          + " KEY (hostName, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+      "MERGE INTO COOKIES (hostName, name, value, path, secure, httpOnly, hostOnly, creationTime, expirationTime)"
+          + " KEY (hostName, name, path) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
   private static final String DELETE_COOKIE_SQL =
-      "DELETE FROM COOKIES WHERE hostName = ? AND name = ?";
+      "DELETE FROM COOKIES WHERE hostName = ? AND name = ? AND path = ?";
+  private static final String SELECT_HOSTONLY_COLUMN_SQL =
+      "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS"
+          + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'COOKIES' AND COLUMN_NAME = 'HOSTONLY'";
+  private static final String SELECT_COOKIES_PK_COLUMNS_SQL =
+      "SELECT COLUMN_LIST FROM INFORMATION_SCHEMA.CONSTRAINTS"
+          + " WHERE TABLE_SCHEMA = 'PUBLIC' AND TABLE_NAME = 'COOKIES' AND CONSTRAINT_TYPE = 'PRIMARY KEY'";
 
   private final Connection connection;
 
@@ -72,6 +81,7 @@ public class JdbcUserDataStore implements UserDataStore {
         Class.forName("org.h2.Driver");
         final Connection conn = DriverManager.getConnection("jdbc:h2:" + dbPath, "sa", "");
         initSchemaIfNeeded(conn);
+        migrateSchemaIfNeeded(conn);
         return new JdbcUserDataStore(conn);
       } catch (final SQLException | ClassNotFoundException | IOException e) {
         throw new RuntimeException(e);
@@ -194,6 +204,54 @@ public class JdbcUserDataStore implements UserDataStore {
     });
   }
 
+  private static void migrateSchemaIfNeeded(final Connection conn) throws SQLException {
+    boolean hasHostOnly;
+    try (final Statement stmt = conn.createStatement();
+        final ResultSet rs = stmt.executeQuery(SELECT_HOSTONLY_COLUMN_SQL)) {
+      hasHostOnly = rs.next() && rs.getInt(1) > 0;
+    }
+    if (!hasHostOnly) {
+      try (final Statement stmt = conn.createStatement()) {
+        stmt.execute("ALTER TABLE COOKIES ADD COLUMN HOSTONLY BOOLEAN NOT NULL DEFAULT(TRUE)");
+      }
+    }
+
+    String pkColumns = null;
+    try (final Statement stmt = conn.createStatement();
+        final ResultSet rs = stmt.executeQuery(SELECT_COOKIES_PK_COLUMNS_SQL)) {
+      if (rs.next()) {
+        pkColumns = rs.getString(1);
+      }
+    }
+    final boolean pkMatches = pkColumns != null
+        && pkColumns.replace(" ", "").equalsIgnoreCase("HOSTNAME,NAME,PATH");
+    if (!pkMatches) {
+      try (final Statement stmt = conn.createStatement()) {
+        if (pkColumns != null) {
+          stmt.execute("ALTER TABLE COOKIES DROP PRIMARY KEY");
+        }
+        stmt.execute("ALTER TABLE COOKIES ADD PRIMARY KEY (HOSTNAME, NAME, PATH)");
+      }
+    }
+  }
+
+  private static StoredCookie readCookieRow(final ResultSet rs) throws SQLException {
+    final String rowHost = rs.getString(1);
+    final String name = rs.getString(2);
+    final String value = rs.getString(3);
+    final String path = rs.getString(4);
+    final boolean secure = rs.getBoolean(5);
+    final boolean httpOnly = rs.getBoolean(6);
+    final boolean hostOnly = rs.getBoolean(7);
+    long creationTime = rs.getLong(8);
+    if (rs.wasNull()) {
+      creationTime = 0L;
+    }
+    final long expiration = rs.getLong(9);
+    final Optional<Long> expirationOpt = rs.wasNull() ? Optional.empty() : Optional.of(expiration);
+    return new StoredCookie(rowHost, name, value, path, secure, httpOnly, hostOnly, creationTime, expirationOpt);
+  }
+
   @Override
   public List<StoredCookie> getCookiesForHost(final String hostName) {
     return query(() -> {
@@ -202,19 +260,23 @@ public class JdbcUserDataStore implements UserDataStore {
         ps.setString(1, hostName);
         try (final ResultSet rs = ps.executeQuery()) {
           while (rs.next()) {
-            final String rowHost = rs.getString(1);
-            final String name = rs.getString(2);
-            final String value = rs.getString(3);
-            final String path = rs.getString(4);
-            final boolean secure = rs.getBoolean(5);
-            final boolean httpOnly = rs.getBoolean(6);
-            long creationTime = rs.getLong(7);
-            if (rs.wasNull()) {
-              creationTime = 0L;
-            }
-            final long expiration = rs.getLong(8);
-            final Optional<Long> expirationOpt = rs.wasNull() ? Optional.empty() : Optional.of(expiration);
-            result.add(new StoredCookie(rowHost, name, value, path, secure, httpOnly, creationTime, expirationOpt));
+            result.add(readCookieRow(rs));
+          }
+        }
+      }
+      return result;
+    });
+  }
+
+  @Override
+  public List<StoredCookie> getSecureCookiesByName(final String name) {
+    return query(() -> {
+      final List<StoredCookie> result = new ArrayList<>();
+      try (final PreparedStatement ps = connection.prepareStatement(SELECT_SECURE_COOKIES_BY_NAME_SQL)) {
+        ps.setString(1, name);
+        try (final ResultSet rs = ps.executeQuery()) {
+          while (rs.next()) {
+            result.add(readCookieRow(rs));
           }
         }
       }
@@ -232,12 +294,13 @@ public class JdbcUserDataStore implements UserDataStore {
         ps.setString(4, cookie.getPath());
         ps.setBoolean(5, cookie.isSecure());
         ps.setBoolean(6, cookie.isHttpOnly());
-        ps.setLong(7, cookie.getCreationTime());
+        ps.setBoolean(7, cookie.isHostOnly());
+        ps.setLong(8, cookie.getCreationTime());
         final Optional<Long> expirationOpt = cookie.getExpirationTime();
         if (expirationOpt.isPresent()) {
-          ps.setLong(8, expirationOpt.get());
+          ps.setLong(9, expirationOpt.get());
         } else {
-          ps.setNull(8, Types.BIGINT);
+          ps.setNull(9, Types.BIGINT);
         }
         ps.executeUpdate();
       }
@@ -245,11 +308,12 @@ public class JdbcUserDataStore implements UserDataStore {
   }
 
   @Override
-  public void deleteCookie(final String hostName, final String name) {
+  public void deleteCookie(final String hostName, final String name, final String path) {
     execute(() -> {
       try (final PreparedStatement ps = connection.prepareStatement(DELETE_COOKIE_SQL)) {
         ps.setString(1, hostName);
         ps.setString(2, name);
+        ps.setString(3, path);
         ps.executeUpdate();
       }
     });

@@ -63,39 +63,57 @@ public abstract class UserDataStoreContractTest {
     try (final UserDataStore store = createStore()) {
       assertTrue(store.getCookiesForHost("example.com").isEmpty());
 
-      final StoredCookie c1 = new StoredCookie("example.com", "ff", "1", "/", false, false, 100L, Optional.of(2000L));
-      final StoredCookie c2 = new StoredCookie("example.com", "tf", "2", "/a", true, false, 101L, Optional.of(2001L));
-      final StoredCookie c3 = new StoredCookie("example.com", "ft", "3", "/b", false, true, 102L, Optional.of(2002L));
-      final StoredCookie c4 = new StoredCookie("example.com", "tt", "4", "/c", true, true, 103L, Optional.empty());
-      final StoredCookie other = new StoredCookie("other.example", "ff", "9", "/", false, false, 104L, Optional.of(2004L));
+      final StoredCookie c1 = new StoredCookie("example.com", "ff", "1", "/", false, false, true, 100L, Optional.of(2000L));
+      final StoredCookie c1Sub = new StoredCookie("example.com", "ff", "sub", "/sub", true, false, false, 105L, Optional.of(2005L));
+      final StoredCookie c2 = new StoredCookie("example.com", "tf", "2", "/a", true, false, false, 101L, Optional.of(2001L));
+      final StoredCookie c3 = new StoredCookie("example.com", "ft", "3", "/b", false, true, true, 102L, Optional.of(2002L));
+      final StoredCookie c4 = new StoredCookie("example.com", "tt", "4", "/c", true, true, false, 103L, Optional.empty());
+      final StoredCookie other = new StoredCookie("other.example", "ff", "9", "/", false, false, true, 104L, Optional.of(2004L));
+      final StoredCookie subSecure = new StoredCookie("app.example.com", "ff", "sec", "/", true, false, true, 106L, Optional.of(2006L));
 
       store.putCookie(c1);
+      store.putCookie(c1Sub);
       store.putCookie(c2);
       store.putCookie(c3);
       store.putCookie(c4);
       store.putCookie(other);
+      store.putCookie(subSecure);
 
       final List<StoredCookie> hostCookies = store.getCookiesForHost("example.com");
-      assertEquals(4, hostCookies.size());
-      assertTrue(hostCookies.containsAll(List.of(c1, c2, c3, c4)));
+      assertEquals(5, hostCookies.size());
+      assertTrue(hostCookies.containsAll(List.of(c1, c1Sub, c2, c3, c4)));
 
-      // Overwrite existing (hostName, name)
-      final StoredCookie c1Updated = new StoredCookie("example.com", "ff", "updated", "/new", true, true, 200L, Optional.empty());
+      // getSecureCookiesByName returns only secure rows matching the name across hosts.
+      final List<StoredCookie> secureByName = store.getSecureCookiesByName("ff");
+      assertEquals(2, secureByName.size());
+      assertTrue(secureByName.containsAll(List.of(c1Sub, subSecure)));
+      assertTrue(store.getSecureCookiesByName("ft").isEmpty());
+
+      // Overwrite existing (hostName, name, path) without disturbing sibling path.
+      final StoredCookie c1Updated = new StoredCookie("example.com", "ff", "updated", "/", true, true, false, 200L, Optional.empty());
       store.putCookie(c1Updated);
       final List<StoredCookie> afterUpdate = store.getCookiesForHost("example.com");
-      assertEquals(4, afterUpdate.size());
+      assertEquals(5, afterUpdate.size());
       assertTrue(afterUpdate.contains(c1Updated));
+      assertTrue(afterUpdate.contains(c1Sub));
       assertFalse(afterUpdate.contains(c1));
 
-      // Verify empty expiration round-trips as Optional.empty(), not 0L
+      // Verify empty expiration and hostOnly round-trip accurately.
       final StoredCookie reloadedUpdated = afterUpdate.stream()
-          .filter(c -> c.getName().equals("ff"))
+          .filter(c -> c.getName().equals("ff") && c.getPath().equals("/"))
           .findFirst()
           .orElseThrow();
       assertEquals(Optional.empty(), reloadedUpdated.getExpirationTime());
+      assertFalse(reloadedUpdated.isHostOnly());
 
-      // Delete one cookie
-      store.deleteCookie("example.com", "tf");
+      // Delete only the matching (hostName, name, path).
+      store.deleteCookie("example.com", "ff", "/");
+      final List<StoredCookie> afterDeletePath = store.getCookiesForHost("example.com");
+      assertEquals(4, afterDeletePath.size());
+      assertTrue(afterDeletePath.contains(c1Sub));
+      assertFalse(afterDeletePath.contains(c1Updated));
+
+      store.deleteCookie("example.com", "tf", "/a");
       final List<StoredCookie> afterDelete = store.getCookiesForHost("example.com");
       assertEquals(3, afterDelete.size());
       assertFalse(afterDelete.stream().anyMatch(c -> c.getName().equals("tf")));

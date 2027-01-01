@@ -442,6 +442,9 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     // with an arbitrary URL.
 
     // TODO: Security: Review rationale.
+    if ((ucontext == null) || (documentURL == null)) {
+      return "";
+    }
 
     return SecurityUtil.doPrivileged(() -> ucontext.getCookie(documentURL));
   }
@@ -453,6 +456,9 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
     // they should be able to set cookies on that document.
     // Note that this Document instance cannot be created
     // with an arbitrary URL.
+    if ((ucontext == null) || (documentURL == null)) {
+      return;
+    }
     SecurityUtil.doPrivileged(() -> {
       ucontext.setCookie(documentURL, cookie);
       return null;

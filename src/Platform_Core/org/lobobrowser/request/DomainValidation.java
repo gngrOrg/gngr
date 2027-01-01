@@ -11,40 +11,62 @@ import org.lobobrowser.util.Urls;
 
 public final class DomainValidation {
 
-  public static boolean isValidCookieDomain(String domain, final String requestHostName) {
-    String plainDomain;
-    if (!domain.startsWith(".")) {
-      // Valid domains must start with a dot according to RFC 2109, but
-      // RFC 2965 specifies a dot is prepended in the Set-Cookie2 header.
-      plainDomain = domain;
-      domain = "." + domain;
-    } else {
-      plainDomain = domain.substring(1);
+  public static boolean isValidCookieDomain(final String domain, final String requestHostName) {
+    if ((domain == null) || (requestHostName == null)) {
+      return false;
     }
-    final String plainDomainTL = plainDomain.toLowerCase();
-    final String hostNameTL = requestHostName.toLowerCase();
+    final String plainDomain = domain.startsWith(".") ? domain.substring(1) : domain;
+    if (plainDomain.isEmpty() || plainDomain.startsWith(".")) {
+      return false;
+    }
+    final String plainDomainTL = plainDomain.toLowerCase(Locale.ROOT);
+    final String hostNameTL = requestHostName.toLowerCase(Locale.ROOT);
+    if (hostNameTL.isEmpty() || isIpLiteral(plainDomainTL) || isIpLiteral(hostNameTL)) {
+      return false;
+    }
+    if (isPublicSuffix(plainDomainTL)) {
+      return false;
+    }
     if (plainDomainTL.equals(hostNameTL)) {
       return true;
-    } else {
-      if (!hostNameTL.endsWith(plainDomainTL)) {
-        return false;
-      } else {
-        // plainDomainTL is a suffix of hostName TL. Now ensure the first non-common character is a '.',
-        // and there is a residual character after that
-        final int nonCommonLength = hostNameTL.length() - plainDomainTL.length();
-        final boolean residualCharacterExists = nonCommonLength >= 2;
-        if (!residualCharacterExists) {
-          return false;
-        } else {
-          final char firstNonCommonCharacter = hostNameTL.charAt(nonCommonLength - 1);
-          if (firstNonCommonCharacter != '.') {
-            return false;
-          }
-        }
-      }
     }
+    if (!hostNameTL.endsWith(plainDomainTL)) {
+      return false;
+    }
+    // plainDomainTL is a suffix of hostNameTL. Ensure the preceding character is a '.',
+    // and there is at least one residual character before that.
+    final int nonCommonLength = hostNameTL.length() - plainDomainTL.length();
+    final boolean residualCharacterExists = nonCommonLength >= 2;
+    return residualCharacterExists && (hostNameTL.charAt(nonCommonLength - 1) == '.');
+  }
 
-    return !isPublicSuffix(plainDomain);
+  /**
+   * RFC 6265 §5.1.3 domain-match check between a host/domain string and a cookie
+   * domain string.
+   */
+  public static boolean domainMatches(final String hostOrDomain, final String domain) {
+    if ((hostOrDomain == null) || (domain == null) || hostOrDomain.isEmpty() || domain.isEmpty()) {
+      return false;
+    }
+    final String hostTL = hostOrDomain.toLowerCase(Locale.ROOT);
+    final String domainTL = domain.toLowerCase(Locale.ROOT);
+    if (hostTL.equals(domainTL)) {
+      return true;
+    }
+    if (isIpLiteral(hostTL) || isIpLiteral(domainTL)) {
+      return false;
+    }
+    return hostTL.endsWith(domainTL)
+        && (hostTL.length() > domainTL.length())
+        && (hostTL.charAt(hostTL.length() - domainTL.length() - 1) == '.');
+  }
+
+  /**
+   * Returns true if {@code domainA} domain-matches {@code domainB} or vice
+   * versa (RFC 6265bis §5.6 step 12).
+   */
+  public static boolean domainsOverlap(final String domainA, final String domainB) {
+    return domainMatches(domainA, domainB) || domainMatches(domainB, domainA);
   }
 
   private static final PublicSuffixList suffixList = PublicSuffixList.loadDefault();
@@ -200,7 +222,7 @@ public final class DomainValidation {
     return protocol + "://" + siteHost;
   }
 
-  private static boolean isIpLiteral(final String host) {
+  static boolean isIpLiteral(final String host) {
     return host.startsWith("[") || (host.indexOf(':') >= 0) || isIpv4Literal(host);
   }
 

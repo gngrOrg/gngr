@@ -32,9 +32,11 @@ public interface UserDataStore extends AutoCloseable {
 
   List<StoredCookie> getCookiesForHost(String hostName);
 
+  List<StoredCookie> getSecureCookiesByName(String name);
+
   void putCookie(StoredCookie cookie);
 
-  void deleteCookie(String hostName, String name);
+  void deleteCookie(String hostName, String name, String path);
 
   @Override
   void close();

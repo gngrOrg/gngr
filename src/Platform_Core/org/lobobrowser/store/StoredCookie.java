@@ -28,6 +28,7 @@ public final class StoredCookie {
   private final String path;
   private final boolean secure;
   private final boolean httpOnly;
+  private final boolean hostOnly;
   private final long creationTime;
   private final Optional<Long> expirationTime;
 
@@ -38,6 +39,7 @@ public final class StoredCookie {
       final String path,
       final boolean secure,
       final boolean httpOnly,
+      final boolean hostOnly,
       final long creationTime,
       final Optional<Long> expirationTime) {
     this.hostName = Objects.requireNonNull(hostName, "hostName");
@@ -46,6 +48,7 @@ public final class StoredCookie {
     this.path = Objects.requireNonNull(path, "path");
     this.secure = secure;
     this.httpOnly = httpOnly;
+    this.hostOnly = hostOnly;
     this.creationTime = creationTime;
     this.expirationTime = expirationTime != null ? expirationTime : Optional.empty();
   }
@@ -74,6 +77,10 @@ public final class StoredCookie {
     return httpOnly;
   }
 
+  public boolean isHostOnly() {
+    return hostOnly;
+  }
+
   public long getCreationTime() {
     return creationTime;
   }
@@ -93,6 +100,7 @@ public final class StoredCookie {
     final StoredCookie other = (StoredCookie) obj;
     return secure == other.secure
         && httpOnly == other.httpOnly
+        && hostOnly == other.hostOnly
         && creationTime == other.creationTime
         && hostName.equals(other.hostName)
         && name.equals(other.name)
@@ -103,7 +111,7 @@ public final class StoredCookie {
 
   @Override
   public int hashCode() {
-    return Objects.hash(hostName, name, value, path, secure, httpOnly, creationTime, expirationTime);
+    return Objects.hash(hostName, name, value, path, secure, httpOnly, hostOnly, creationTime, expirationTime);
   }
 
   @Override
@@ -114,6 +122,7 @@ public final class StoredCookie {
         + ", path=" + path
         + ", secure=" + secure
         + ", httpOnly=" + httpOnly
+        + ", hostOnly=" + hostOnly
         + ", creationTime=" + creationTime
         + ", expirationTime=" + expirationTime + "]";
   }

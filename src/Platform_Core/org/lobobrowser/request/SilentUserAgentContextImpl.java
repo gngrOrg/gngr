@@ -15,12 +15,26 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
   // Media names supported here
   private static final Set<String> mediaNames = Set.of("screen", "tv", "tty", "all");
   private final NavigatorFrame frame;
+  private final CookieStore cookieStoreOverride;
 
   public SilentUserAgentContextImpl(final NavigatorFrame frame) {
+    this(frame, null);
+  }
+
+  SilentUserAgentContextImpl(final NavigatorFrame frame, final CookieStore cookieStoreOverride) {
     this.frame = frame;
+    this.cookieStoreOverride = cookieStoreOverride;
     if (frame == null) {
       throw new IllegalArgumentException("frame should not be null");
     }
+  }
+
+  private static boolean isHttpOrHttps(final java.net.URL url) {
+    if (url == null) {
+      return false;
+    }
+    final String protocol = url.getProtocol();
+    return "http".equalsIgnoreCase(protocol) || "https".equalsIgnoreCase(protocol);
   }
 
   public boolean isMedia(final String mediaName) {
@@ -106,9 +120,13 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
   }
 
   public String getCookie(final java.net.URL url) {
+    if (!isHttpOrHttps(url) || !isRequestPermitted(new Request(url, RequestKind.Cookie))) {
+      return "";
+    }
     // Requires privileges.
-    System.out.println("Get cookie: " + url);
-    return RequestEngine.getInstance().getCookie(url);
+    return cookieStoreOverride != null
+        ? RequestEngine.getCookie(cookieStoreOverride, url)
+        : RequestEngine.getInstance().getCookie(url);
   }
 
   public boolean isScriptingEnabled() {
@@ -117,8 +135,15 @@ public class SilentUserAgentContextImpl implements UserAgentContext {
   }
 
   public void setCookie(final java.net.URL url, final String cookieSpec) {
+    if (!isHttpOrHttps(url) || !isRequestPermitted(new Request(url, RequestKind.Cookie))) {
+      return;
+    }
     // Requires privileges.
-    RequestEngine.getInstance().setCookie(url, cookieSpec);
+    if (cookieStoreOverride != null) {
+      RequestEngine.setCookie(cookieStoreOverride, url, cookieSpec);
+    } else {
+      RequestEngine.getInstance().setCookie(url, cookieSpec);
+    }
   }
 
   public Policy getSecurityPolicy() {

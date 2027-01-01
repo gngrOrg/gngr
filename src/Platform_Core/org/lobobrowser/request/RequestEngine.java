@@ -139,21 +139,40 @@ public final class RequestEngine {
   }
 
   public String getCookie(final java.net.URL url) {
-    final Collection<Cookie> cookies = this.cookieStore.getCookies(url.getProtocol(), url.getHost(), url.getPath());
-    final StringBuffer cookieText = new StringBuffer();
-    cookies.forEach(cookie -> {
+    return getCookie(this.cookieStore, url);
+  }
+
+  static String getCookie(final CookieStore store, final java.net.URL url) {
+    if ((url == null) || !isHttpProtocol(url.getProtocol())) {
+      return "";
+    }
+    final Collection<Cookie> cookies = store.getCookies(url.getProtocol(), url.getHost(), url.getPath(), false);
+    final StringBuilder cookieText = new StringBuilder();
+    boolean first = true;
+    for (final Cookie cookie : cookies) {
+      if (first) {
+        first = false;
+      } else {
+        cookieText.append("; ");
+      }
       cookieText.append(cookie.getName());
       cookieText.append('=');
       cookieText.append(cookie.getValue());
-      cookieText.append(';');
-    });
+    }
     // Note: Return blank if there are no cookies, not null.
     return cookieText.toString();
   }
 
   public void setCookie(final URL url, final String cookieSpec) {
+    setCookie(this.cookieStore, url, cookieSpec);
+  }
+
+  static void setCookie(final CookieStore store, final URL url, final String cookieSpec) {
+    if ((url == null) || !isHttpProtocol(url.getProtocol()) || (cookieSpec == null)) {
+      return;
+    }
     try {
-      this.cookieStore.saveCookie(url.toURI(), cookieSpec);
+      store.saveCookie(url.toURI(), cookieSpec, false);
     } catch (final URISyntaxException e) {
       throw new RuntimeException(e);
     }

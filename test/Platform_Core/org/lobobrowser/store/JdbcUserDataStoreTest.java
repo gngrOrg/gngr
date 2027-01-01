@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -52,7 +53,7 @@ class JdbcUserDataStoreTest extends UserDataStoreContractTest {
   void openH2InitializesSchemaAndPersistsAcrossReopen() {
     final String dbPath = tempDir.resolve("reopen.h2").toAbsolutePath().toString();
     final StoredCookie cookie = new StoredCookie(
-        "example.com", "sid", "abc", "/", true, true, 123L, Optional.of(99999L));
+        "example.com", "sid", "abc", "/", true, true, false, 123L, Optional.of(99999L));
 
     try (final JdbcUserDataStore store = JdbcUserDataStore.openH2(dbPath)) {
       store.setPermissionsInitialized(true);
@@ -95,6 +96,68 @@ class JdbcUserDataStoreTest extends UserDataStoreContractTest {
       final StoredCookie cookie = cookies.get(0);
       assertEquals(0L, cookie.getCreationTime());
       assertEquals(Optional.empty(), cookie.getExpirationTime());
+      assertTrue(cookie.isHostOnly());
+    }
+  }
+
+  @Test
+  void migratesLegacyCookiesTableAndPreservesRowsIdempotently() throws Exception {
+    final String dbPath = tempDir.resolve("legacy.h2").toAbsolutePath().toString();
+
+    try (final Connection conn = DriverManager.getConnection("jdbc:h2:" + dbPath, "sa", "");
+        final Statement stmt = conn.createStatement()) {
+      stmt.execute("""
+          CREATE TABLE PERMISSIONS(
+            frameHost VARCHAR NOT NULL,
+            requestHost VARCHAR NOT NULL,
+            permissions INT4,
+            PRIMARY KEY (frameHost, requestHost)
+          )""");
+      stmt.execute("""
+          CREATE TABLE COOKIES(
+            hostName VARCHAR NOT NULL,
+            name VARCHAR NOT NULL,
+            value VARCHAR NOT NULL,
+            path VARCHAR NOT NULL,
+            secure BOOLEAN,
+            httpOnly BOOLEAN,
+            creationTime INT8,
+            expirationTime INT8,
+            PRIMARY KEY (hostName, name)
+          )""");
+      stmt.execute("""
+          CREATE TABLE GLOBALS(
+            notacolumn CHAR(0) NOT NULL,
+            schemaVersion INT4 NOT NULL,
+            permissionsInitialized BOOLEAN NOT NULL DEFAULT(FALSE),
+            PRIMARY KEY (notacolumn)
+          )""");
+      stmt.execute("INSERT INTO GLOBALS VALUES ('', 0, TRUE)");
+      stmt.execute(
+          "INSERT INTO COOKIES (hostName, name, value, path, secure, httpOnly, creationTime, expirationTime)"
+              + " VALUES ('example.com', 'sid', 'legacy', '/', TRUE, TRUE, 100, 999999)");
+    }
+
+    try (final JdbcUserDataStore migrated = JdbcUserDataStore.openH2(dbPath)) {
+      final List<StoredCookie> rows = migrated.getCookiesForHost("example.com");
+      assertEquals(1, rows.size());
+      final StoredCookie legacy = rows.get(0);
+      assertEquals("legacy", legacy.getValue());
+      assertTrue(legacy.isHostOnly());
+      assertTrue(legacy.isSecure());
+      assertTrue(legacy.isHttpOnly());
+
+      // Multi-path rows with the same (hostName, name) must now coexist.
+      migrated.putCookie(new StoredCookie(
+          "example.com", "sid", "admin", "/admin", true, false, true, 200L, Optional.of(999999L)));
+    }
+
+    // Reopening must be idempotent and retain both paths.
+    try (final JdbcUserDataStore reopened = JdbcUserDataStore.openH2(dbPath)) {
+      final List<StoredCookie> rows = reopened.getCookiesForHost("example.com");
+      assertEquals(2, rows.size());
+      assertTrue(rows.stream().anyMatch(c -> c.getPath().equals("/") && c.getValue().equals("legacy") && c.isHostOnly()));
+      assertTrue(rows.stream().anyMatch(c -> c.getPath().equals("/admin") && c.getValue().equals("admin") && c.isHostOnly()));
     }
   }
 }

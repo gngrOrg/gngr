@@ -98,7 +98,7 @@ final class CookieParsing {
         } else if ("path".equalsIgnoreCase(name)) {
           path = value;
         } else if ("domain".equalsIgnoreCase(name)) {
-          if (value.length() == 0) {
+          if (value.isEmpty() || ".".equals(value)) {
             // Ignore this attribute
             logger.log(Level.WARNING, "parseCookieSpec(): domain is empty, hence attribute is ignored");
           } else {

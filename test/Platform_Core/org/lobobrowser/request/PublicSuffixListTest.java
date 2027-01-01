@@ -171,5 +171,24 @@ class PublicSuffixListTest {
         DomainValidation.getSiteKey(new URL("https://b.github.io/")));
     assertTrue(DomainValidation.isValidCookieDomain("www.ck", "sub.www.ck"));
     assertFalse(DomainValidation.isValidCookieDomain("foo.ck", "bar.foo.ck"));
+
+    // IP literals, empty/dot/double-dot domains, and exact-match public suffixes are rejected.
+    assertFalse(DomainValidation.isValidCookieDomain("127.0.0.1", "127.0.0.1"));
+    assertFalse(DomainValidation.isValidCookieDomain(".127.0.0.1", "127.0.0.1"));
+    assertFalse(DomainValidation.isValidCookieDomain("[::1]", "[::1]"));
+    assertFalse(DomainValidation.isValidCookieDomain(".[::1]", "[::1]"));
+    assertFalse(DomainValidation.isValidCookieDomain("", "example.com"));
+    assertFalse(DomainValidation.isValidCookieDomain(".", "example.com"));
+    assertFalse(DomainValidation.isValidCookieDomain("..example.com", "sub.example.com"));
+    assertFalse(DomainValidation.isValidCookieDomain("github.io", "github.io"));
+    assertFalse(DomainValidation.isValidCookieDomain("com", "com"));
+
+    // domainsOverlap (RFC 6265bis §5.6 step 12)
+    assertTrue(DomainValidation.domainsOverlap("example.com", "example.com"));
+    assertTrue(DomainValidation.domainsOverlap("app.example.com", "example.com"));
+    assertTrue(DomainValidation.domainsOverlap("example.com", "app.example.com"));
+    assertFalse(DomainValidation.domainsOverlap("a.example.com", "b.example.com"));
+    assertFalse(DomainValidation.domainsOverlap("notexample.com", "example.com"));
+    assertFalse(DomainValidation.domainsOverlap("127.0.0.1", "0.1"));
   }
 }

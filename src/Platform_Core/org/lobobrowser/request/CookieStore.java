@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,6 +55,8 @@ public class CookieStore {
 
   private record CookieKey(String name, String path) {}
 
+  private record ExistingCookieKey(String host, String name, String path) {}
+
   private final Map<String, Map<CookieKey, CookieValue>> transientMapByHost = new HashMap<>();
   private final Supplier<UserDataStore> dataStoreSupplier;
 
@@ -74,7 +77,22 @@ public class CookieStore {
   }
 
   public void saveCookie(final URI url, final String cookieSpec) {
+    saveCookie(url, cookieSpec, true);
+  }
+
+  public void saveCookie(final URI url, final String cookieSpec, final boolean fromHttpApi) {
+    if ((url == null) || (cookieSpec == null)) {
+      return;
+    }
+    final String scheme = url.getScheme();
+    if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+      return;
+    }
+    final boolean isSecureOrigin = "https".equalsIgnoreCase(scheme);
     final String urlHostName = url.getHost();
+    if ((urlHostName == null) || urlHostName.isEmpty()) {
+      return;
+    }
     if (logger.isLoggable(Level.INFO)) {
       logger.info("saveCookie(): host=" + urlHostName + ",cookieSpec=[" + cookieSpec + "]");
     }
@@ -83,52 +101,171 @@ public class CookieStore {
         System.out.println("Cookie details: " + cookieDetails);
       }
 
-      if (cookieDetails.name == null) {
+      if ((cookieDetails.name == null) || cookieDetails.name.isEmpty()) {
         logger.log(Level.SEVERE, "saveCookie(): Invalid name in cookie spec from '" + urlHostName + "'");
         return;
       }
 
-      if (!cookieDetails.isValidDomain()) {
-        logger.log(Level.SEVERE, "saveCookie(): Invalid domain in cookie spec from '" + urlHostName + "'");
+      // RFC 6265bis §5.6 step 11: reject Secure cookies from non-secure origins.
+      if (cookieDetails.secure && !isSecureOrigin) {
+        logger.log(Level.WARNING, "saveCookie(): Rejecting Secure cookie '" + cookieDetails.name
+            + "' from non-secure origin '" + urlHostName + "'");
         return;
       }
 
-      this.saveCookie(cookieDetails);
+      // RFC 6265 §5.3 step 10: reject HttpOnly cookies from non-HTTP APIs (e.g. document.cookie).
+      if (!fromHttpApi && cookieDetails.httpOnly) {
+        logger.log(Level.WARNING, "saveCookie(): Rejecting HttpOnly cookie '" + cookieDetails.name
+            + "' from non-HTTP API for '" + urlHostName + "'");
+        return;
+      }
+
+      if (!cookieDetails.isValidDomain()) {
+        logger.log(Level.WARNING, "saveCookie(): Invalid domain in cookie spec from '" + urlHostName + "'");
+        return;
+      }
+
+      // RFC 6265bis §5.6 steps 16-17: enforce __Secure- and __Host- prefixes case-insensitively.
+      final String lowerName = cookieDetails.name.toLowerCase(Locale.ROOT);
+      if (lowerName.startsWith("__secure-")) {
+        if (!cookieDetails.secure || !isSecureOrigin) {
+          logger.log(Level.WARNING, "saveCookie(): Rejecting __Secure- cookie '" + cookieDetails.name
+              + "' missing Secure attribute or secure origin from '" + urlHostName + "'");
+          return;
+        }
+      } else if (lowerName.startsWith("__host-")) {
+        if (!cookieDetails.secure || !isSecureOrigin || cookieDetails.hasDomainAttribute() || !"/".equals(cookieDetails.getRawPath())) {
+          logger.log(Level.WARNING, "saveCookie(): Rejecting __Host- cookie '" + cookieDetails.name
+              + "' violating prefix requirements from '" + urlHostName + "'");
+          return;
+        }
+      }
+
+      this.saveCookie(cookieDetails, isSecureOrigin, fromHttpApi);
     });
   }
 
-  private void saveCookie(final CookieDetails cookieDetails) {
+  private static boolean isExpired(final Optional<Long> expirationTimeOpt) {
+    return expirationTimeOpt.map(exp -> exp.longValue() <= System.currentTimeMillis()).orElse(false);
+  }
+
+  private void saveCookie(final CookieDetails cookieDetails, final boolean isSecureOrigin, final boolean fromHttpApi) {
     final String name = cookieDetails.name;
     final String domain = cookieDetails.getEffectiveDomain();
-    final String domainTL = domain.toLowerCase();
+    final String domainTL = domain.toLowerCase(Locale.ROOT);
+    final String effectivePath = cookieDetails.getEffectivePath();
+    final boolean hostOnly = cookieDetails.isHostOnly();
     final Optional<java.util.Date> expiresOpt = cookieDetails.getExpiresDate();
     if (logger.isLoggable(Level.INFO)) {
       logger.info("saveCookie(): " + cookieDetails);
     }
     final Optional<Long> expiresLongOpt = expiresOpt.map(e -> e.getTime());
-    final CookieValue cookieValue = new CookieValue(cookieDetails.name, cookieDetails.value, cookieDetails.getEffectivePath(),
-        expiresLongOpt, cookieDetails.secure, cookieDetails.httpOnly, getMonotonicTime());
+    final CookieKey key = new CookieKey(name, effectivePath);
     synchronized (this) {
-      // Always save a transient cookie. It acts as a cache.
-      var hostMap = this.transientMapByHost.get(domainTL);
-      if (hostMap == null) {
-        hostMap = new HashMap<>(2);
-        this.transientMapByHost.put(domainTL, hostMap);
-      }
-      hostMap.put(new CookieKey(cookieDetails.name, cookieDetails.getEffectivePath()), cookieValue);
-    }
-    expiresLongOpt.ifPresent(expiresLong -> {
       final UserDataStore dataStore = this.dataStoreSupplier.get();
-      dataStore.putCookie(new StoredCookie(
-          domainTL,
+
+      // Check A (RFC 6265 §5.3 step 11.2): non-HTTP API cannot overwrite or expire an existing HttpOnly cookie.
+      if (!fromHttpApi) {
+        final var hostMap = this.transientMapByHost.get(domainTL);
+        final CookieValue existingInMemory = hostMap != null ? hostMap.get(key) : null;
+        if (existingInMemory != null) {
+          if (!existingInMemory.isExpired() && existingInMemory.isHttpOnly()) {
+            logger.log(Level.WARNING, "saveCookie(): Rejecting non-HTTP overwrite of HttpOnly cookie '" + name
+                + "' for '" + domainTL + "' path '" + effectivePath + "'");
+            return;
+          }
+        } else {
+          for (final StoredCookie sc : dataStore.getCookiesForHost(domainTL)) {
+            if (name.equals(sc.getName()) && effectivePath.equals(sc.getPath())) {
+              if (!isExpired(sc.getExpirationTime()) && sc.isHttpOnly()) {
+                logger.log(Level.WARNING, "saveCookie(): Rejecting non-HTTP overwrite of persistent HttpOnly cookie '" + name
+                    + "' for '" + domainTL + "' path '" + effectivePath + "'");
+                return;
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // Check B (RFC 6265bis §5.6 step 12): non-secure origin cannot overwrite, shadow, or expire an existing Secure cookie.
+      if (!isSecureOrigin) {
+        final Set<ExistingCookieKey> seenInMemory = new HashSet<>();
+        for (final var hostEntry : this.transientMapByHost.entrySet()) {
+          final String existingHost = hostEntry.getKey();
+          if (!DomainValidation.domainsOverlap(domainTL, existingHost)) {
+            continue;
+          }
+          for (final var cookieEntry : hostEntry.getValue().entrySet()) {
+            final CookieKey existingKey = cookieEntry.getKey();
+            if (!name.equals(existingKey.name())) {
+              continue;
+            }
+            seenInMemory.add(new ExistingCookieKey(existingHost, existingKey.name(), existingKey.path()));
+            final CookieValue existingVal = cookieEntry.getValue();
+            if (!existingVal.isExpired() && existingVal.isSecure() && pathMatch(existingVal.getPath(), effectivePath)) {
+              logger.log(Level.WARNING, "saveCookie(): Rejecting non-secure cookie '" + name
+                  + "' conflicting with Secure cookie for '" + existingHost + "' path '" + existingVal.getPath() + "'");
+              return;
+            }
+          }
+        }
+        for (final StoredCookie sc : dataStore.getSecureCookiesByName(name)) {
+          final String existingHost = sc.getHostName().toLowerCase(Locale.ROOT);
+          if (seenInMemory.contains(new ExistingCookieKey(existingHost, sc.getName(), sc.getPath()))) {
+            continue;
+          }
+          if (!isExpired(sc.getExpirationTime())
+              && sc.isSecure()
+              && DomainValidation.domainsOverlap(domainTL, existingHost)
+              && pathMatch(sc.getPath(), effectivePath)) {
+            logger.log(Level.WARNING, "saveCookie(): Rejecting non-secure cookie '" + name
+                + "' conflicting with persistent Secure cookie for '" + existingHost + "' path '" + sc.getPath() + "'");
+            return;
+          }
+        }
+      }
+
+      final CookieValue cookieValue = new CookieValue(
           name,
-          cookieValue.getValue(),
-          cookieValue.getPath(),
-          cookieValue.isSecure(),
-          cookieValue.isHttpOnly(),
-          cookieValue.getCreationTime(),
-          Optional.of(expiresLong)));
-    });
+          cookieDetails.value,
+          effectivePath,
+          expiresLongOpt,
+          cookieDetails.secure,
+          cookieDetails.httpOnly,
+          hostOnly,
+          getMonotonicTime());
+
+      if (cookieValue.isExpired()) {
+        final var hostMap = this.transientMapByHost.get(domainTL);
+        if (hostMap != null) {
+          hostMap.remove(key);
+        }
+        dataStore.deleteCookie(domainTL, name, effectivePath);
+      } else {
+        var hostMap = this.transientMapByHost.get(domainTL);
+        if (hostMap == null) {
+          hostMap = new HashMap<>(2);
+          this.transientMapByHost.put(domainTL, hostMap);
+        }
+        hostMap.put(key, cookieValue);
+        if (expiresLongOpt.isPresent()) {
+          dataStore.putCookie(new StoredCookie(
+              domainTL,
+              name,
+              cookieValue.getValue(),
+              effectivePath,
+              cookieValue.isSecure(),
+              cookieValue.isHttpOnly(),
+              hostOnly,
+              cookieValue.getCreationTime(),
+              expiresLongOpt));
+        } else {
+          // Session cookie replaces any stale persistent cookie for the exact same (domain, name, path).
+          dataStore.deleteCookie(domainTL, name, effectivePath);
+        }
+      }
+    }
   }
 
   // This should be 1000 * 1000, but for optimization has been converted to 1024*1024
@@ -176,14 +313,14 @@ public class CookieStore {
    * Gets cookies belonging exactly to the host name given, not to a broader
    * domain.
    */
-  private List<CookieValue> getCookiesStrict(final String protocol, final String hostName, String path) {
-    final String hostNameTL = hostName.toLowerCase();
+  private List<CookieValue> getCookiesStrict(final String protocol, final String hostName, String path,
+      final boolean exactHostMatch, final boolean fromHttpApi) {
+    final String hostNameTL = hostName.toLowerCase(Locale.ROOT);
     if ((path == null) || (path.length() == 0)) {
       path = "/"; // TODO: Confirm that this is correct. Issue #14 in browserTesting
     }
     final boolean secureProtocol = "https".equalsIgnoreCase(protocol);
     final boolean liflag = logger.isLoggable(Level.INFO);
-    // final Set<String> transientCookieNames = new HashSet<>();
     final var transientCookieNames = new HashSet<CookieKey>();
     final List<CookieValue> selectedCookies = new LinkedList<>();
     synchronized (this) {
@@ -198,14 +335,13 @@ public class CookieStore {
           } else {
             final var cookieNameAndPath = entry.getKey();
             transientCookieNames.add(cookieNameAndPath);
-            if (pathMatch(cookieValue.getPath(), path)) {
-              if (cookieValue.checkSecure(secureProtocol)) {
-                selectedCookies.add(cookieValue);
-              }
-            } else {
-              if (liflag) {
-                logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " since it does not match path " + path);
-              }
+            if ((!cookieValue.isHostOnly() || exactHostMatch)
+                && pathMatch(cookieValue.getPath(), path)
+                && cookieValue.checkSecure(secureProtocol)
+                && (fromHttpApi || !cookieValue.isHttpOnly())) {
+              selectedCookies.add(cookieValue);
+            } else if (liflag) {
+              logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " for path " + path);
             }
           }
         }
@@ -227,13 +363,14 @@ public class CookieStore {
           storedCookie.getExpirationTime(),
           storedCookie.isSecure(),
           storedCookie.isHttpOnly(),
+          storedCookie.isHostOnly(),
           storedCookie.getCreationTime());
       if (!transientCookieNames.contains(new CookieKey(cookieName, cookieValue.getPath()))) {
         if (cookieValue.isExpired()) {
           if (logger.isLoggable(Level.INFO)) {
             logger.info("getCookiesStrict(): Cookie " + cookieName + " from " + hostNameTL + " expired: " + cookieValue.getExpires());
           }
-          dataStore.deleteCookie(hostNameTL, cookieName);
+          dataStore.deleteCookie(hostNameTL, cookieName, cookieValue.getPath());
         } else {
           // Found one that is not in main memory. Cache it under the canonical lower-case host.
           synchronized (this) {
@@ -244,15 +381,14 @@ public class CookieStore {
             }
             hostMap.put(new CookieKey(cookieName, cookieValue.getPath()), cookieValue);
           }
-          if (pathMatch(cookieValue.getPath(), path)) {
-            if (cookieValue.checkSecure(secureProtocol)) {
-              // Now add cookie to the collection.
-              selectedCookies.add(cookieValue);
-            }
-          } else {
-            if (logger.isLoggable(Level.INFO)) {
-              logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " since it does not match path " + path);
-            }
+          if ((!cookieValue.isHostOnly() || exactHostMatch)
+              && pathMatch(cookieValue.getPath(), path)
+              && cookieValue.checkSecure(secureProtocol)
+              && (fromHttpApi || !cookieValue.isHttpOnly())) {
+            // Now add cookie to the collection.
+            selectedCookies.add(cookieValue);
+          } else if (logger.isLoggable(Level.INFO)) {
+            logger.info("getCookiesStrict(): Skipping cookie " + cookieValue + " for path " + path);
           }
         }
       }
@@ -262,11 +398,23 @@ public class CookieStore {
   }
 
   public Collection<Cookie> getCookies(final String protocol, final String hostName, final String path) {
+    return getCookies(protocol, hostName, path, true);
+  }
+
+  public Collection<Cookie> getCookies(final String protocol, final String hostName, final String path, final boolean fromHttpApi) {
+    if ((protocol == null) || (hostName == null) || hostName.isEmpty()) {
+      return List.of();
+    }
+    if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) {
+      return List.of();
+    }
+    final String requestHostTL = hostName.toLowerCase(Locale.ROOT);
     // Security provided by RestrictedStore.
-    final Collection<String> possibleDomains = DomainValidation.getPossibleDomains(hostName);
+    final Collection<String> possibleDomains = DomainValidation.getPossibleDomains(requestHostTL);
     final List<CookieValue> allCookies = new LinkedList<>();
     for (final String domain : possibleDomains) {
-      allCookies.addAll(this.getCookiesStrict(protocol, domain, path));
+      final boolean exactHostMatch = domain.equalsIgnoreCase(requestHostTL);
+      allCookies.addAll(this.getCookiesStrict(protocol, domain, path, exactHostMatch, fromHttpApi));
     }
     allCookies.sort(null);
     final List<Cookie> cookies = new LinkedList<>();

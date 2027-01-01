@@ -12,9 +12,10 @@ CREATE TABLE IF NOT EXISTS COOKIES(
   path                    VARCHAR NOT NULL,
   secure                  BOOLEAN,
   httpOnly                BOOLEAN,
+  hostOnly                BOOLEAN NOT NULL DEFAULT(TRUE),
   creationTime            INT8,
   expirationTime          INT8,
-  PRIMARY KEY (hostName, name)
+  PRIMARY KEY (hostName, name, path)
 );
 
 CREATE TABLE IF NOT EXISTS GLOBALS(
