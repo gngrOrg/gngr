@@ -109,6 +109,7 @@ public final class SvgStyle {
   private final @Nullable String clipPathId;
   private final @Nullable String maskId;
   private final boolean maskTypeAlpha;
+  private final @Nullable String filterId;
   private final PointerEvents pointerEvents;
   private final boolean visible;
   private final boolean displayNone;
@@ -140,6 +141,7 @@ public final class SvgStyle {
       final @Nullable String clipPathId,
       final @Nullable String maskId,
       final boolean maskTypeAlpha,
+      final @Nullable String filterId,
       final PointerEvents pointerEvents,
       final boolean visible,
       final boolean displayNone,
@@ -169,6 +171,7 @@ public final class SvgStyle {
     this.clipPathId = clipPathId;
     this.maskId = maskId;
     this.maskTypeAlpha = maskTypeAlpha;
+    this.filterId = filterId;
     this.pointerEvents = pointerEvents;
     this.visible = visible;
     this.displayNone = displayNone;
@@ -230,6 +233,7 @@ public final class SvgStyle {
         null,
         null,
         false,
+        null,
         PointerEvents.VISIBLE_PAINTED,
         true,
         false,
@@ -295,6 +299,7 @@ public final class SvgStyle {
     final @Nullable String newClipPathId = resolveRefId(element, inline, effectiveHost, "clip-path");
     final @Nullable String newMaskId = resolveRefId(element, inline, effectiveHost, "mask");
     final boolean newMaskTypeAlpha = resolveMaskTypeAlpha(element, inline, effectiveHost);
+    final @Nullable String newFilterId = resolveRefId(element, inline, effectiveHost, "filter");
     final PointerEvents newPointerEvents = resolvePointerEvents(element, inline, effectiveHost, this.pointerEvents);
 
     return new SvgStyle(
@@ -323,6 +328,7 @@ public final class SvgStyle {
         newClipPathId,
         newMaskId,
         newMaskTypeAlpha,
+        newFilterId,
         newPointerEvents,
         newVisible,
         newDisplayNone,
@@ -427,6 +433,10 @@ public final class SvgStyle {
 
   public boolean maskTypeAlpha() {
     return this.maskTypeAlpha;
+  }
+
+  public @Nullable String filterId() {
+    return this.filterId;
   }
 
   public PointerEvents pointerEvents() {

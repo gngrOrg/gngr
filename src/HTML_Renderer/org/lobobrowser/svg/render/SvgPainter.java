@@ -68,38 +68,63 @@ public final class SvgPainter {
       SvgIdResolver resolver,
       Set<Element> activeUseTargets,
       Set<Element> activeMaskTargets,
+      Set<Element> activePatternTargets,
+      Set<Element> activeFilterTargets,
       int depth) {
 
     PaintFrame withNextDepth() {
       return new PaintFrame(
           this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
-          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets, this.depth + 1);
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets,
+          this.activePatternTargets, this.activeFilterTargets, this.depth + 1);
     }
 
     PaintFrame withViewport(final double userW, final double userH) {
       return new PaintFrame(
           this.rootBaseTx, this.bufW, this.bufH, userW, userH,
-          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets, this.depth + 1);
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets,
+          this.activePatternTargets, this.activeFilterTargets, this.depth + 1);
     }
 
     PaintFrame withUseTarget(final Element target) {
       return new PaintFrame(
           this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
           this.host, this.resolver, SvgClipMask.copyWith(this.activeUseTargets, target),
-          this.activeMaskTargets, this.depth + 1);
+          this.activeMaskTargets, this.activePatternTargets, this.activeFilterTargets, this.depth + 1);
     }
 
     PaintFrame withMaskTarget(final Element target) {
       return new PaintFrame(
           this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
           this.host, this.resolver, this.activeUseTargets,
-          SvgClipMask.copyWith(this.activeMaskTargets, target), this.depth);
+          SvgClipMask.copyWith(this.activeMaskTargets, target),
+          this.activePatternTargets, this.activeFilterTargets, this.depth);
+    }
+
+    PaintFrame withFilterTarget(final Element target) {
+      return new PaintFrame(
+          this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets,
+          this.activePatternTargets, SvgClipMask.copyWith(this.activeFilterTargets, target), this.depth);
+    }
+
+    PaintFrame forPatternTile(
+        final int texW,
+        final int texH,
+        final double innerVpW,
+        final double innerVpH,
+        final Set<Element> nextActivePatterns) {
+      return new PaintFrame(
+          new AffineTransform(), texW, texH, innerVpW, innerVpH,
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets,
+          nextActivePatterns, this.activeFilterTargets, this.depth + 1);
     }
 
     PaintFrame forOffscreenBuffer() {
       return new PaintFrame(
           new AffineTransform(), this.bufW, this.bufH, this.vpUserW, this.vpUserH,
-          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets, this.depth);
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets,
+          this.activePatternTargets, this.activeFilterTargets, this.depth);
     }
   }
 
@@ -155,6 +180,7 @@ public final class SvgPainter {
       final SvgIdResolver resolver = new SvgIdResolver(svgRoot);
       final PaintFrame frame = new PaintFrame(
           rootBaseTx, bufW, bufH, vpUserW, vpUserH, effectiveHost, resolver,
+          SvgClipMask.emptyIdentitySet(), SvgClipMask.emptyIdentitySet(),
           SvgClipMask.emptyIdentitySet(), SvgClipMask.emptyIdentitySet(), 0);
 
       g2.transform(vpTx);
@@ -162,7 +188,7 @@ public final class SvgPainter {
         return;
       }
 
-      paintWithMaskOrOpacity(g2, svgRoot, null, rootStyle, frame, true,
+      paintWithEffects(g2, svgRoot, null, rootStyle, frame, true,
           (targetG, targetFrame) -> paintChildren(svgRoot, targetG, rootStyle, targetFrame));
     } finally {
       g2.dispose();
@@ -227,7 +253,7 @@ public final class SvgPainter {
       if (!applyClipPath(g2, group, null, style, frame)) {
         return;
       }
-      paintWithMaskOrOpacity(g2, group, null, style, frame, true,
+      paintWithEffects(g2, group, null, style, frame, true,
           (targetG, targetFrame) -> paintChildren(group, targetG, style, targetFrame));
     } finally {
       g2.dispose();
@@ -296,7 +322,7 @@ public final class SvgPainter {
       if (!applyClipPath(g2, svg, null, style, childFrame)) {
         return;
       }
-      paintWithMaskOrOpacity(g2, svg, null, style, childFrame, true,
+      paintWithEffects(g2, svg, null, style, childFrame, true,
           (targetG, targetFrame) -> paintChildren(svg, targetG, style, targetFrame));
     } finally {
       g2.dispose();
@@ -344,7 +370,7 @@ public final class SvgPainter {
 
       final PaintFrame useFrame = frame.withUseTarget(target);
       final String targetTag = SvgDom.localTagName(target);
-      paintWithMaskOrOpacity(g2, useEl, null, useStyle, useFrame, true, (targetG, targetFrame) -> {
+      paintWithEffects(g2, useEl, null, useStyle, useFrame, true, (targetG, targetFrame) -> {
         final Graphics2D instG = (x != 0.0 || y != 0.0) ? (Graphics2D) targetG.create() : targetG;
         try {
           if (instG != targetG) {
@@ -414,7 +440,7 @@ public final class SvgPainter {
       if (!applyClipPath(g2, symbol, null, symStyle, childFrame)) {
         return;
       }
-      paintWithMaskOrOpacity(g2, symbol, null, symStyle, childFrame, true,
+      paintWithEffects(g2, symbol, null, symStyle, childFrame, true,
           (targetG, targetFrame) -> paintChildren(symbol, targetG, symStyle, targetFrame));
     } finally {
       g2.dispose();
@@ -444,14 +470,14 @@ public final class SvgPainter {
       if (!applyClipPath(g2, element, combinedBounds, style, frame)) {
         return;
       }
-      paintWithMaskOrOpacity(g2, element, combinedBounds, style, frame, true, (targetG, targetFrame) -> {
+      paintWithEffects(g2, element, combinedBounds, style, frame, true, (targetG, targetFrame) -> {
         for (final SvgTextLayout.PositionedRun run : layout.runs()) {
           final SvgStyle runStyle = run.style();
           if (!runStyle.visible()) {
             continue;
           }
-          final Paint fillPaint = resolvePaint(runStyle.fill(), runStyle.fillOpacity(), combinedBounds, runStyle, targetFrame);
-          final Paint strokePaint = resolvePaint(runStyle.stroke(), runStyle.strokeOpacity(), combinedBounds, runStyle, targetFrame);
+          final Paint fillPaint = resolvePaint(targetG, runStyle.fill(), runStyle.fillOpacity(), combinedBounds, runStyle, targetFrame);
+          final Paint strokePaint = resolvePaint(targetG, runStyle.stroke(), runStyle.strokeOpacity(), combinedBounds, runStyle, targetFrame);
           final BasicStroke stroke = strokePaint == null ? null : runStyle.createStroke();
           drawFillAndStroke(targetG, run.outline(), fillPaint, strokePaint, stroke);
           if (fillPaint != null && run.effectiveDecoration() != SvgStyle.TEXT_DECORATION_NONE) {
@@ -525,7 +551,7 @@ public final class SvgPainter {
       if (!applyClipPath(g2, element, box, style, frame)) {
         return;
       }
-      paintWithMaskOrOpacity(g2, element, box, style, frame, false, (targetG, targetFrame) -> {
+      paintWithEffects(g2, element, box, style, frame, false, (targetG, targetFrame) -> {
         final Graphics2D imgG = (Graphics2D) targetG.create();
         try {
           imgG.translate(x, y);
@@ -559,21 +585,20 @@ public final class SvgPainter {
       return;
     }
 
-    final Paint fillPaint = "line".equals(tag) ? null : resolvePaint(style.fill(), style.fillOpacity(), shape, style, frame);
-    final Paint strokePaint = resolvePaint(style.stroke(), style.strokeOpacity(), shape, style, frame);
-    final BasicStroke stroke = strokePaint == null ? null : style.createStroke();
-    if (fillPaint == null && (strokePaint == null || stroke == null)) {
-      return;
-    }
-
     final Graphics2D g2 = (Graphics2D) g.create();
     try {
       applyTransform(g2, element);
+      final Paint fillPaint = "line".equals(tag) ? null : resolvePaint(g2, style.fill(), style.fillOpacity(), shape, style, frame);
+      final Paint strokePaint = resolvePaint(g2, style.stroke(), style.strokeOpacity(), shape, style, frame);
+      final BasicStroke stroke = strokePaint == null ? null : style.createStroke();
+      if (fillPaint == null && (strokePaint == null || stroke == null)) {
+        return;
+      }
       if (!applyClipPath(g2, element, shape, style, frame)) {
         return;
       }
       final boolean groupLeafOpacity = fillPaint != null && strokePaint != null && stroke != null;
-      paintWithMaskOrOpacity(g2, element, shape, style, frame, groupLeafOpacity,
+      paintWithEffects(g2, element, shape, style, frame, groupLeafOpacity,
           (targetG, targetFrame) -> drawFillAndStroke(targetG, shape, fillPaint, strokePaint, stroke));
     } finally {
       g2.dispose();
@@ -602,7 +627,7 @@ public final class SvgPainter {
     return true;
   }
 
-  private static void paintWithMaskOrOpacity(
+  private static void paintWithEffects(
       final Graphics2D g2,
       final Element element,
       final @Nullable Shape prebuiltShape,
@@ -610,14 +635,33 @@ public final class SvgPainter {
       final PaintFrame frame,
       final boolean useGroupOpacity,
       final OffscreenDrawAction action) {
+    final String filterId = style.filterId();
+    Element filterEl = null;
+    if (filterId != null) {
+      final Element candidate = frame.resolver().resolveById(filterId);
+      if (candidate != null && "filter".equals(SvgDom.localTagName(candidate))
+          && !frame.activeFilterTargets().contains(candidate)) {
+        filterEl = candidate;
+      }
+    }
+
     final String maskId = style.maskId();
+    Element maskEl = null;
     if (maskId != null) {
-      final Element maskEl = frame.resolver().resolveById(maskId);
-      if (maskEl != null && "mask".equals(SvgDom.localTagName(maskEl))
-          && !frame.activeMaskTargets().contains(maskEl)) {
-        paintWithMask(g2, maskEl, element, prebuiltShape, style, frame, action);
+      final Element candidate = frame.resolver().resolveById(maskId);
+      if (candidate != null && "mask".equals(SvgDom.localTagName(candidate))
+          && !frame.activeMaskTargets().contains(candidate)) {
+        maskEl = candidate;
+      }
+    }
+
+    if (filterEl != null || maskEl != null) {
+      final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
+      if (localTx == null) {
         return;
       }
+      paintWithFilterAndMask(g2, filterEl, maskEl, element, prebuiltShape, style, frame, localTx, action);
+      return;
     }
 
     if (style.opacity() < 1.0) {
@@ -636,95 +680,114 @@ public final class SvgPainter {
     }
   }
 
-  private static void paintWithMask(
+  private static void paintWithFilterAndMask(
       final Graphics2D g2,
-      final Element maskEl,
+      final @Nullable Element filterEl,
+      final @Nullable Element maskEl,
       final Element targetElement,
       final @Nullable Shape prebuiltShape,
       final SvgStyle targetStyle,
       final PaintFrame frame,
+      final AffineTransform localTx,
       final OffscreenDrawAction action) {
-    final SvgStyle maskStyle = targetStyle.deriveFor(maskEl, frame.host(), frame.vpUserW(), frame.vpUserH());
-    if (maskStyle.displayNone()) {
-      return;
-    }
-
-    final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
-    if (localTx == null) {
-      return;
-    }
-
-    final String maskUnits = SvgDom.getNonBlankAttribute(maskEl, "maskUnits");
-    final boolean maskUnitsObb = maskUnits == null || !"userSpaceOnUse".equalsIgnoreCase(maskUnits);
-    final String maskContentUnits = SvgDom.getNonBlankAttribute(maskEl, "maskContentUnits");
-    final boolean contentUnitsObb = maskContentUnits != null && "objectBoundingBox".equalsIgnoreCase(maskContentUnits);
-
-    Rectangle2D targetBbox = null;
-    if (maskUnitsObb || contentUnitsObb) {
-      targetBbox = prebuiltShape != null
-          ? prebuiltShape.getBounds2D()
-          : SvgClipMask.computeElementBounds(
-              targetElement, targetStyle, frame.resolver(), frame.host(),
-              frame.vpUserW(), frame.vpUserH(), frame.activeUseTargets());
-      if (targetBbox == null || targetBbox.getWidth() <= 0.0 || targetBbox.getHeight() <= 0.0) {
+    final SvgStyle maskStyle;
+    Rectangle2D maskBbox = null;
+    double maskClipX = 0.0;
+    double maskClipY = 0.0;
+    double maskClipW = 0.0;
+    double maskClipH = 0.0;
+    boolean maskContentUnitsObb = false;
+    if (maskEl != null) {
+      maskStyle = targetStyle.deriveFor(maskEl, frame.host(), frame.vpUserW(), frame.vpUserH());
+      if (maskStyle.displayNone()) {
         return;
       }
+      final String maskUnits = SvgDom.getNonBlankAttribute(maskEl, "maskUnits");
+      final boolean maskUnitsObb = maskUnits == null || !"userSpaceOnUse".equalsIgnoreCase(maskUnits);
+      final String maskContentUnits = SvgDom.getNonBlankAttribute(maskEl, "maskContentUnits");
+      maskContentUnitsObb = maskContentUnits != null && "objectBoundingBox".equalsIgnoreCase(maskContentUnits);
+
+      if (maskUnitsObb || maskContentUnitsObb) {
+        maskBbox = prebuiltShape != null
+            ? prebuiltShape.getBounds2D()
+            : SvgClipMask.computeElementBounds(
+                targetElement, targetStyle, frame.resolver(), frame.host(),
+                frame.vpUserW(), frame.vpUserH(), frame.activeUseTargets());
+        if (maskBbox == null || maskBbox.getWidth() <= 0.0 || maskBbox.getHeight() <= 0.0) {
+          return;
+        }
+      }
+
+      final double maskRefW = maskUnitsObb ? 1.0 : frame.vpUserW();
+      final double maskRefH = maskUnitsObb ? 1.0 : frame.vpUserH();
+      final double fontSize = maskStyle.fontSize();
+      final double rootFontSize = maskStyle.rootFontSize();
+      final double rx = SvgLengthParser.parseAndResolve(
+          SvgDom.getAttribute(maskEl, "x"), maskRefW, fontSize, rootFontSize, -0.1 * maskRefW);
+      final double ry = SvgLengthParser.parseAndResolve(
+          SvgDom.getAttribute(maskEl, "y"), maskRefH, fontSize, rootFontSize, -0.1 * maskRefH);
+      final double rw = SvgLengthParser.parseAndResolve(
+          SvgDom.getAttribute(maskEl, "width"), maskRefW, fontSize, rootFontSize, 1.2 * maskRefW);
+      final double rh = SvgLengthParser.parseAndResolve(
+          SvgDom.getAttribute(maskEl, "height"), maskRefH, fontSize, rootFontSize, 1.2 * maskRefH);
+      if (!Double.isFinite(rw) || !Double.isFinite(rh) || rw <= 0.0 || rh <= 0.0) {
+        return;
+      }
+
+      maskClipX = maskUnitsObb ? maskBbox.getX() + rx * maskBbox.getWidth() : rx;
+      maskClipY = maskUnitsObb ? maskBbox.getY() + ry * maskBbox.getHeight() : ry;
+      maskClipW = maskUnitsObb ? rw * maskBbox.getWidth() : rw;
+      maskClipH = maskUnitsObb ? rh * maskBbox.getHeight() : rh;
+    } else {
+      maskStyle = null;
     }
 
-    final double maskRefW = maskUnitsObb ? 1.0 : frame.vpUserW();
-    final double maskRefH = maskUnitsObb ? 1.0 : frame.vpUserH();
-    final double fontSize = maskStyle.fontSize();
-    final double rootFontSize = maskStyle.rootFontSize();
-    final double rx = SvgLengthParser.parseAndResolve(
-        SvgDom.getAttribute(maskEl, "x"), maskRefW, fontSize, rootFontSize, -0.1 * maskRefW);
-    final double ry = SvgLengthParser.parseAndResolve(
-        SvgDom.getAttribute(maskEl, "y"), maskRefH, fontSize, rootFontSize, -0.1 * maskRefH);
-    final double rw = SvgLengthParser.parseAndResolve(
-        SvgDom.getAttribute(maskEl, "width"), maskRefW, fontSize, rootFontSize, 1.2 * maskRefW);
-    final double rh = SvgLengthParser.parseAndResolve(
-        SvgDom.getAttribute(maskEl, "height"), maskRefH, fontSize, rootFontSize, 1.2 * maskRefH);
-    if (!Double.isFinite(rw) || !Double.isFinite(rh) || rw <= 0.0 || rh <= 0.0) {
-      return;
-    }
-
-    final double clipX = maskUnitsObb ? targetBbox.getX() + rx * targetBbox.getWidth() : rx;
-    final double clipY = maskUnitsObb ? targetBbox.getY() + ry * targetBbox.getHeight() : ry;
-    final double clipW = maskUnitsObb ? rw * targetBbox.getWidth() : rw;
-    final double clipH = maskUnitsObb ? rh * targetBbox.getHeight() : rh;
-
-    final BufferedImage contentBuf = new BufferedImage(frame.bufW(), frame.bufH(), BufferedImage.TYPE_INT_ARGB);
+    BufferedImage contentBuf = new BufferedImage(frame.bufW(), frame.bufH(), BufferedImage.TYPE_INT_ARGB);
     final Graphics2D contentG = contentBuf.createGraphics();
     try {
       contentG.setRenderingHints(g2.getRenderingHints());
       contentG.setTransform(localTx);
-      action.draw(contentG, frame.forOffscreenBuffer());
+      final PaintFrame sourceFrame = filterEl != null
+          ? frame.forOffscreenBuffer().withFilterTarget(filterEl)
+          : frame.forOffscreenBuffer();
+      action.draw(contentG, sourceFrame);
     } finally {
       contentG.dispose();
     }
 
-    final BufferedImage maskBuf = new BufferedImage(frame.bufW(), frame.bufH(), BufferedImage.TYPE_INT_ARGB);
-    final Graphics2D maskG = maskBuf.createGraphics();
-    try {
-      maskG.setRenderingHints(g2.getRenderingHints());
-      maskG.setTransform(localTx);
-      maskG.clip(new Rectangle2D.Double(clipX, clipY, clipW, clipH));
-      final PaintFrame maskBaseFrame = frame.forOffscreenBuffer().withMaskTarget(maskEl);
-      final PaintFrame maskChildFrame;
-      if (contentUnitsObb) {
-        maskG.transform(new AffineTransform(
-            targetBbox.getWidth(), 0.0,
-            0.0, targetBbox.getHeight(),
-            targetBbox.getX(), targetBbox.getY()));
-        maskChildFrame = maskBaseFrame.withViewport(1.0, 1.0);
-      } else {
-        maskChildFrame = maskBaseFrame;
+    if (filterEl != null) {
+      contentBuf = SvgFilterProcessor.applyFilter(
+          filterEl, contentBuf, localTx, targetElement, prebuiltShape, targetStyle,
+          frame.host(), frame.resolver(), frame.vpUserW(), frame.vpUserH(), frame.activeUseTargets());
+      if (contentBuf == null) {
+        return;
       }
-      paintChildren(maskEl, maskG, maskStyle, maskChildFrame);
-    } finally {
-      maskG.dispose();
     }
 
-    SvgClipMask.applyMaskToBuffer(contentBuf, maskBuf, maskStyle.maskTypeAlpha());
+    if (maskEl != null && maskStyle != null) {
+      final BufferedImage maskBuf = new BufferedImage(frame.bufW(), frame.bufH(), BufferedImage.TYPE_INT_ARGB);
+      final Graphics2D maskG = maskBuf.createGraphics();
+      try {
+        maskG.setRenderingHints(g2.getRenderingHints());
+        maskG.setTransform(localTx);
+        maskG.clip(new Rectangle2D.Double(maskClipX, maskClipY, maskClipW, maskClipH));
+        final PaintFrame maskBaseFrame = frame.forOffscreenBuffer().withMaskTarget(maskEl);
+        final PaintFrame maskChildFrame;
+        if (maskContentUnitsObb && maskBbox != null) {
+          maskG.transform(new AffineTransform(
+              maskBbox.getWidth(), 0.0,
+              0.0, maskBbox.getHeight(),
+              maskBbox.getX(), maskBbox.getY()));
+          maskChildFrame = maskBaseFrame.withViewport(1.0, 1.0);
+        } else {
+          maskChildFrame = maskBaseFrame;
+        }
+        paintChildren(maskEl, maskG, maskStyle, maskChildFrame);
+      } finally {
+        maskG.dispose();
+      }
+      SvgClipMask.applyMaskToBuffer(contentBuf, maskBuf, maskStyle.maskTypeAlpha());
+    }
 
     final AffineTransform savedTx = g2.getTransform();
     try {
@@ -737,6 +800,7 @@ public final class SvgPainter {
   }
 
   private static @Nullable Paint resolvePaint(
+      final Graphics2D g,
       final PaintValue paintValue,
       final double paintOpacity,
       final Shape shape,
@@ -750,6 +814,15 @@ public final class SvgPainter {
           return SvgGradientBuilder.buildPaint(
               target, frame.resolver(), frame.host(), style, paintOpacity,
               shape.getBounds2D(), frame.vpUserW(), frame.vpUserH());
+        }
+        if ("pattern".equals(targetTag)) {
+          return SvgPatternBuilder.buildPaint(
+              target, frame.resolver(), frame.host(), style, paintOpacity,
+              shape.getBounds2D(), frame.vpUserW(), frame.vpUserH(),
+              g.getTransform(), frame.activePatternTargets(),
+              (contentOwner, tileG, patternStyle, texW, texH, innerVpW, innerVpH, nextActive) ->
+                  paintChildren(contentOwner, tileG, patternStyle,
+                      frame.forPatternTile(texW, texH, innerVpW, innerVpH, nextActive)));
         }
       }
       final PaintValue fallback = paintValue.fallback();

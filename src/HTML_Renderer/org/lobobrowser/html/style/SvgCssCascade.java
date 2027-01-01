@@ -60,6 +60,7 @@ public final class SvgCssCascade {
       "stop-color", "stop-opacity",
       "clip-path", "clip-rule",
       "mask", "mask-type",
+      "filter", "flood-color", "flood-opacity",
       "text-anchor", "dominant-baseline",
       "pointer-events");
 

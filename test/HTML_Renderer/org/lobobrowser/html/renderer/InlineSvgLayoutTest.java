@@ -1153,4 +1153,37 @@ class InlineSvgLayoutTest {
     final BufferedImage out = paintToImage(root, 200, 100);
     assertEquals(Color.RED.getRGB(), out.getRGB(HtmlValues.scaleToDevicePixels(40), HtmlValues.scaleToDevicePixels(20)));
   }
+
+  @Test
+  void stylesheetCascadeAppliesPatternFillAndFilterUrl() throws Exception {
+    final UserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final HTMLDocumentImpl doc = parseHtmlWithUac("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; }
+              #target { fill: url(#pat); filter: url(#swap); }
+            </style>
+          </head>
+          <body>
+            <svg width="60" height="40" viewBox="0 0 60 40">
+              <defs>
+                <pattern id="pat" patternUnits="userSpaceOnUse" width="20" height="20">
+                  <rect width="20" height="20" fill="#ff0000"/>
+                </pattern>
+                <filter id="swap">
+                  <feColorMatrix type="matrix" values="0 0 0 0 0  1 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/>
+                </filter>
+              </defs>
+              <rect id="target" x="0" y="0" width="60" height="40"/>
+            </svg>
+          </body>
+        </html>
+        """, uac);
+
+    final RBlock root = layoutRoot(doc, 80, 60);
+    final BufferedImage out = paintToImage(root, 80, 60);
+    final Color center = new Color(out.getRGB(HtmlValues.scaleToDevicePixels(30), HtmlValues.scaleToDevicePixels(20)), true);
+    assertEquals(Color.GREEN, center);
+  }
 }
