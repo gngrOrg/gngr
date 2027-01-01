@@ -52,7 +52,7 @@ Pass 1 — select(req, resp) [non-overridable priority-10 matches]:
   ├─ MIME text/html | image/svg+xml | application/xhtml+xml | application/xml  ─► HtmlClientlet
   ├─ MIME image/{jpeg,jpg,gif,png,bmp,x-ms-bmp}                                ─► ImageClientlet
   ├─ MIME null | blank | content/unknown (last path segment extension):
-  │    ├─ ext .html | .htm | .xhtml | .xht         ─► HtmlClientlet
+  │    ├─ ext .html | .htm | .xhtml | .xht | .svg  ─► HtmlClientlet
   │    ├─ ext .gif | .jpg | .jpeg | .png | .bmp    ─► ImageClientlet
   │    └─ otherwise                                ─► null (allow other extensions)
   └─ otherwise (incl. application/octet-stream)    ─► null
@@ -62,8 +62,8 @@ Pass 2 — lastResortSelect(req, resp) [fallback after all selectors return null
   ├─ MIME text/* | application/json                          ─► TextClientlet
   ├─ MIME application/xhtml+xml                              ─► HtmlClientlet
   ├─ MIME null | blank | content/unknown (last path segment extension):
-  │    ├─ ext .html | .htm | .xhtml | .xht                   ─► HtmlClientlet
-  │    ├─ ext .txt | .xml | .svg | .rss | .xaml              ─► TextClientlet
+  │    ├─ ext .html | .htm | .xhtml | .xht | .svg              ─► HtmlClientlet
+  │    ├─ ext .txt | .xml | .rss | .xaml                       ─► TextClientlet
   │    ├─ MIME null/blank and no extension                   ─► HtmlClientlet
   │    └─ otherwise                                          ─► DownloadClientlet
   └─ otherwise (explicit binary/unknown MIME types)          ─► DownloadClientlet

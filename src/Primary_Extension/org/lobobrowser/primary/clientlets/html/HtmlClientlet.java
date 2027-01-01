@@ -157,7 +157,8 @@ public final class HtmlClientlet implements Clientlet {
       // Create a listener that will switch to rendering when appropriate.
       final HtmlContent content = new HtmlContent(document, panel, rin, charset);
       final boolean detectHttpEquivCharset = (httpEquivData == null) && !charsetProvided
-          && !HTMLDocumentImpl.isXMLContentType(response.getMimeType());
+          && !HTMLDocumentImpl.isXMLContentType(response.getMimeType())
+          && !document.isSvgDocument();
       final LocalDocumentNotificationListener listener = new LocalDocumentNotificationListener(document, panel, rcontext, cc, content,
           detectHttpEquivCharset, charset, charsetProvided, responseURL, rin);
       document.addDocumentNotificationListener(listener);

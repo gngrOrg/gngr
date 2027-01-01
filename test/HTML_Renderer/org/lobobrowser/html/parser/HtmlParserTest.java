@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLStyleElementImpl;
+import org.lobobrowser.html.domimpl.HTMLSvgElementImpl;
 import org.lobobrowser.html.io.WritableLineReader;
 import org.lobobrowser.test.FakeUserAgentContext;
 import org.lobobrowser.ua.UserAgentContext;
@@ -1228,5 +1229,37 @@ class HtmlParserTest {
     assertThrows(
         UnsupportedEncodingException.class,
         () -> badParser.parse(new ByteArrayInputStream(new byte[0]), "NO_SUCH_CHARSET"));
+  }
+
+  @Test
+  void parsesInlineSvgWithSelfClosingShapesNestedSvgAndTrailingSibling() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <body>
+            <svg id="root" width="24" height="24" viewBox="0 0 24 24">
+              <defs><rect id="d" width="4" height="4"/></defs>
+              <g><path d="M0 0 L10 10"/><rect x="0" y="0" width="10" height="10" /><g/></g>
+              <svg id="nested" x="4" y="4" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>
+            </svg>
+            <p id="after">OK</p>
+          </body>
+        </html>
+        """);
+
+    final Element svg = doc.getElementById("root");
+    assertTrue(svg instanceof HTMLSvgElementImpl);
+    assertEquals(List.of("DEFS", "G", "SVG"), childTagNames(svg));
+
+    final Element g = childElements(svg).get(1);
+    assertEquals(List.of("PATH", "RECT", "G"), childTagNames(g));
+    assertEquals("M0 0 L10 10", childElements(g).get(0).getAttribute("d"));
+
+    final Element nested = doc.getElementById("nested");
+    assertTrue(nested instanceof HTMLSvgElementImpl);
+    assertEquals(List.of("CIRCLE"), childTagNames(nested));
+
+    final Element after = doc.getElementById("after");
+    assertNotNull(after);
+    assertEquals("OK", after.getTextContent());
   }
 }

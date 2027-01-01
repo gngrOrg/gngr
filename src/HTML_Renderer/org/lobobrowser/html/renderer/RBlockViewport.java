@@ -49,6 +49,7 @@ import org.lobobrowser.html.domimpl.HTMLCanvasElementImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLIFrameElementImpl;
 import org.lobobrowser.html.domimpl.HTMLImageElementImpl;
+import org.lobobrowser.html.domimpl.HTMLSvgElementImpl;
 import org.lobobrowser.html.domimpl.HTMLTableElementImpl;
 import org.lobobrowser.html.domimpl.ModelNode;
 import org.lobobrowser.html.domimpl.NodeImpl;
@@ -167,7 +168,8 @@ public class RBlockViewport extends BaseRCollection {
         Map.entry("APPLET", ol),
         Map.entry("EMBED", ol),
         Map.entry("IFRAME", new IFrameLayout()),
-        Map.entry("CANVAS", new CanvasLayout()));
+        Map.entry("CANVAS", new CanvasLayout()),
+        Map.entry("SVG", new SvgLayout()));
   }
 
   /**
@@ -3128,7 +3130,7 @@ public class RBlockViewport extends BaseRCollection {
     return "IMG".equals(upperTagName) || "INPUT".equals(upperTagName) || "TEXTAREA".equals(upperTagName)
         || "SELECT".equals(upperTagName) || "HR".equals(upperTagName) || "OBJECT".equals(upperTagName)
         || "APPLET".equals(upperTagName) || "EMBED".equals(upperTagName) || "IFRAME".equals(upperTagName)
-        || "CANVAS".equals(upperTagName);
+        || "CANVAS".equals(upperTagName) || "SVG".equals(upperTagName);
   }
 
   static RElement createWidgetRenderable(final HTMLElementImpl element, final RenderableContainer container,
@@ -3138,6 +3140,8 @@ public class RBlockViewport extends BaseRCollection {
       return new RImgControl(element, new ImgControl((HTMLImageElementImpl) element), container, frameContext, ucontext);
     } else if ("CANVAS".equals(upperTag)) {
       return new RUIControl(element, new CanvasLayout.CanvasControl((HTMLCanvasElementImpl) element), container, frameContext, ucontext);
+    } else if ("SVG".equals(upperTag) && (element instanceof HTMLSvgElementImpl)) {
+      return new RSvgControl(element, new SvgControl((HTMLSvgElementImpl) element), container, frameContext, ucontext);
     } else if ("INPUT".equals(upperTag)) {
       final HTMLBaseInputElement bie = (HTMLBaseInputElement) element;
       final BaseInputControl uiControl = createInputControl(bie);
@@ -3173,6 +3177,25 @@ public class RBlockViewport extends BaseRCollection {
   private static class ImgLayout extends CommonWidgetLayout {
     public ImgLayout() {
       super(ADD_INLINE, true);
+    }
+
+    @Override
+    protected RElement createRenderable(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
+      return createWidgetRenderable(markupElement, bodyLayout.effectiveContainer(), bodyLayout.userAgentContext,
+          bodyLayout.rendererContext, bodyLayout.frameContext);
+    }
+  }
+
+  private static class SvgLayout extends CommonWidgetLayout {
+    public SvgLayout() {
+      super(ADD_INLINE, false);
+    }
+
+    @Override
+    protected int getDefaultMethod(final HTMLElementImpl markupElement) {
+      return (markupElement.getParentNode() instanceof org.w3c.dom.Document)
+          ? ADD_AS_BLOCK
+          : super.getDefaultMethod(markupElement);
     }
 
     @Override
@@ -3293,9 +3316,13 @@ public class RBlockViewport extends BaseRCollection {
       this.useAlignAttribute = usesAlignAttribute;
     }
 
+    protected int getDefaultMethod(final HTMLElementImpl markupElement) {
+      return this.method;
+    }
+
     public void layoutMarkup(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       final JStyleProperties style = markupElement.getCurrentStyle();
-      int currMethod = this.method;
+      int currMethod = this.getDefaultMethod(markupElement);
       {
         final String display = style.getDisplay();
         if (display != null) {

@@ -920,9 +920,8 @@ abstract class BaseElementRenderable extends BaseRCollection implements RElement
         if (readyState == NetworkRequest.STATE_COMPLETE) {
           final int status = request.getStatus();
           if ((status == 200) || (status == 0)) {
-            final ImageResponse imgResp = request.getResponseImage();
-            if (imgResp.state == State.loaded) {
-              assert(imgResp.img != null);
+            final ImageResponse imgResp = HTMLDocumentImpl.resolveImageResponse(request, imageURL.toExternalForm());
+            if ((imgResp.state == State.loaded) && (imgResp.img != null)) {
               final @NonNull Image img = imgResp.img;
               BaseElementRenderable.this.backgroundImage = img;
               backgroundImageError = false;

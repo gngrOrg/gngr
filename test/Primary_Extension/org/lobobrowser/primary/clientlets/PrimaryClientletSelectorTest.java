@@ -305,7 +305,8 @@ class PrimaryClientletSelectorTest {
         "https://example.test/page.html",
         "https://example.test/page.htm",
         "https://example.test/page.xhtml",
-        "https://example.test/page.xht"
+        "https://example.test/page.xht",
+        "https://example.test/icon.svg"
     }) {
       final @NonNull URL url = new URL(htmlUrl);
       assertInstanceOf(HtmlClientlet.class, selector.select(req(url, RequestType.CLICK), resp(url, mime)));
@@ -325,7 +326,6 @@ class PrimaryClientletSelectorTest {
     for (final String textUrl : new String[] {
         "https://example.test/notes.txt",
         "https://example.test/data.xml",
-        "https://example.test/icon.svg",
         "https://example.test/feed.rss",
         "https://example.test/view.xaml"
     }) {
@@ -368,6 +368,12 @@ class PrimaryClientletSelectorTest {
 
     final @NonNull URL pngUrl = new URL("https://example.test/img.png");
     assertInstanceOf(ImageClientlet.class, selector.select(req(pngUrl, RequestType.CLICK), resp(pngUrl, "content/unknown")));
+
+    final @NonNull URL svgUnknownUrl = new URL("https://example.test/icon.svg");
+    assertInstanceOf(HtmlClientlet.class, selector.select(req(svgUnknownUrl, RequestType.CLICK), resp(svgUnknownUrl, "content/unknown")));
+
+    final @NonNull URL fileSvgUrl = new URL("file:///test/icon.svg");
+    assertInstanceOf(HtmlClientlet.class, selector.select(req(fileSvgUrl, RequestType.CLICK), resp(fileSvgUrl, null)));
   }
 
   @ParameterizedTest

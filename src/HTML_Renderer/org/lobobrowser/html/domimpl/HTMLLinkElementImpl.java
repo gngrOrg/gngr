@@ -66,8 +66,24 @@ public class HTMLLinkElementImpl extends HTMLAbstractUIElement implements HTMLLi
     this.disabled = disabled;
   }
 
-  public String getHref() {
+  private String getRawHrefAttribute() {
     final String href = this.getAttribute("href");
+    if (href != null) {
+      return href;
+    }
+    if ("A".equalsIgnoreCase(this.getTagName())) {
+      return this.getAttribute("xlink:href");
+    }
+    return null;
+  }
+
+  @HideFromJS
+  public boolean hasNavigableHref() {
+    return !this.disabled && getRawHrefAttribute() != null;
+  }
+
+  public String getHref() {
+    final String href = getRawHrefAttribute();
     return href == null ? "" : Urls.removeControlCharacters(href);
   }
 
@@ -172,7 +188,7 @@ public class HTMLLinkElementImpl extends HTMLAbstractUIElement implements HTMLLi
   public boolean navigate() {
 
     // If there is no href attribute, chromium only dispatches the handlers without starting a navigation
-    final String hrefAttr = this.getAttribute("href");
+    final String hrefAttr = getRawHrefAttribute();
     if (hrefAttr == null) {
       return false;
     }

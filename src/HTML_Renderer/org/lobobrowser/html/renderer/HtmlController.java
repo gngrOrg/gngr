@@ -213,6 +213,9 @@ public class HtmlController {
           if (cursorOpt.isPresent()) {
             rcontext.setCursor(cursorOpt);
             break;
+          } else if (node instanceof HTMLLinkElementImpl link && link.hasNavigableHref()) {
+            rcontext.setCursor(Optional.of(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)));
+            break;
           } else {
             if (node.getParentModelNode() == limit) {
               if ((renderable instanceof RWord) || (renderable instanceof RBlank)) {

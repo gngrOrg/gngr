@@ -53,7 +53,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
+import java.awt.image.BufferedImage;
 import org.eclipse.jdt.annotation.NonNull;
+import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.NodeFilter.AnchorFilter;
 import org.lobobrowser.html.domimpl.NodeFilter.AppletFilter;
@@ -78,6 +80,7 @@ import org.lobobrowser.html.style.StyleElements;
 import org.lobobrowser.html.style.StyleSheetRenderState;
 import org.lobobrowser.js.HideFromJS;
 import org.lobobrowser.request.DomainValidation;
+import org.lobobrowser.svg.SvgRasterizer;
 import org.lobobrowser.ua.ImageResponse;
 import org.lobobrowser.ua.NetworkRequest;
 import org.lobobrowser.ua.UserAgentContext;
@@ -505,7 +508,9 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
         final ErrorHandler errorHandler = new LocalErrorHandler();
         final String systemId = this.documentURI;
         final String publicId = systemId;
-        final HtmlParser parser = new HtmlParser(this.ucontext, this, errorHandler, publicId, systemId, isXMLContentType(), true);
+        final boolean isSvg = isSvgDocument();
+        final boolean isXml = isXMLContentType() || isSvg;
+        final HtmlParser parser = new HtmlParser(this.ucontext, this, errorHandler, publicId, systemId, isXml, !isSvg);
         parser.parse(reader);
       } finally {
         if (closeReader) {
@@ -524,7 +529,59 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
 
   @HideFromJS
   public boolean isXML() {
-    return isDocTypeXHTML || isXMLContentType();
+    return isDocTypeXHTML || isXMLContentType() || isSvgDocument();
+  }
+
+  /**
+   * Whether the document was served with the {@code image/svg+xml} MIME type,
+   * ignoring parameters and ASCII case.
+   */
+  @HideFromJS
+  public boolean isSvgContentType() {
+    return isSvgContentType(this.contentType);
+  }
+
+  /**
+   * Whether the given HTTP Content-Type or MIME type is {@code image/svg+xml},
+   * ignoring parameters and ASCII case.
+   */
+  @HideFromJS
+  public static boolean isSvgContentType(final String contentType) {
+    if (contentType == null) {
+      return false;
+    }
+    final int semi = contentType.indexOf(';');
+    final String essence = (semi == -1 ? contentType : contentType.substring(0, semi)).trim().toLowerCase(Locale.ROOT);
+    return "image/svg+xml".equals(essence);
+  }
+
+  /**
+   * Whether this document is a standalone SVG document (by MIME type or by
+   * {@code .svg} path extension when the MIME type is absent or unknown).
+   */
+  @HideFromJS
+  public boolean isSvgDocument() {
+    if (isSvgContentType(this.contentType)) {
+      return true;
+    }
+    if (this.contentType == null || this.contentType.isBlank()
+        || "content/unknown".equalsIgnoreCase(this.contentType.trim())) {
+      final String rawPath = this.documentURL != null ? this.documentURL.getPath() : this.documentURI;
+      if (rawPath != null) {
+        final int queryIdx = rawPath.indexOf('?');
+        final int fragIdx = rawPath.indexOf('#');
+        int end = rawPath.length();
+        if (queryIdx != -1) {
+          end = Math.min(end, queryIdx);
+        }
+        if (fragIdx != -1) {
+          end = Math.min(end, fragIdx);
+        }
+        final String path = rawPath.substring(0, end).toLowerCase(Locale.ROOT);
+        return path.endsWith(".svg");
+      }
+    }
+    return false;
   }
 
   /**
@@ -1265,6 +1322,34 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
   }
 
   /**
+   * Resolves a completed {@link NetworkRequest} into an {@link ImageResponse},
+   * falling back to {@link SvgRasterizer} when raster decoding fails on an SVG
+   * payload with status {@code 200} or {@code 0}.
+   */
+  @HideFromJS
+  public static @NonNull ImageResponse resolveImageResponse(
+      final NetworkRequest request,
+      final @Nullable String urlText) {
+    final int status = request.getStatus();
+    if ((status != 200) && (status != 0)) {
+      return new ImageResponse(ImageResponse.State.error, null);
+    }
+    final ImageResponse response = request.getResponseImage();
+    if (response.state == ImageResponse.State.loaded) {
+      return response;
+    }
+    final byte[] bytes = request.getResponseBytes();
+    final String respContentType = request.getResponseHeader("Content-Type");
+    if (SvgRasterizer.isSvgDocument(bytes, respContentType, urlText)) {
+      final BufferedImage svgImg = SvgRasterizer.decode(bytes);
+      if (svgImg != null) {
+        return new ImageResponse(ImageResponse.State.loaded, svgImg);
+      }
+    }
+    return response;
+  }
+
+  /**
    * Loads an image by resolved URL, deduplicating both in-flight and completed
    * loads (including errors and aborts) for the lifetime of this document.
    */
@@ -1312,10 +1397,7 @@ public class HTMLDocumentImpl extends NodeImpl implements HTMLDocument, Document
         final NetworkRequest requestRef = httpRequest;
         requestRef.addNetworkRequestListener(netEvent -> {
           if (requestRef.getReadyState() == NetworkRequest.STATE_COMPLETE) {
-            final int status = requestRef.getStatus();
-            final ImageResponse imageResponse = ((status == 200) || (status == 0))
-                ? requestRef.getResponseImage()
-                : new ImageResponse(ImageResponse.State.error, null);
+            final ImageResponse imageResponse = resolveImageResponse(requestRef, urlText);
             final ImageListener[] listeners;
             synchronized (map) {
               listeners = newInfo.completeLoaded(imageResponse);

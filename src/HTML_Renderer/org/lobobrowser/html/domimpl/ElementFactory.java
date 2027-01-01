@@ -84,7 +84,8 @@ class ElementFactory {
         Map.entry("H4", heading),
         Map.entry("H5", heading),
         Map.entry("H6", heading),
-        Map.entry("CANVAS", new HTMLElementBuilder.Canvas()));
+        Map.entry("CANVAS", new HTMLElementBuilder.Canvas()),
+        Map.entry("SVG", new HTMLElementBuilder.Svg()));
   }
 
   private static ElementFactory instance = new ElementFactory();

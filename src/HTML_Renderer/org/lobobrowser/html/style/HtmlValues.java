@@ -622,6 +622,10 @@ public class HtmlValues {
     }
   }
 
+  public static double getDevicePixelsPerCssPixel() {
+    return getDpi() / 96.0;
+  }
+
   public static int scaleToDevicePixels(final double cssPixels) {
     return (int) Math.round(cssPixels * getDpi() / 96.0);
   }

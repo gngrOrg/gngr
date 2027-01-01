@@ -129,7 +129,8 @@ public class PrimaryClientletSelector implements ClientletSelector {
       return new ImageClientlet();
     } else if ((mimeTypeTL == null) || "content/unknown".equals(mimeTypeTL)) {
       final String extensionTL = extractExtension(response.getResponseURL());
-      if ("html".equals(extensionTL) || "htm".equals(extensionTL) || "xhtml".equals(extensionTL) || "xht".equals(extensionTL)) {
+      if ("html".equals(extensionTL) || "htm".equals(extensionTL) || "xhtml".equals(extensionTL)
+          || "xht".equals(extensionTL) || "svg".equals(extensionTL)) {
         return new HtmlClientlet();
       } else if ("gif".equals(extensionTL) || "jpg".equals(extensionTL) || "jpeg".equals(extensionTL)
           || "png".equals(extensionTL) || "bmp".equals(extensionTL)) {
@@ -157,9 +158,10 @@ public class PrimaryClientletSelector implements ClientletSelector {
       return new TextClientlet();
     } else if ((mimeTypeTL == null) || "content/unknown".equals(mimeTypeTL)) {
       final String extensionTL = extractExtension(response.getResponseURL());
-      if ("html".equals(extensionTL) || "htm".equals(extensionTL) || "xhtml".equals(extensionTL) || "xht".equals(extensionTL)) {
+      if ("html".equals(extensionTL) || "htm".equals(extensionTL) || "xhtml".equals(extensionTL)
+          || "xht".equals(extensionTL) || "svg".equals(extensionTL)) {
         return new HtmlClientlet();
-      } else if ("txt".equals(extensionTL) || "xml".equals(extensionTL) || "svg".equals(extensionTL) || "rss".equals(extensionTL)
+      } else if ("txt".equals(extensionTL) || "xml".equals(extensionTL) || "rss".equals(extensionTL)
           || "xaml".equals(extensionTL)) {
         return new TextClientlet();
       } else if ((mimeTypeTL == null) && extensionTL.isEmpty()) {

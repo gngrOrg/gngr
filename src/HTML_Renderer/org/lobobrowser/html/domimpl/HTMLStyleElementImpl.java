@@ -105,9 +105,9 @@ public class HTMLStyleElementImpl extends HTMLElementImpl implements HTMLStyleEl
     final StringBuilder sb = new StringBuilder();
     for (int i = 0; i < nl.getLength(); i++) {
       final Node n = nl.item(i);
-      if (n.getNodeType() == Node.TEXT_NODE) {
-        final Text textNode = (Text) n;
-        sb.append(textNode.getTextContent());
+      final short nodeType = n.getNodeType();
+      if (nodeType == Node.TEXT_NODE || nodeType == Node.CDATA_SECTION_NODE) {
+        sb.append(n.getTextContent());
       }
     }
     return sb.toString();
