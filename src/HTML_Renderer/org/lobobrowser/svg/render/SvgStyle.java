@@ -59,6 +59,10 @@ public final class SvgStyle {
   private final float strokeMiterLimit;
   private final float @Nullable [] strokeDashArray;
   private final float strokeDashOffset;
+  private final int clipRule;
+  private final @Nullable String clipPathId;
+  private final @Nullable String maskId;
+  private final boolean maskTypeAlpha;
   private final boolean visible;
   private final boolean displayNone;
   private final double opacity;
@@ -78,6 +82,10 @@ public final class SvgStyle {
       final float strokeMiterLimit,
       final float @Nullable [] strokeDashArray,
       final float strokeDashOffset,
+      final int clipRule,
+      final @Nullable String clipPathId,
+      final @Nullable String maskId,
+      final boolean maskTypeAlpha,
       final boolean visible,
       final boolean displayNone,
       final double opacity) {
@@ -95,6 +103,10 @@ public final class SvgStyle {
     this.strokeMiterLimit = strokeMiterLimit;
     this.strokeDashArray = strokeDashArray == null ? null : Arrays.copyOf(strokeDashArray, strokeDashArray.length);
     this.strokeDashOffset = strokeDashOffset;
+    this.clipRule = clipRule;
+    this.clipPathId = clipPathId;
+    this.maskId = maskId;
+    this.maskTypeAlpha = maskTypeAlpha;
     this.visible = visible;
     this.displayNone = displayNone;
     this.opacity = opacity;
@@ -131,6 +143,10 @@ public final class SvgStyle {
         4.0f,
         null,
         0.0f,
+        Path2D.WIND_NON_ZERO,
+        null,
+        null,
+        false,
         true,
         false,
         1.0);
@@ -183,6 +199,11 @@ public final class SvgStyle {
     final float newDashOffset = resolveDashOffset(
         element, inline, diag, newFontSize, newRootFontSize, this.strokeDashOffset);
 
+    final int newClipRule = resolveRule(element, inline, "clip-rule", this.clipRule);
+    final @Nullable String newClipPathId = resolveRefId(element, inline, "clip-path");
+    final @Nullable String newMaskId = resolveRefId(element, inline, "mask");
+    final boolean newMaskTypeAlpha = resolveMaskTypeAlpha(element, inline);
+
     return new SvgStyle(
         newColor,
         newFontSize,
@@ -198,6 +219,10 @@ public final class SvgStyle {
         newMiterLimit,
         newDashArray,
         newDashOffset,
+        newClipRule,
+        newClipPathId,
+        newMaskId,
+        newMaskTypeAlpha,
         newVisible,
         newDisplayNone,
         newOpacity);
@@ -257,6 +282,22 @@ public final class SvgStyle {
 
   public float strokeDashOffset() {
     return this.strokeDashOffset;
+  }
+
+  public int clipRule() {
+    return this.clipRule;
+  }
+
+  public @Nullable String clipPathId() {
+    return this.clipPathId;
+  }
+
+  public @Nullable String maskId() {
+    return this.maskId;
+  }
+
+  public boolean maskTypeAlpha() {
+    return this.maskTypeAlpha;
   }
 
   public boolean visible() {
@@ -505,7 +546,15 @@ public final class SvgStyle {
       final Element element,
       final Map<String, String> inline,
       final int inherited) {
-    final String raw = getPropertyValue(element, inline, "fill-rule");
+    return resolveRule(element, inline, "fill-rule", inherited);
+  }
+
+  private static int resolveRule(
+      final Element element,
+      final Map<String, String> inline,
+      final String propName,
+      final int inherited) {
+    final String raw = getPropertyValue(element, inline, propName);
     if (raw == null) {
       return inherited;
     }
@@ -515,6 +564,24 @@ public final class SvgStyle {
       case "inherit" -> inherited;
       default -> inherited;
     };
+  }
+
+  private static @Nullable String resolveRefId(
+      final Element element,
+      final Map<String, String> inline,
+      final String propName) {
+    final String raw = getPropertyValue(element, inline, propName);
+    if (raw == null || "none".equalsIgnoreCase(raw)) {
+      return null;
+    }
+    return SvgIdResolver.extractFragmentId(raw);
+  }
+
+  private static boolean resolveMaskTypeAlpha(
+      final Element element,
+      final Map<String, String> inline) {
+    final String raw = getPropertyValue(element, inline, "mask-type");
+    return raw != null && "alpha".equalsIgnoreCase(raw);
   }
 
   private static double resolveNonNegativeLength(

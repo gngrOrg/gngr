@@ -39,6 +39,8 @@ import org.lobobrowser.svg.parse.SvgLengthParser;
 import org.lobobrowser.svg.parse.SvgTransformParser;
 import org.lobobrowser.svg.parse.SvgViewBox;
 import org.lobobrowser.svg.parse.SvgViewBox.PreserveAspectRatio;
+import org.lobobrowser.svg.render.SvgClipMask.ClipResult;
+import org.lobobrowser.svg.render.SvgClipMask.Status;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
@@ -63,18 +65,40 @@ public final class SvgPainter {
       double vpUserH,
       SvgHostContext host,
       SvgIdResolver resolver,
+      Set<Element> activeUseTargets,
+      Set<Element> activeMaskTargets,
       int depth) {
 
     PaintFrame withNextDepth() {
-      return new PaintFrame(this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH, this.host, this.resolver, this.depth + 1);
+      return new PaintFrame(
+          this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets, this.depth + 1);
     }
 
     PaintFrame withViewport(final double userW, final double userH) {
-      return new PaintFrame(this.rootBaseTx, this.bufW, this.bufH, userW, userH, this.host, this.resolver, this.depth + 1);
+      return new PaintFrame(
+          this.rootBaseTx, this.bufW, this.bufH, userW, userH,
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets, this.depth + 1);
+    }
+
+    PaintFrame withUseTarget(final Element target) {
+      return new PaintFrame(
+          this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
+          this.host, this.resolver, SvgClipMask.copyWith(this.activeUseTargets, target),
+          this.activeMaskTargets, this.depth + 1);
+    }
+
+    PaintFrame withMaskTarget(final Element target) {
+      return new PaintFrame(
+          this.rootBaseTx, this.bufW, this.bufH, this.vpUserW, this.vpUserH,
+          this.host, this.resolver, this.activeUseTargets,
+          SvgClipMask.copyWith(this.activeMaskTargets, target), this.depth);
     }
 
     PaintFrame forOffscreenBuffer() {
-      return new PaintFrame(new AffineTransform(), this.bufW, this.bufH, this.vpUserW, this.vpUserH, this.host, this.resolver, this.depth);
+      return new PaintFrame(
+          new AffineTransform(), this.bufW, this.bufH, this.vpUserW, this.vpUserH,
+          this.host, this.resolver, this.activeUseTargets, this.activeMaskTargets, this.depth);
     }
   }
 
@@ -128,15 +152,17 @@ public final class SvgPainter {
       final int bufW = Math.min(MAX_OFFSCREEN_DIM, Math.max(1, (int) Math.ceil(viewportWidthDevicePx)));
       final int bufH = Math.min(MAX_OFFSCREEN_DIM, Math.max(1, (int) Math.ceil(viewportHeightDevicePx)));
       final SvgIdResolver resolver = new SvgIdResolver(svgRoot);
-      final PaintFrame frame = new PaintFrame(rootBaseTx, bufW, bufH, vpUserW, vpUserH, effectiveHost, resolver, 0);
+      final PaintFrame frame = new PaintFrame(
+          rootBaseTx, bufW, bufH, vpUserW, vpUserH, effectiveHost, resolver,
+          SvgClipMask.emptyIdentitySet(), SvgClipMask.emptyIdentitySet(), 0);
 
-      if (rootStyle.opacity() < 1.0) {
-        paintWithGroupOpacity(g2, frame, vpTx, rootStyle.opacity(),
-            (offG, offFrame) -> paintChildren(svgRoot, offG, rootStyle, offFrame));
-      } else {
-        g2.transform(vpTx);
-        paintChildren(svgRoot, g2, rootStyle, frame);
+      g2.transform(vpTx);
+      if (!applyClipPath(g2, svgRoot, null, rootStyle, frame)) {
+        return;
       }
+
+      paintWithMaskOrOpacity(g2, svgRoot, null, rootStyle, frame, true,
+          (targetG, targetFrame) -> paintChildren(svgRoot, targetG, rootStyle, targetFrame));
     } finally {
       g2.dispose();
     }
@@ -172,11 +198,12 @@ public final class SvgPainter {
 
     switch (tag) {
       case "g" -> paintGroup(element, g, parentStyle, frame);
-      case "svg" -> paintNestedSvg(element, g, parentStyle, frame);
+      case "svg" -> paintNestedSvg(element, g, parentStyle, frame, null, null, false);
+      case "use" -> paintUse(element, g, parentStyle, frame);
       case "rect", "circle", "ellipse", "line", "polyline", "polygon", "path" ->
           paintShape(tag, element, g, parentStyle, frame);
       default -> {
-        // Unsupported elements are ignored in Iteration 1.
+        // Unsupported elements are ignored in Iteration 2.
       }
     }
   }
@@ -194,16 +221,11 @@ public final class SvgPainter {
     final Graphics2D g2 = (Graphics2D) g.create();
     try {
       applyTransform(g2, group);
-      if (style.opacity() < 1.0) {
-        final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
-        if (localTx == null) {
-          return;
-        }
-        paintWithGroupOpacity(g2, frame, localTx, style.opacity(),
-            (offG, offFrame) -> paintChildren(group, offG, style, offFrame));
-      } else {
-        paintChildren(group, g2, style, frame);
+      if (!applyClipPath(g2, group, null, style, frame)) {
+        return;
       }
+      paintWithMaskOrOpacity(g2, group, null, style, frame, true,
+          (targetG, targetFrame) -> paintChildren(group, targetG, style, targetFrame));
     } finally {
       g2.dispose();
     }
@@ -213,7 +235,10 @@ public final class SvgPainter {
       final Element svg,
       final Graphics2D g,
       final SvgStyle parentStyle,
-      final PaintFrame frame) {
+      final PaintFrame frame,
+      final @Nullable Double widthOverride,
+      final @Nullable Double heightOverride,
+      final boolean ignorePosition) {
     final SvgStyle style = parentStyle.deriveFor(svg, frame.host(), frame.vpUserW(), frame.vpUserH());
     if (style.displayNone() || style.opacity() <= 0.0) {
       return;
@@ -221,11 +246,13 @@ public final class SvgPainter {
 
     final double fontSize = style.fontSize();
     final double rootFontSize = style.rootFontSize();
-    final double x = SvgLengthParser.parseAndResolve(SvgDom.getAttribute(svg, "x"), frame.vpUserW(), fontSize, rootFontSize, 0.0);
-    final double y = SvgLengthParser.parseAndResolve(SvgDom.getAttribute(svg, "y"), frame.vpUserH(), fontSize, rootFontSize, 0.0);
-    final double width = SvgLengthParser.parseAndResolve(
+    final double x = ignorePosition ? 0.0 : SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(svg, "x"), frame.vpUserW(), fontSize, rootFontSize, 0.0);
+    final double y = ignorePosition ? 0.0 : SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(svg, "y"), frame.vpUserH(), fontSize, rootFontSize, 0.0);
+    final double width = widthOverride != null ? widthOverride : SvgLengthParser.parseAndResolve(
         SvgDom.getAttribute(svg, "width"), frame.vpUserW(), fontSize, rootFontSize, frame.vpUserW());
-    final double height = SvgLengthParser.parseAndResolve(
+    final double height = heightOverride != null ? heightOverride : SvgLengthParser.parseAndResolve(
         SvgDom.getAttribute(svg, "height"), frame.vpUserH(), fontSize, rootFontSize, frame.vpUserH());
     if (!Double.isFinite(width) || !Double.isFinite(height) || width <= 0.0 || height <= 0.0) {
       return;
@@ -259,23 +286,133 @@ public final class SvgPainter {
         innerUserH = height;
       }
 
-      final PaintFrame childFrame = frame.withViewport(innerUserW, innerUserH);
-      if (style.opacity() < 1.0) {
-        if (vbTx != null) {
-          g2.transform(vbTx);
-        }
-        final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
-        if (localTx == null) {
-          return;
-        }
-        paintWithGroupOpacity(g2, childFrame, localTx, style.opacity(),
-            (offG, offFrame) -> paintChildren(svg, offG, style, offFrame));
-      } else {
-        if (vbTx != null) {
-          g2.transform(vbTx);
-        }
-        paintChildren(svg, g2, style, childFrame);
+      if (vbTx != null) {
+        g2.transform(vbTx);
       }
+      final PaintFrame childFrame = frame.withViewport(innerUserW, innerUserH);
+      if (!applyClipPath(g2, svg, null, style, childFrame)) {
+        return;
+      }
+      paintWithMaskOrOpacity(g2, svg, null, style, childFrame, true,
+          (targetG, targetFrame) -> paintChildren(svg, targetG, style, targetFrame));
+    } finally {
+      g2.dispose();
+    }
+  }
+
+  private static void paintUse(
+      final Element useEl,
+      final Graphics2D g,
+      final SvgStyle parentStyle,
+      final PaintFrame frame) {
+    final SvgStyle useStyle = parentStyle.deriveFor(useEl, frame.host(), frame.vpUserW(), frame.vpUserH());
+    if (useStyle.displayNone() || useStyle.opacity() <= 0.0) {
+      return;
+    }
+
+    final Element target = frame.resolver().resolveByHref(useEl);
+    if (target == null || frame.activeUseTargets().contains(target)) {
+      return;
+    }
+
+    final double fontSize = useStyle.fontSize();
+    final double rootFontSize = useStyle.rootFontSize();
+    final double x = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(useEl, "x"), frame.vpUserW(), fontSize, rootFontSize, 0.0);
+    final double y = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(useEl, "y"), frame.vpUserH(), fontSize, rootFontSize, 0.0);
+    final String widthAttr = SvgDom.getNonBlankAttribute(useEl, "width");
+    final String heightAttr = SvgDom.getNonBlankAttribute(useEl, "height");
+    final Double widthOverride = widthAttr != null
+        ? SvgLengthParser.parseAndResolve(widthAttr, frame.vpUserW(), fontSize, rootFontSize, Double.NaN)
+        : null;
+    final Double heightOverride = heightAttr != null
+        ? SvgLengthParser.parseAndResolve(heightAttr, frame.vpUserH(), fontSize, rootFontSize, Double.NaN)
+        : null;
+    final Double safeW = (widthOverride != null && Double.isFinite(widthOverride)) ? widthOverride : null;
+    final Double safeH = (heightOverride != null && Double.isFinite(heightOverride)) ? heightOverride : null;
+
+    final Graphics2D g2 = (Graphics2D) g.create();
+    try {
+      applyTransform(g2, useEl);
+      if (!applyClipPath(g2, useEl, null, useStyle, frame)) {
+        return;
+      }
+
+      final PaintFrame useFrame = frame.withUseTarget(target);
+      final String targetTag = SvgDom.localTagName(target);
+      paintWithMaskOrOpacity(g2, useEl, null, useStyle, useFrame, true, (targetG, targetFrame) -> {
+        final Graphics2D instG = (x != 0.0 || y != 0.0) ? (Graphics2D) targetG.create() : targetG;
+        try {
+          if (instG != targetG) {
+            instG.translate(x, y);
+          }
+          if ("symbol".equals(targetTag)) {
+            paintSymbol(target, instG, useStyle, targetFrame, safeW, safeH);
+          } else if ("svg".equals(targetTag)) {
+            paintNestedSvg(target, instG, useStyle, targetFrame, safeW, safeH, true);
+          } else {
+            paintElement(target, instG, useStyle, targetFrame);
+          }
+        } finally {
+          if (instG != targetG) {
+            instG.dispose();
+          }
+        }
+      });
+    } finally {
+      g2.dispose();
+    }
+  }
+
+  private static void paintSymbol(
+      final Element symbol,
+      final Graphics2D g,
+      final SvgStyle useStyle,
+      final PaintFrame frame,
+      final @Nullable Double widthOverride,
+      final @Nullable Double heightOverride) {
+    final double width = widthOverride != null ? widthOverride : frame.vpUserW();
+    final double height = heightOverride != null ? heightOverride : frame.vpUserH();
+    if (!Double.isFinite(width) || !Double.isFinite(height) || width <= 0.0 || height <= 0.0) {
+      return;
+    }
+
+    final SvgStyle symStyle = useStyle.deriveFor(symbol, frame.host(), width, height);
+    if (symStyle.displayNone() || symStyle.opacity() <= 0.0) {
+      return;
+    }
+
+    final SvgViewBox viewBox = SvgViewBox.parseViewBox(SvgDom.getAttribute(symbol, "viewBox"));
+    if (viewBox != null && viewBox.isEmpty()) {
+      return;
+    }
+
+    final Graphics2D g2 = (Graphics2D) g.create();
+    try {
+      if (!SvgStyle.isOverflowVisible(symbol, frame.host())) {
+        g2.clip(new Rectangle2D.Double(0.0, 0.0, width, height));
+      }
+
+      final double innerUserW;
+      final double innerUserH;
+      if (viewBox != null) {
+        final PreserveAspectRatio par = SvgViewBox.parsePreserveAspectRatio(
+            SvgDom.getAttribute(symbol, "preserveAspectRatio"));
+        g2.transform(viewBox.computeTransform(width, height, par));
+        innerUserW = viewBox.width();
+        innerUserH = viewBox.height();
+      } else {
+        innerUserW = width;
+        innerUserH = height;
+      }
+
+      final PaintFrame childFrame = frame.withViewport(innerUserW, innerUserH);
+      if (!applyClipPath(g2, symbol, null, symStyle, childFrame)) {
+        return;
+      }
+      paintWithMaskOrOpacity(g2, symbol, null, symStyle, childFrame, true,
+          (targetG, targetFrame) -> paintChildren(symbol, targetG, symStyle, targetFrame));
     } finally {
       g2.dispose();
     }
@@ -307,21 +444,170 @@ public final class SvgPainter {
     final Graphics2D g2 = (Graphics2D) g.create();
     try {
       applyTransform(g2, element);
-      if (style.opacity() < 1.0 && fillPaint != null && strokePaint != null && stroke != null) {
+      if (!applyClipPath(g2, element, shape, style, frame)) {
+        return;
+      }
+      final boolean groupLeafOpacity = fillPaint != null && strokePaint != null && stroke != null;
+      paintWithMaskOrOpacity(g2, element, shape, style, frame, groupLeafOpacity,
+          (targetG, targetFrame) -> drawFillAndStroke(targetG, shape, fillPaint, strokePaint, stroke));
+    } finally {
+      g2.dispose();
+    }
+  }
+
+  private static boolean applyClipPath(
+      final Graphics2D g2,
+      final Element element,
+      final @Nullable Shape prebuiltShape,
+      final SvgStyle style,
+      final PaintFrame frame) {
+    final String clipPathId = style.clipPathId();
+    if (clipPathId == null) {
+      return true;
+    }
+    final ClipResult clip = SvgClipMask.resolveClipPath(
+        clipPathId, element, prebuiltShape, style, frame.resolver(), frame.host(),
+        frame.vpUserW(), frame.vpUserH(), SvgClipMask.emptyIdentitySet(), frame.activeUseTargets());
+    if (clip.status() == Status.EMPTY) {
+      return false;
+    }
+    if (clip.status() == Status.CLIP && clip.area() != null) {
+      g2.clip(clip.area());
+    }
+    return true;
+  }
+
+  private static void paintWithMaskOrOpacity(
+      final Graphics2D g2,
+      final Element element,
+      final @Nullable Shape prebuiltShape,
+      final SvgStyle style,
+      final PaintFrame frame,
+      final boolean useGroupOpacity,
+      final OffscreenDrawAction action) {
+    final String maskId = style.maskId();
+    if (maskId != null) {
+      final Element maskEl = frame.resolver().resolveById(maskId);
+      if (maskEl != null && "mask".equals(SvgDom.localTagName(maskEl))
+          && !frame.activeMaskTargets().contains(maskEl)) {
+        paintWithMask(g2, maskEl, element, prebuiltShape, style, frame, action);
+        return;
+      }
+    }
+
+    if (style.opacity() < 1.0) {
+      if (useGroupOpacity) {
         final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
         if (localTx == null) {
           return;
         }
-        paintWithGroupOpacity(g2, frame, localTx, style.opacity(),
-            (offG, offFrame) -> drawFillAndStroke(offG, shape, fillPaint, strokePaint, stroke));
+        paintWithGroupOpacity(g2, frame, localTx, style.opacity(), action);
       } else {
-        if (style.opacity() < 1.0) {
-          g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) style.opacity()));
-        }
-        drawFillAndStroke(g2, shape, fillPaint, strokePaint, stroke);
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) style.opacity()));
+        action.draw(g2, frame);
       }
+    } else {
+      action.draw(g2, frame);
+    }
+  }
+
+  private static void paintWithMask(
+      final Graphics2D g2,
+      final Element maskEl,
+      final Element targetElement,
+      final @Nullable Shape prebuiltShape,
+      final SvgStyle targetStyle,
+      final PaintFrame frame,
+      final OffscreenDrawAction action) {
+    final SvgStyle maskStyle = targetStyle.deriveFor(maskEl, frame.host(), frame.vpUserW(), frame.vpUserH());
+    if (maskStyle.displayNone()) {
+      return;
+    }
+
+    final AffineTransform localTx = computeLocalTransform(frame.rootBaseTx(), g2.getTransform());
+    if (localTx == null) {
+      return;
+    }
+
+    final String maskUnits = SvgDom.getNonBlankAttribute(maskEl, "maskUnits");
+    final boolean maskUnitsObb = maskUnits == null || !"userSpaceOnUse".equalsIgnoreCase(maskUnits);
+    final String maskContentUnits = SvgDom.getNonBlankAttribute(maskEl, "maskContentUnits");
+    final boolean contentUnitsObb = maskContentUnits != null && "objectBoundingBox".equalsIgnoreCase(maskContentUnits);
+
+    Rectangle2D targetBbox = null;
+    if (maskUnitsObb || contentUnitsObb) {
+      targetBbox = prebuiltShape != null
+          ? prebuiltShape.getBounds2D()
+          : SvgClipMask.computeElementBounds(
+              targetElement, targetStyle, frame.resolver(), frame.host(),
+              frame.vpUserW(), frame.vpUserH(), frame.activeUseTargets());
+      if (targetBbox == null || targetBbox.getWidth() <= 0.0 || targetBbox.getHeight() <= 0.0) {
+        return;
+      }
+    }
+
+    final double maskRefW = maskUnitsObb ? 1.0 : frame.vpUserW();
+    final double maskRefH = maskUnitsObb ? 1.0 : frame.vpUserH();
+    final double fontSize = maskStyle.fontSize();
+    final double rootFontSize = maskStyle.rootFontSize();
+    final double rx = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(maskEl, "x"), maskRefW, fontSize, rootFontSize, -0.1 * maskRefW);
+    final double ry = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(maskEl, "y"), maskRefH, fontSize, rootFontSize, -0.1 * maskRefH);
+    final double rw = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(maskEl, "width"), maskRefW, fontSize, rootFontSize, 1.2 * maskRefW);
+    final double rh = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(maskEl, "height"), maskRefH, fontSize, rootFontSize, 1.2 * maskRefH);
+    if (!Double.isFinite(rw) || !Double.isFinite(rh) || rw <= 0.0 || rh <= 0.0) {
+      return;
+    }
+
+    final double clipX = maskUnitsObb ? targetBbox.getX() + rx * targetBbox.getWidth() : rx;
+    final double clipY = maskUnitsObb ? targetBbox.getY() + ry * targetBbox.getHeight() : ry;
+    final double clipW = maskUnitsObb ? rw * targetBbox.getWidth() : rw;
+    final double clipH = maskUnitsObb ? rh * targetBbox.getHeight() : rh;
+
+    final BufferedImage contentBuf = new BufferedImage(frame.bufW(), frame.bufH(), BufferedImage.TYPE_INT_ARGB);
+    final Graphics2D contentG = contentBuf.createGraphics();
+    try {
+      contentG.setRenderingHints(g2.getRenderingHints());
+      contentG.setTransform(localTx);
+      action.draw(contentG, frame.forOffscreenBuffer());
     } finally {
-      g2.dispose();
+      contentG.dispose();
+    }
+
+    final BufferedImage maskBuf = new BufferedImage(frame.bufW(), frame.bufH(), BufferedImage.TYPE_INT_ARGB);
+    final Graphics2D maskG = maskBuf.createGraphics();
+    try {
+      maskG.setRenderingHints(g2.getRenderingHints());
+      maskG.setTransform(localTx);
+      maskG.clip(new Rectangle2D.Double(clipX, clipY, clipW, clipH));
+      final PaintFrame maskBaseFrame = frame.forOffscreenBuffer().withMaskTarget(maskEl);
+      final PaintFrame maskChildFrame;
+      if (contentUnitsObb) {
+        maskG.transform(new AffineTransform(
+            targetBbox.getWidth(), 0.0,
+            0.0, targetBbox.getHeight(),
+            targetBbox.getX(), targetBbox.getY()));
+        maskChildFrame = maskBaseFrame.withViewport(1.0, 1.0);
+      } else {
+        maskChildFrame = maskBaseFrame;
+      }
+      paintChildren(maskEl, maskG, maskStyle, maskChildFrame);
+    } finally {
+      maskG.dispose();
+    }
+
+    SvgClipMask.applyMaskToBuffer(contentBuf, maskBuf, maskStyle.maskTypeAlpha());
+
+    final AffineTransform savedTx = g2.getTransform();
+    try {
+      g2.setTransform(frame.rootBaseTx());
+      g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) targetStyle.opacity()));
+      g2.drawImage(contentBuf, 0, 0, null);
+    } finally {
+      g2.setTransform(savedTx);
     }
   }
 
