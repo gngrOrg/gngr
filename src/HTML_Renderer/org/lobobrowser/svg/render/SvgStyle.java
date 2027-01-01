@@ -1,0 +1,657 @@
+/*
+    GNU LESSER GENERAL PUBLIC LICENSE
+    Copyright (C) 2027 gngrOrg
+
+    This library is free software; you can redistribute it and/or
+    modify it under the terms of the GNU Lesser General Public
+    License as published by the Free Software Foundation; either
+    version 2.1 of the License, or (at your option) any later version.
+
+    This library is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+    Lesser General Public License for more details.
+
+    You should have received a copy of the GNU Lesser General Public
+    License along with this library; if not, write to the Free Software
+    Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ */
+package org.lobobrowser.svg.render;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.geom.Path2D;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Map;
+
+import org.eclipse.jdt.annotation.Nullable;
+import org.lobobrowser.svg.SvgHostContext;
+import org.lobobrowser.svg.parse.SvgColorParser;
+import org.lobobrowser.svg.parse.SvgColorParser.Kind;
+import org.lobobrowser.svg.parse.SvgColorParser.PaintValue;
+import org.lobobrowser.svg.parse.SvgDom;
+import org.lobobrowser.svg.parse.SvgInlineStyleParser;
+import org.lobobrowser.svg.parse.SvgLengthParser;
+import org.w3c.dom.Element;
+
+/**
+ * Immutable resolved SVG presentation style for a single node, derived from its
+ * parent style, SVG presentation attributes, inline {@code style="..."}, and
+ * host CSS context.
+ */
+public final class SvgStyle {
+
+  private static final double DEFAULT_FONT_SIZE = 16.0;
+  private static final PaintValue DEFAULT_FILL = PaintValue.ofColor(Color.BLACK);
+
+  private final Color color;
+  private final double fontSize;
+  private final double rootFontSize;
+  private final PaintValue fill;
+  private final double fillOpacity;
+  private final int fillRule;
+  private final PaintValue stroke;
+  private final double strokeOpacity;
+  private final double strokeWidth;
+  private final int strokeLineCap;
+  private final int strokeLineJoin;
+  private final float strokeMiterLimit;
+  private final float @Nullable [] strokeDashArray;
+  private final float strokeDashOffset;
+  private final boolean visible;
+  private final boolean displayNone;
+  private final double opacity;
+
+  private SvgStyle(
+      final Color color,
+      final double fontSize,
+      final double rootFontSize,
+      final PaintValue fill,
+      final double fillOpacity,
+      final int fillRule,
+      final PaintValue stroke,
+      final double strokeOpacity,
+      final double strokeWidth,
+      final int strokeLineCap,
+      final int strokeLineJoin,
+      final float strokeMiterLimit,
+      final float @Nullable [] strokeDashArray,
+      final float strokeDashOffset,
+      final boolean visible,
+      final boolean displayNone,
+      final double opacity) {
+    this.color = color;
+    this.fontSize = fontSize;
+    this.rootFontSize = rootFontSize;
+    this.fill = fill;
+    this.fillOpacity = fillOpacity;
+    this.fillRule = fillRule;
+    this.stroke = stroke;
+    this.strokeOpacity = strokeOpacity;
+    this.strokeWidth = strokeWidth;
+    this.strokeLineCap = strokeLineCap;
+    this.strokeLineJoin = strokeLineJoin;
+    this.strokeMiterLimit = strokeMiterLimit;
+    this.strokeDashArray = strokeDashArray == null ? null : Arrays.copyOf(strokeDashArray, strokeDashArray.length);
+    this.strokeDashOffset = strokeDashOffset;
+    this.visible = visible;
+    this.displayNone = displayNone;
+    this.opacity = opacity;
+  }
+
+  /**
+   * Creates the resolved root style for {@code svgRoot}, seeded with inherited
+   * CSS {@code color} and font sizes from {@code host}.
+   */
+  public static SvgStyle root(
+      final Element svgRoot,
+      final SvgHostContext host,
+      final double viewportUserWidth,
+      final double viewportUserHeight) {
+    final SvgHostContext effectiveHost = host == null ? SvgHostContext.STANDALONE : host;
+    final Color inherited = effectiveHost.getInheritedColor(svgRoot);
+    final double rawFontSize = effectiveHost.getFontSize(svgRoot);
+    final double fontSize = rawFontSize > 0.0 ? rawFontSize : DEFAULT_FONT_SIZE;
+    final double rawRootFontSize = effectiveHost.getRootFontSize();
+    final double rootFontSize = rawRootFontSize > 0.0 ? rawRootFontSize : DEFAULT_FONT_SIZE;
+
+    final SvgStyle initial = new SvgStyle(
+        inherited == null ? Color.BLACK : inherited,
+        fontSize,
+        rootFontSize,
+        DEFAULT_FILL,
+        1.0,
+        Path2D.WIND_NON_ZERO,
+        PaintValue.NONE,
+        1.0,
+        1.0,
+        BasicStroke.CAP_BUTT,
+        BasicStroke.JOIN_MITER,
+        4.0f,
+        null,
+        0.0f,
+        true,
+        false,
+        1.0);
+    return initial.deriveFor(svgRoot, effectiveHost, viewportUserWidth, viewportUserHeight);
+  }
+
+  /**
+   * Derives an immutable child style for {@code element} from this parent
+   * style.
+   */
+  public SvgStyle deriveFor(
+      final Element element,
+      final SvgHostContext host,
+      final double viewportUserWidth,
+      final double viewportUserHeight) {
+    final SvgHostContext effectiveHost = host == null ? SvgHostContext.STANDALONE : host;
+    final Map<String, String> inline = SvgInlineStyleParser.parse(SvgDom.getAttribute(element, "style"));
+    final double diag = normalizedDiagonal(viewportUserWidth, viewportUserHeight);
+
+    final double hostFontSize = effectiveHost.getFontSize(element);
+    final double newFontSize = hostFontSize > 0.0 ? hostFontSize : this.fontSize;
+    final double hostRootFontSize = effectiveHost.getRootFontSize();
+    final double newRootFontSize = hostRootFontSize > 0.0 ? hostRootFontSize : this.rootFontSize;
+
+    // color: inline style > host declared CSS color > color attribute > parent.
+    final Color newColor = resolveColorProperty(element, inline, effectiveHost, this.color);
+
+    // display (non-inherited): inline style > host CSS display:none > attribute.
+    final boolean newDisplayNone = resolveDisplayNone(element, inline, effectiveHost);
+
+    // visibility (inherited): inline style > host declared CSS visibility > attribute > parent.
+    final boolean newVisible = resolveVisible(element, inline, effectiveHost, this.visible);
+
+    // opacity (non-inherited): inline style > host declared CSS opacity > attribute > 1.0.
+    final double newOpacity = resolveOpacity(element, inline, effectiveHost);
+
+    final PaintValue newFill = resolvePaint(element, inline, "fill", this.fill);
+    final double newFillOpacity = resolveClampedOpacity(element, inline, "fill-opacity", this.fillOpacity);
+    final int newFillRule = resolveFillRule(element, inline, this.fillRule);
+
+    final PaintValue newStroke = resolvePaint(element, inline, "stroke", this.stroke);
+    final double newStrokeOpacity = resolveClampedOpacity(element, inline, "stroke-opacity", this.strokeOpacity);
+    final double newStrokeWidth = resolveNonNegativeLength(
+        element, inline, "stroke-width", diag, newFontSize, newRootFontSize, this.strokeWidth);
+    final int newLineCap = resolveLineCap(element, inline, this.strokeLineCap);
+    final int newLineJoin = resolveLineJoin(element, inline, this.strokeLineJoin);
+    final float newMiterLimit = resolveMiterLimit(element, inline, this.strokeMiterLimit);
+    final float @Nullable [] newDashArray = resolveDashArray(
+        element, inline, diag, newFontSize, newRootFontSize, this.strokeDashArray);
+    final float newDashOffset = resolveDashOffset(
+        element, inline, diag, newFontSize, newRootFontSize, this.strokeDashOffset);
+
+    return new SvgStyle(
+        newColor,
+        newFontSize,
+        newRootFontSize,
+        newFill,
+        newFillOpacity,
+        newFillRule,
+        newStroke,
+        newStrokeOpacity,
+        newStrokeWidth,
+        newLineCap,
+        newLineJoin,
+        newMiterLimit,
+        newDashArray,
+        newDashOffset,
+        newVisible,
+        newDisplayNone,
+        newOpacity);
+  }
+
+  public Color color() {
+    return this.color;
+  }
+
+  public double fontSize() {
+    return this.fontSize;
+  }
+
+  public double rootFontSize() {
+    return this.rootFontSize;
+  }
+
+  public PaintValue fill() {
+    return this.fill;
+  }
+
+  public double fillOpacity() {
+    return this.fillOpacity;
+  }
+
+  public int fillRule() {
+    return this.fillRule;
+  }
+
+  public PaintValue stroke() {
+    return this.stroke;
+  }
+
+  public double strokeOpacity() {
+    return this.strokeOpacity;
+  }
+
+  public double strokeWidth() {
+    return this.strokeWidth;
+  }
+
+  public int strokeLineCap() {
+    return this.strokeLineCap;
+  }
+
+  public int strokeLineJoin() {
+    return this.strokeLineJoin;
+  }
+
+  public float strokeMiterLimit() {
+    return this.strokeMiterLimit;
+  }
+
+  public float @Nullable [] strokeDashArray() {
+    return this.strokeDashArray == null ? null : Arrays.copyOf(this.strokeDashArray, this.strokeDashArray.length);
+  }
+
+  public float strokeDashOffset() {
+    return this.strokeDashOffset;
+  }
+
+  public boolean visible() {
+    return this.visible;
+  }
+
+  public boolean displayNone() {
+    return this.displayNone;
+  }
+
+  public double opacity() {
+    return this.opacity;
+  }
+
+  /**
+   * Resolves the effective fill color including {@code currentColor} and
+   * {@code fill-opacity}, returning {@code null} when transparent or
+   * {@code none}.
+   */
+  public @Nullable Color resolveFillColor() {
+    return resolveEffectiveColor(this.fill, this.fillOpacity);
+  }
+
+  /**
+   * Resolves the effective stroke color including {@code currentColor} and
+   * {@code stroke-opacity}, returning {@code null} when transparent or
+   * {@code none}.
+   */
+  public @Nullable Color resolveStrokeColor() {
+    return resolveEffectiveColor(this.stroke, this.strokeOpacity);
+  }
+
+  /**
+   * Builds a Java2D {@link BasicStroke} matching the resolved stroke
+   * properties, or {@code null} when {@code stroke-width <= 0}.
+   */
+  public @Nullable BasicStroke createStroke() {
+    if (this.strokeWidth <= 0.0 || !Double.isFinite(this.strokeWidth)) {
+      return null;
+    }
+    final float width = (float) this.strokeWidth;
+    final float miter = Math.max(1.0f, this.strokeMiterLimit);
+    final float @Nullable [] dashes = this.strokeDashArray;
+    if (dashes == null || dashes.length == 0) {
+      return new BasicStroke(width, this.strokeLineCap, this.strokeLineJoin, miter);
+    }
+    double period = 0.0;
+    for (final float dash : dashes) {
+      period += dash;
+    }
+    if (period <= 0.0 || !Double.isFinite(period)) {
+      return new BasicStroke(width, this.strokeLineCap, this.strokeLineJoin, miter);
+    }
+    // Wrap negative or large offsets into [0, period) for BasicStroke.
+    double offset = this.strokeDashOffset % period;
+    if (offset < 0.0) {
+      offset += period;
+    }
+    return new BasicStroke(width, this.strokeLineCap, this.strokeLineJoin, miter, dashes, (float) offset);
+  }
+
+  /**
+   * Returns {@code true} if {@code element} explicitly declares
+   * {@code overflow: visible} via inline style, host CSS, or attribute.
+   */
+  public static boolean isOverflowVisible(final Element element, final SvgHostContext host) {
+    final Map<String, String> inline = SvgInlineStyleParser.parse(SvgDom.getAttribute(element, "style"));
+    final String inlineOverflow = inline.get("overflow");
+    if (inlineOverflow != null) {
+      return "visible".equalsIgnoreCase(inlineOverflow.trim());
+    }
+    if (host != null && host.isOverflowVisible(element)) {
+      return true;
+    }
+    final String attrOverflow = SvgDom.getNonBlankAttribute(element, "overflow");
+    return attrOverflow != null && "visible".equalsIgnoreCase(attrOverflow);
+  }
+
+  public static double normalizedDiagonal(final double viewportWidth, final double viewportHeight) {
+    if (viewportWidth <= 0.0 && viewportHeight <= 0.0) {
+      return 0.0;
+    }
+    return Math.hypot(Math.max(0.0, viewportWidth), Math.max(0.0, viewportHeight)) / Math.sqrt(2.0);
+  }
+
+  private @Nullable Color resolveEffectiveColor(final PaintValue paint, final double alphaScale) {
+    if (paint.kind() == Kind.NONE || alphaScale <= 0.0) {
+      return null;
+    }
+    final Color base = paint.kind() == Kind.CURRENT_COLOR ? this.color : paint.color();
+    if (base == null) {
+      return null;
+    }
+    final int alpha = (int) Math.round(base.getAlpha() * Math.max(0.0, Math.min(1.0, alphaScale)));
+    if (alpha <= 0) {
+      return null;
+    }
+    if (alpha == base.getAlpha()) {
+      return base;
+    }
+    return new Color(base.getRed(), base.getGreen(), base.getBlue(), Math.min(255, alpha));
+  }
+
+  private static Color resolveColorProperty(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final Color inherited) {
+    final String inlineVal = inline.get("color");
+    if (inlineVal != null) {
+      final String lower = inlineVal.trim().toLowerCase(Locale.ROOT);
+      if ("inherit".equals(lower) || "currentcolor".equals(lower)) {
+        return inherited;
+      }
+      final Color parsed = SvgColorParser.parseColor(inlineVal);
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    final Color cssColor = host.getDeclaredCssColor(element);
+    if (cssColor != null) {
+      return cssColor;
+    }
+    final String attrVal = SvgDom.getNonBlankAttribute(element, "color");
+    if (attrVal != null) {
+      final String lower = attrVal.toLowerCase(Locale.ROOT);
+      if ("inherit".equals(lower) || "currentcolor".equals(lower)) {
+        return inherited;
+      }
+      final Color parsed = SvgColorParser.parseColor(attrVal);
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    return inherited;
+  }
+
+  private static boolean resolveDisplayNone(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host) {
+    final String inlineVal = inline.get("display");
+    if (inlineVal != null) {
+      final String lower = inlineVal.trim().toLowerCase(Locale.ROOT);
+      if (!lower.isEmpty()) {
+        return "none".equals(lower);
+      }
+    }
+    if (host.isDisplayNone(element)) {
+      return true;
+    }
+    final String attrVal = SvgDom.getNonBlankAttribute(element, "display");
+    return attrVal != null && "none".equalsIgnoreCase(attrVal);
+  }
+
+  private static boolean resolveVisible(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final boolean inherited) {
+    final String inlineVal = inline.get("visibility");
+    if (inlineVal != null) {
+      final Boolean parsed = parseVisibility(inlineVal, inherited);
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    final Boolean cssVisible = host.isVisible(element);
+    if (cssVisible != null) {
+      return cssVisible;
+    }
+    final String attrVal = SvgDom.getNonBlankAttribute(element, "visibility");
+    if (attrVal != null) {
+      final Boolean parsed = parseVisibility(attrVal, inherited);
+      if (parsed != null) {
+        return parsed;
+      }
+    }
+    return inherited;
+  }
+
+  private static @Nullable Boolean parseVisibility(final String raw, final boolean inherited) {
+    return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+      case "visible" -> Boolean.TRUE;
+      case "hidden", "collapse" -> Boolean.FALSE;
+      case "inherit" -> inherited;
+      default -> null;
+    };
+  }
+
+  private static double resolveOpacity(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host) {
+    final String inlineVal = inline.get("opacity");
+    if (inlineVal != null) {
+      final double parsed = SvgLengthParser.parseOpacity(inlineVal, Double.NaN);
+      if (Double.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+    final Double cssOpacity = host.getDeclaredOpacity(element);
+    if (cssOpacity != null && Double.isFinite(cssOpacity)) {
+      return Math.max(0.0, Math.min(1.0, cssOpacity));
+    }
+    final String attrVal = SvgDom.getNonBlankAttribute(element, "opacity");
+    if (attrVal != null) {
+      final double parsed = SvgLengthParser.parseOpacity(attrVal, Double.NaN);
+      if (Double.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+    return 1.0;
+  }
+
+  private static PaintValue resolvePaint(
+      final Element element,
+      final Map<String, String> inline,
+      final String propName,
+      final PaintValue inherited) {
+    final String raw = getPropertyValue(element, inline, propName);
+    if (raw == null) {
+      return inherited;
+    }
+    final PaintValue parsed = SvgColorParser.parsePaint(raw);
+    if (parsed == null || parsed.kind() == Kind.INHERIT) {
+      return inherited;
+    }
+    return parsed;
+  }
+
+  private static double resolveClampedOpacity(
+      final Element element,
+      final Map<String, String> inline,
+      final String propName,
+      final double inherited) {
+    final String raw = getPropertyValue(element, inline, propName);
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    return SvgLengthParser.parseOpacity(raw, inherited);
+  }
+
+  private static int resolveFillRule(
+      final Element element,
+      final Map<String, String> inline,
+      final int inherited) {
+    final String raw = getPropertyValue(element, inline, "fill-rule");
+    if (raw == null) {
+      return inherited;
+    }
+    return switch (raw.toLowerCase(Locale.ROOT)) {
+      case "evenodd" -> Path2D.WIND_EVEN_ODD;
+      case "nonzero" -> Path2D.WIND_NON_ZERO;
+      case "inherit" -> inherited;
+      default -> inherited;
+    };
+  }
+
+  private static double resolveNonNegativeLength(
+      final Element element,
+      final Map<String, String> inline,
+      final String propName,
+      final double referenceSize,
+      final double fontSize,
+      final double rootFontSize,
+      final double inherited) {
+    final String raw = getPropertyValue(element, inline, propName);
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    final double parsed = SvgLengthParser.parseAndResolve(raw, referenceSize, fontSize, rootFontSize, Double.NaN);
+    if (!Double.isFinite(parsed) || parsed < 0.0) {
+      return inherited;
+    }
+    return parsed;
+  }
+
+  private static int resolveLineCap(
+      final Element element,
+      final Map<String, String> inline,
+      final int inherited) {
+    final String raw = getPropertyValue(element, inline, "stroke-linecap");
+    if (raw == null) {
+      return inherited;
+    }
+    return switch (raw.toLowerCase(Locale.ROOT)) {
+      case "butt" -> BasicStroke.CAP_BUTT;
+      case "round" -> BasicStroke.CAP_ROUND;
+      case "square" -> BasicStroke.CAP_SQUARE;
+      case "inherit" -> inherited;
+      default -> inherited;
+    };
+  }
+
+  private static int resolveLineJoin(
+      final Element element,
+      final Map<String, String> inline,
+      final int inherited) {
+    final String raw = getPropertyValue(element, inline, "stroke-linejoin");
+    if (raw == null) {
+      return inherited;
+    }
+    return switch (raw.toLowerCase(Locale.ROOT)) {
+      case "miter" -> BasicStroke.JOIN_MITER;
+      case "round" -> BasicStroke.JOIN_ROUND;
+      case "bevel" -> BasicStroke.JOIN_BEVEL;
+      case "inherit" -> inherited;
+      default -> inherited;
+    };
+  }
+
+  private static float resolveMiterLimit(
+      final Element element,
+      final Map<String, String> inline,
+      final float inherited) {
+    final String raw = getPropertyValue(element, inline, "stroke-miterlimit");
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    final double parsed = SvgLengthParser.parseAndResolve(raw, 0.0, DEFAULT_FONT_SIZE, DEFAULT_FONT_SIZE, Double.NaN);
+    if (!Double.isFinite(parsed) || parsed < 1.0) {
+      return inherited;
+    }
+    return (float) parsed;
+  }
+
+  private static float @Nullable [] resolveDashArray(
+      final Element element,
+      final Map<String, String> inline,
+      final double referenceSize,
+      final double fontSize,
+      final double rootFontSize,
+      final float @Nullable [] inherited) {
+    final String raw = getPropertyValue(element, inline, "stroke-dasharray");
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    if ("none".equalsIgnoreCase(raw)) {
+      return null;
+    }
+    final String[] tokens = raw.split("[,\\s]+");
+    if (tokens.length == 0) {
+      return null;
+    }
+    final float[] values = new float[tokens.length];
+    double sum = 0.0;
+    for (int i = 0; i < tokens.length; i++) {
+      final SvgLengthParser.Length length = SvgLengthParser.parse(tokens[i]);
+      if (length == null) {
+        return inherited;
+      }
+      final double resolved = SvgLengthParser.resolve(length, referenceSize, fontSize, rootFontSize);
+      if (!Double.isFinite(resolved) || resolved < 0.0) {
+        return inherited;
+      }
+      values[i] = (float) resolved;
+      sum += values[i];
+    }
+    // Java2D BasicStroke rejects all-zero dash arrays; treat as solid per SVG spec.
+    if (sum <= 0.0) {
+      return null;
+    }
+    if ((values.length & 1) == 1) {
+      final float[] doubled = new float[values.length * 2];
+      System.arraycopy(values, 0, doubled, 0, values.length);
+      System.arraycopy(values, 0, doubled, values.length, values.length);
+      return doubled;
+    }
+    return values;
+  }
+
+  private static float resolveDashOffset(
+      final Element element,
+      final Map<String, String> inline,
+      final double referenceSize,
+      final double fontSize,
+      final double rootFontSize,
+      final float inherited) {
+    final String raw = getPropertyValue(element, inline, "stroke-dashoffset");
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    final double parsed = SvgLengthParser.parseAndResolve(raw, referenceSize, fontSize, rootFontSize, Double.NaN);
+    return Double.isFinite(parsed) ? (float) parsed : inherited;
+  }
+
+  private static @Nullable String getPropertyValue(
+      final Element element,
+      final Map<String, String> inline,
+      final String propName) {
+    final String inlineVal = inline.get(propName);
+    if (inlineVal != null && !inlineVal.isBlank()) {
+      return inlineVal.trim();
+    }
+    return SvgDom.getNonBlankAttribute(element, propName);
+  }
+}
