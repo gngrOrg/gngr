@@ -197,13 +197,14 @@ public final class SvgPainter {
     }
 
     switch (tag) {
-      case "g" -> paintGroup(element, g, parentStyle, frame);
+      case "g", "a" -> paintGroup(element, g, parentStyle, frame);
       case "svg" -> paintNestedSvg(element, g, parentStyle, frame, null, null, false);
       case "use" -> paintUse(element, g, parentStyle, frame);
+      case "text" -> paintText(element, g, parentStyle, frame);
       case "rect", "circle", "ellipse", "line", "polyline", "polygon", "path" ->
           paintShape(tag, element, g, parentStyle, frame);
       default -> {
-        // Unsupported elements are ignored in Iteration 2.
+        // Unsupported elements are ignored in Slice 3A.
       }
     }
   }
@@ -413,6 +414,52 @@ public final class SvgPainter {
       }
       paintWithMaskOrOpacity(g2, symbol, null, symStyle, childFrame, true,
           (targetG, targetFrame) -> paintChildren(symbol, targetG, symStyle, targetFrame));
+    } finally {
+      g2.dispose();
+    }
+  }
+
+  private static void paintText(
+      final Element element,
+      final Graphics2D g,
+      final SvgStyle parentStyle,
+      final PaintFrame frame) {
+    final SvgStyle style = parentStyle.deriveFor(element, frame.host(), frame.vpUserW(), frame.vpUserH());
+    if (style.displayNone() || style.opacity() <= 0.0) {
+      return;
+    }
+
+    final SvgTextLayout.LayoutResult layout = SvgTextLayout.layout(
+        element, style, frame.host(), frame.vpUserW(), frame.vpUserH());
+    final Rectangle2D combinedBounds = layout.combinedBounds();
+    if (layout.runs().isEmpty() || combinedBounds == null) {
+      return;
+    }
+
+    final Graphics2D g2 = (Graphics2D) g.create();
+    try {
+      applyTransform(g2, element);
+      if (!applyClipPath(g2, element, combinedBounds, style, frame)) {
+        return;
+      }
+      paintWithMaskOrOpacity(g2, element, combinedBounds, style, frame, true, (targetG, targetFrame) -> {
+        for (final SvgTextLayout.PositionedRun run : layout.runs()) {
+          final SvgStyle runStyle = run.style();
+          if (!runStyle.visible()) {
+            continue;
+          }
+          final Paint fillPaint = resolvePaint(runStyle.fill(), runStyle.fillOpacity(), combinedBounds, runStyle, targetFrame);
+          final Paint strokePaint = resolvePaint(runStyle.stroke(), runStyle.strokeOpacity(), combinedBounds, runStyle, targetFrame);
+          final BasicStroke stroke = strokePaint == null ? null : runStyle.createStroke();
+          drawFillAndStroke(targetG, run.outline(), fillPaint, strokePaint, stroke);
+          if (fillPaint != null && run.effectiveDecoration() != SvgStyle.TEXT_DECORATION_NONE) {
+            targetG.setPaint(fillPaint);
+            for (final Shape bar : SvgTextLayout.buildDecorationShapes(run)) {
+              targetG.fill(bar);
+            }
+          }
+        }
+      });
     } finally {
       g2.dispose();
     }

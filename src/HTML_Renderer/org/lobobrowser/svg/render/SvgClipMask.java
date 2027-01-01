@@ -109,7 +109,7 @@ final class SvgClipMask {
         if (refStyle.displayNone()) {
           continue;
         }
-        final Shape shape = buildClipShape(refTag, ref, refStyle, vpW, vpH);
+        final Shape shape = buildClipShape(refTag, ref, refStyle, host, vpW, vpH);
         if (shape == null) {
           continue;
         }
@@ -131,7 +131,7 @@ final class SvgClipMask {
         }
         union.add(new Area(tx.createTransformedShape(shape)));
       } else if (isClipShapeTag(childTag)) {
-        final Shape shape = buildClipShape(childTag, childEl, childStyle, vpW, vpH);
+        final Shape shape = buildClipShape(childTag, childEl, childStyle, host, vpW, vpH);
         if (shape == null) {
           continue;
         }
@@ -208,7 +208,10 @@ final class SvgClipMask {
       final Shape shape = SvgShapeBuilder.buildShape(tag, element, style, vpW, vpH);
       return shape == null ? null : shape.getBounds2D();
     }
-    if ("g".equals(tag) || "svg".equals(tag)) {
+    if ("text".equals(tag)) {
+      return SvgTextLayout.computeBounds(element, style, host, vpW, vpH);
+    }
+    if ("g".equals(tag) || "svg".equals(tag) || "a".equals(tag)) {
       Rectangle2D combined = null;
       for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
         if (!(child instanceof Element childEl)) {
@@ -331,8 +334,12 @@ final class SvgClipMask {
       final String tag,
       final Element element,
       final SvgStyle style,
+      final SvgHostContext host,
       final double vpW,
       final double vpH) {
+    if ("text".equals(tag)) {
+      return SvgTextLayout.buildCombinedOutline(element, style, host, vpW, vpH);
+    }
     final Shape shape = SvgShapeBuilder.buildShape(tag, element, style, vpW, vpH);
     if (shape instanceof Path2D path) {
       // Clip paths obey clip-rule rather than fill-rule.
@@ -343,7 +350,7 @@ final class SvgClipMask {
 
   private static boolean isClipShapeTag(final String tag) {
     return switch (tag) {
-      case "rect", "circle", "ellipse", "polyline", "polygon", "path" -> true;
+      case "rect", "circle", "ellipse", "polyline", "polygon", "path", "text" -> true;
       default -> false;
     };
   }

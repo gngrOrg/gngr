@@ -20,6 +20,7 @@ package org.lobobrowser.html.renderer;
 
 import java.awt.Color;
 import java.util.Locale;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
@@ -37,6 +38,9 @@ import org.w3c.dom.Element;
  * computed CSS properties.
  */
 final class HtmlSvgHostContext implements SvgHostContext {
+
+  private static final Set<String> CSS_TEXT_PROPERTIES = Set.of(
+      "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "text-decoration");
 
   private final HTMLElementImpl svgRootElement;
 
@@ -157,7 +161,40 @@ final class HtmlSvgHostContext implements SvgHostContext {
   @Override
   public @Nullable String getDeclaredCssProperty(final Element element, final String propertyName) {
     if (element instanceof HTMLElementImpl el) {
-      return el.getDeclaredSvgCssProperty(propertyName);
+      final String svgVal = el.getDeclaredSvgCssProperty(propertyName);
+      if (svgVal != null) {
+        return svgVal;
+      }
+      if (CSS_TEXT_PROPERTIES.contains(propertyName)) {
+        return el.getCurrentStyle().getDeclaredPropertyValue(propertyName);
+      }
+    }
+    return null;
+  }
+
+  @Override
+  public @Nullable String getInheritedFontFamily(final Element svgRoot) {
+    if (svgRoot instanceof HTMLElementImpl el) {
+      final String val = el.getCurrentStyle().getFontFamily();
+      return (val == null || val.isBlank()) ? null : val;
+    }
+    return null;
+  }
+
+  @Override
+  public @Nullable String getInheritedFontWeight(final Element svgRoot) {
+    if (svgRoot instanceof HTMLElementImpl el) {
+      final String val = el.getCurrentStyle().getFontWeight();
+      return (val == null || val.isBlank()) ? null : val;
+    }
+    return null;
+  }
+
+  @Override
+  public @Nullable String getInheritedFontStyle(final Element svgRoot) {
+    if (svgRoot instanceof HTMLElementImpl el) {
+      final String val = el.getCurrentStyle().getFontStyle();
+      return (val == null || val.isBlank()) ? null : val;
     }
     return null;
   }

@@ -143,4 +143,28 @@ public interface SvgHostContext {
   default @Nullable String getDeclaredCssProperty(final Element element, final String propertyName) {
     return null;
   }
+
+  /**
+   * Returns the inherited CSS {@code font-family} for the {@code <svg>} root,
+   * or {@code null} to use the engine default.
+   */
+  default @Nullable String getInheritedFontFamily(final Element svgRoot) {
+    return null;
+  }
+
+  /**
+   * Returns the inherited CSS {@code font-weight} for the {@code <svg>} root,
+   * or {@code null} to use {@code "normal"}.
+   */
+  default @Nullable String getInheritedFontWeight(final Element svgRoot) {
+    return null;
+  }
+
+  /**
+   * Returns the inherited CSS {@code font-style} for the {@code <svg>} root,
+   * or {@code null} to use {@code "normal"}.
+   */
+  default @Nullable String getInheritedFontStyle(final Element svgRoot) {
+    return null;
+  }
 }

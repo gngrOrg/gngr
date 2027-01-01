@@ -462,4 +462,57 @@ class InlineSvgLayoutTest {
     assertEquals(new Color(0xff, 0x00, 0x00, 0xff), new Color(img.getRGB(leftX, midY), true));
     assertEquals(0, (img.getRGB(rightX, midY) >>> 24) & 0xFF);
   }
+
+  @Test
+  void cssStyledTextTspanVarsAndAnchorRenderInInlineSvg() throws Exception {
+    final HTMLDocumentImpl doc = parseHtml("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; font-family: Monospaced; }
+              :root { --txt-color: #00ff00; }
+              svg text { font-size: 32px; font-weight: bold; text-anchor: middle; dominant-baseline: central; }
+              .accent { fill: var(--txt-color); }
+            </style>
+          </head>
+          <body>
+            <svg width="240" height="80" viewBox="0 0 240 80">
+              <text x="120" y="40">
+                <a href="https://example.invalid"><tspan class="accent">LINK</tspan></a>
+              </text>
+            </svg>
+          </body>
+        </html>
+        """);
+    final RBlock root = layoutRoot(doc, 260, 120);
+    final int w = HtmlValues.scaleToDevicePixels(240);
+    final int h = HtmlValues.scaleToDevicePixels(80);
+    final BufferedImage img = paintToImage(root, w + 10, h + 10);
+
+    int greenPixels = 0;
+    int leftGreen = 0;
+    int rightGreen = 0;
+    final int midX = w / 2;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final int argb = img.getRGB(x, y);
+        if (((argb >>> 24) & 0xFF) < 128) {
+          continue;
+        }
+        final int r = (argb >>> 16) & 0xFF;
+        final int g = (argb >>> 8) & 0xFF;
+        final int b = argb & 0xFF;
+        if (g > 200 && r < 50 && b < 50) {
+          greenPixels++;
+          if (x < midX) {
+            leftGreen++;
+          } else {
+            rightGreen++;
+          }
+        }
+      }
+    }
+    assertTrue(greenPixels > 60, "expected CSS var(--txt-color) green text pixels, got " + greenPixels);
+    assertTrue(leftGreen > 15 && rightGreen > 15, "text-anchor: middle should center text around midX");
+  }
 }

@@ -42,12 +42,45 @@ import org.w3c.dom.Element;
  */
 public final class SvgStyle {
 
+  public enum TextAnchor {
+    START,
+    MIDDLE,
+    END
+  }
+
+  public enum DominantBaseline {
+    AUTO,
+    ALPHABETIC,
+    MIDDLE,
+    CENTRAL,
+    HANGING,
+    MATHEMATICAL,
+    TEXT_BEFORE_EDGE,
+    TEXT_AFTER_EDGE,
+    IDEOGRAPHIC
+  }
+
+  public static final int TEXT_DECORATION_NONE = 0;
+  public static final int TEXT_DECORATION_UNDERLINE = 1;
+  public static final int TEXT_DECORATION_OVERLINE = 2;
+  public static final int TEXT_DECORATION_LINE_THROUGH = 4;
+
   private static final double DEFAULT_FONT_SIZE = 16.0;
+  private static final String DEFAULT_FONT_FAMILY = "SansSerif";
+  private static final String DEFAULT_FONT_WEIGHT = "normal";
+  private static final String DEFAULT_FONT_STYLE = "normal";
   private static final PaintValue DEFAULT_FILL = PaintValue.ofColor(Color.BLACK);
 
   private final Color color;
   private final double fontSize;
   private final double rootFontSize;
+  private final String fontFamily;
+  private final String fontWeight;
+  private final String fontStyle;
+  private final TextAnchor textAnchor;
+  private final DominantBaseline dominantBaseline;
+  private final double letterSpacing;
+  private final int textDecoration;
   private final PaintValue fill;
   private final double fillOpacity;
   private final int fillRule;
@@ -71,6 +104,13 @@ public final class SvgStyle {
       final Color color,
       final double fontSize,
       final double rootFontSize,
+      final String fontFamily,
+      final String fontWeight,
+      final String fontStyle,
+      final TextAnchor textAnchor,
+      final DominantBaseline dominantBaseline,
+      final double letterSpacing,
+      final int textDecoration,
       final PaintValue fill,
       final double fillOpacity,
       final int fillRule,
@@ -92,6 +132,13 @@ public final class SvgStyle {
     this.color = color;
     this.fontSize = fontSize;
     this.rootFontSize = rootFontSize;
+    this.fontFamily = fontFamily;
+    this.fontWeight = fontWeight;
+    this.fontStyle = fontStyle;
+    this.textAnchor = textAnchor;
+    this.dominantBaseline = dominantBaseline;
+    this.letterSpacing = letterSpacing;
+    this.textDecoration = textDecoration;
     this.fill = fill;
     this.fillOpacity = fillOpacity;
     this.fillRule = fillRule;
@@ -128,10 +175,30 @@ public final class SvgStyle {
     final double rawRootFontSize = effectiveHost.getRootFontSize();
     final double rootFontSize = rawRootFontSize > 0.0 ? rawRootFontSize : DEFAULT_FONT_SIZE;
 
+    final String inheritedFontFamily = effectiveHost.getInheritedFontFamily(svgRoot);
+    final String fontFamily = (inheritedFontFamily != null && !inheritedFontFamily.isBlank())
+        ? inheritedFontFamily.trim()
+        : DEFAULT_FONT_FAMILY;
+    final String inheritedFontWeight = effectiveHost.getInheritedFontWeight(svgRoot);
+    final String fontWeight = (inheritedFontWeight != null && !inheritedFontWeight.isBlank())
+        ? inheritedFontWeight.trim()
+        : DEFAULT_FONT_WEIGHT;
+    final String inheritedFontStyle = effectiveHost.getInheritedFontStyle(svgRoot);
+    final String fontStyle = (inheritedFontStyle != null && !inheritedFontStyle.isBlank())
+        ? inheritedFontStyle.trim()
+        : DEFAULT_FONT_STYLE;
+
     final SvgStyle initial = new SvgStyle(
         inherited == null ? Color.BLACK : inherited,
         fontSize,
         rootFontSize,
+        fontFamily,
+        fontWeight,
+        fontStyle,
+        TextAnchor.START,
+        DominantBaseline.AUTO,
+        0.0,
+        TEXT_DECORATION_NONE,
         DEFAULT_FILL,
         1.0,
         Path2D.WIND_NON_ZERO,
@@ -166,10 +233,18 @@ public final class SvgStyle {
     final Map<String, String> inline = SvgInlineStyleParser.parse(SvgDom.getAttribute(element, "style"));
     final double diag = normalizedDiagonal(viewportUserWidth, viewportUserHeight);
 
-    final double hostFontSize = effectiveHost.getFontSize(element);
-    final double newFontSize = hostFontSize > 0.0 ? hostFontSize : this.fontSize;
     final double hostRootFontSize = effectiveHost.getRootFontSize();
     final double newRootFontSize = hostRootFontSize > 0.0 ? hostRootFontSize : this.rootFontSize;
+    final double newFontSize = resolveFontSize(element, inline, effectiveHost, this.fontSize, newRootFontSize);
+    final String newFontFamily = resolveStringProperty(element, inline, effectiveHost, "font-family", this.fontFamily);
+    final String newFontWeight = resolveStringProperty(element, inline, effectiveHost, "font-weight", this.fontWeight);
+    final String newFontStyle = resolveStringProperty(element, inline, effectiveHost, "font-style", this.fontStyle);
+    final TextAnchor newTextAnchor = resolveTextAnchor(element, inline, effectiveHost, this.textAnchor);
+    final DominantBaseline newDominantBaseline = resolveDominantBaseline(
+        element, inline, effectiveHost, this.dominantBaseline);
+    final double newLetterSpacing = resolveLetterSpacing(
+        element, inline, effectiveHost, diag, newFontSize, newRootFontSize, this.letterSpacing);
+    final int newTextDecoration = resolveTextDecoration(element, inline, effectiveHost, this.textDecoration);
 
     // color: host declared CSS color > inline style > color attribute > parent.
     final Color newColor = resolveColorProperty(element, inline, effectiveHost, this.color);
@@ -208,6 +283,13 @@ public final class SvgStyle {
         newColor,
         newFontSize,
         newRootFontSize,
+        newFontFamily,
+        newFontWeight,
+        newFontStyle,
+        newTextAnchor,
+        newDominantBaseline,
+        newLetterSpacing,
+        newTextDecoration,
         newFill,
         newFillOpacity,
         newFillRule,
@@ -238,6 +320,34 @@ public final class SvgStyle {
 
   public double rootFontSize() {
     return this.rootFontSize;
+  }
+
+  public String fontFamily() {
+    return this.fontFamily;
+  }
+
+  public String fontWeight() {
+    return this.fontWeight;
+  }
+
+  public String fontStyle() {
+    return this.fontStyle;
+  }
+
+  public TextAnchor textAnchor() {
+    return this.textAnchor;
+  }
+
+  public DominantBaseline dominantBaseline() {
+    return this.dominantBaseline;
+  }
+
+  public double letterSpacing() {
+    return this.letterSpacing;
+  }
+
+  public int textDecoration() {
+    return this.textDecoration;
   }
 
   public PaintValue fill() {
@@ -722,6 +832,138 @@ public final class SvgStyle {
     }
     final double parsed = SvgLengthParser.parseAndResolve(raw, referenceSize, fontSize, rootFontSize, Double.NaN);
     return Double.isFinite(parsed) ? (float) parsed : inherited;
+  }
+
+  private static double resolveFontSize(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final double inherited,
+      final double rootFontSize) {
+    final String raw = getPropertyValue(element, inline, host, "font-size");
+    if (raw == null) {
+      return inherited;
+    }
+    final String lower = raw.toLowerCase(Locale.ROOT);
+    return switch (lower) {
+      case "inherit" -> inherited;
+      case "larger" -> inherited * 1.2;
+      case "smaller" -> inherited / 1.2;
+      case "xx-small" -> 9.0;
+      case "x-small" -> 10.0;
+      case "small" -> 13.0;
+      case "medium" -> 16.0;
+      case "large" -> 18.0;
+      case "x-large" -> 24.0;
+      case "xx-large" -> 32.0;
+      default -> {
+        final double parsed = SvgLengthParser.parseAndResolve(raw, inherited, inherited, rootFontSize, Double.NaN);
+        yield (Double.isFinite(parsed) && parsed >= 0.0) ? parsed : inherited;
+      }
+    };
+  }
+
+  private static String resolveStringProperty(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final String propName,
+      final String inherited) {
+    final String raw = getPropertyValue(element, inline, host, propName);
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    return raw;
+  }
+
+  private static TextAnchor resolveTextAnchor(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final TextAnchor inherited) {
+    final String raw = getPropertyValue(element, inline, host, "text-anchor");
+    if (raw == null) {
+      return inherited;
+    }
+    return switch (raw.toLowerCase(Locale.ROOT)) {
+      case "start" -> TextAnchor.START;
+      case "middle" -> TextAnchor.MIDDLE;
+      case "end" -> TextAnchor.END;
+      case "inherit" -> inherited;
+      default -> inherited;
+    };
+  }
+
+  private static DominantBaseline resolveDominantBaseline(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final DominantBaseline inherited) {
+    final String raw = getPropertyValue(element, inline, host, "dominant-baseline");
+    if (raw == null) {
+      return inherited;
+    }
+    return switch (raw.toLowerCase(Locale.ROOT)) {
+      case "auto" -> DominantBaseline.AUTO;
+      case "alphabetic" -> DominantBaseline.ALPHABETIC;
+      case "middle" -> DominantBaseline.MIDDLE;
+      case "central" -> DominantBaseline.CENTRAL;
+      case "hanging" -> DominantBaseline.HANGING;
+      case "mathematical" -> DominantBaseline.MATHEMATICAL;
+      case "text-before-edge", "text-top" -> DominantBaseline.TEXT_BEFORE_EDGE;
+      case "text-after-edge", "text-bottom" -> DominantBaseline.TEXT_AFTER_EDGE;
+      case "ideographic" -> DominantBaseline.IDEOGRAPHIC;
+      case "inherit" -> inherited;
+      default -> inherited;
+    };
+  }
+
+  private static double resolveLetterSpacing(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final double referenceSize,
+      final double fontSize,
+      final double rootFontSize,
+      final double inherited) {
+    final String raw = getPropertyValue(element, inline, host, "letter-spacing");
+    if (raw == null || "inherit".equalsIgnoreCase(raw)) {
+      return inherited;
+    }
+    if ("normal".equalsIgnoreCase(raw)) {
+      return 0.0;
+    }
+    final double parsed = SvgLengthParser.parseAndResolve(raw, referenceSize, fontSize, rootFontSize, Double.NaN);
+    return Double.isFinite(parsed) ? parsed : inherited;
+  }
+
+  private static int resolveTextDecoration(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final int inherited) {
+    final String raw = getPropertyValue(element, inline, host, "text-decoration");
+    if (raw == null) {
+      return TEXT_DECORATION_NONE;
+    }
+    final String lower = raw.toLowerCase(Locale.ROOT);
+    if ("inherit".equals(lower)) {
+      return inherited;
+    }
+    if ("none".equals(lower)) {
+      return TEXT_DECORATION_NONE;
+    }
+    int flags = TEXT_DECORATION_NONE;
+    for (final String token : lower.split("\\s+")) {
+      switch (token) {
+        case "underline" -> flags |= TEXT_DECORATION_UNDERLINE;
+        case "overline" -> flags |= TEXT_DECORATION_OVERLINE;
+        case "line-through" -> flags |= TEXT_DECORATION_LINE_THROUGH;
+        default -> {
+        }
+      }
+    }
+    return flags;
   }
 
   private static @Nullable String getPropertyValue(

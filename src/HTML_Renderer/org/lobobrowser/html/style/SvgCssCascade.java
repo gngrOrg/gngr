@@ -59,7 +59,8 @@ public final class SvgCssCascade {
       "stroke-dasharray", "stroke-dashoffset",
       "stop-color", "stop-opacity",
       "clip-path", "clip-rule",
-      "mask", "mask-type");
+      "mask", "mask-type",
+      "text-anchor", "dominant-baseline");
 
   private record Candidate(
       boolean important,
