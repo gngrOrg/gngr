@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -543,7 +544,8 @@ class InlineSvgLayoutTest {
   }
 
   private static final class ManualImageRequest implements NetworkRequest {
-    private final List<NetworkRequestListener> listeners = new ArrayList<>();
+    private final List<NetworkRequestListener> listeners = new CopyOnWriteArrayList<>();
+    private final CountDownLatch sentLatch = new CountDownLatch(1);
     private volatile int readyState = STATE_UNINITIALIZED;
     private volatile int status;
     private volatile @NonNull ImageResponse imageResponse = new ImageResponse();
@@ -551,11 +553,15 @@ class InlineSvgLayoutTest {
     private volatile String contentType;
     private volatile URL url;
 
+    boolean awaitSent(final long timeout, final TimeUnit unit) throws InterruptedException {
+      return this.sentLatch.await(timeout, unit);
+    }
+
     void completeWith(final BufferedImage image) {
       this.status = 200;
       this.imageResponse = new ImageResponse(ImageResponse.State.loaded, image);
       this.readyState = STATE_COMPLETE;
-      for (final NetworkRequestListener listener : List.copyOf(this.listeners)) {
+      for (final NetworkRequestListener listener : this.listeners) {
         listener.readyStateChanged(new NetworkRequestEvent(this, STATE_COMPLETE));
       }
     }
@@ -566,7 +572,7 @@ class InlineSvgLayoutTest {
       this.contentType = contentType;
       this.imageResponse = new ImageResponse(ImageResponse.State.error, null);
       this.readyState = STATE_COMPLETE;
-      for (final NetworkRequestListener listener : List.copyOf(this.listeners)) {
+      for (final NetworkRequestListener listener : this.listeners) {
         listener.readyStateChanged(new NetworkRequestEvent(this, STATE_COMPLETE));
       }
     }
@@ -659,6 +665,7 @@ class InlineSvgLayoutTest {
     @Override
     public void send(final String content, final UserAgentContext.Request requestType) {
       this.readyState = STATE_INTERACTIVE;
+      this.sentLatch.countDown();
     }
 
     @Override
@@ -1010,8 +1017,10 @@ class InlineSvgLayoutTest {
           <rect width="40" height="20" fill="#00ff00"/>
         </svg>
         """.getBytes(StandardCharsets.UTF_8);
-    assertNotNull(pendingReq.get());
-    pendingReq.get().completeWithBytes(svgBytes, "image/svg+xml");
+    final ManualImageRequest req = pendingReq.get();
+    assertNotNull(req);
+    assertTrue(req.awaitSent(3, TimeUnit.SECONDS), "Timed out waiting for SVG <img> request send()");
+    req.completeWithBytes(svgBytes, "image/svg+xml");
     SwingUtilities.invokeAndWait(() -> {
     });
 
