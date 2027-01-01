@@ -15,28 +15,27 @@
   </target>
 
   <target name="dist" depends="build" description="Build standalone Uno fat JAR">
-    <delete dir="${package.build.dir}/libs"/>
-    <mkdir dir="${package.build.dir}/libs"/>
     <mkdir dir="${dist.dir}"/>
-
-    <jar jarfile="${package.build.dir}/core.jar" duplicate="preserve">
-      <fileset dir="${src.dir}/Common/bin"/>
-      <fileset dir="${src.dir}/Platform_Core/bin"/>
-      <fileset dir="${src.dir}/Platform_Public_API/bin"/>
-    </jar>
-
-    <jar jarfile="${package.build.dir}/libs/Primary_Extension.jar">
-      <fileset dir="${src.dir}/Primary_Extension/bin"/>
-      <fileset dir="${src.dir}/HTML_Renderer/bin"/>
-    </jar>
-
-    <copy todir="${package.build.dir}/libs">
-      <fileset dir="${src.dir}/XAMJ_Build/ext" includes="*.jar"/>
-      <fileset dir="${src.dir}/Platform_Core/lib" includes="*.jar"/>
-    </copy>
-
-    <exec executable="./build_resources/makeUno.sh" vmlauncher="false" resolveexecutable="true" failonerror="true">
-      <arg line="build_resources/ ${package.build.dir} ${dist.dir}"/>
+    <exec executable="java" failonerror="true">
+      <arg value="build_resources/MakeUnoJar.java"/>
+      <arg value="--output"/>
+      <arg value="${dist.dir}/gngr.jar"/>
+      <arg value="--uno-jar"/>
+      <arg value="build_resources/uno_0.0.2.jar"/>
+      <arg value="--flat-extensions"/>
+      <arg value="build_resources/flat-extensions"/>
+      <arg value="--main-class"/>
+      <arg value="org.lobobrowser.main.EntryPoint"/>
+      <arg value="--module"/>
+      <arg value="core=${src.dir}/Common/bin,${src.dir}/Platform_Core/bin,${src.dir}/Platform_Public_API/bin"/>
+      <arg value="--module"/>
+      <arg value="Primary_Extension=${src.dir}/Primary_Extension/bin,${src.dir}/HTML_Renderer/bin"/>
+      <arg value="--lib-dir"/>
+      <arg value="${src.dir}/XAMJ_Build/ext"/>
+      <arg value="--lib-dir"/>
+      <arg value="${src.dir}/Platform_Core/lib"/>
+      <arg value="--timestamp" if:set="gngr.dist.timestamp"/>
+      <arg value="${gngr.dist.timestamp}" if:set="gngr.dist.timestamp"/>
     </exec>
   </target>
 
