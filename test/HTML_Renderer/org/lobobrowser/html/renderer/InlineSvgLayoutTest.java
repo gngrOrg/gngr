@@ -37,10 +37,13 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.StringReader;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -544,11 +547,24 @@ class InlineSvgLayoutTest {
     private volatile int readyState = STATE_UNINITIALIZED;
     private volatile int status;
     private volatile @NonNull ImageResponse imageResponse = new ImageResponse();
+    private volatile byte[] responseBytes = new byte[0];
+    private volatile String contentType;
     private volatile URL url;
 
     void completeWith(final BufferedImage image) {
       this.status = 200;
       this.imageResponse = new ImageResponse(ImageResponse.State.loaded, image);
+      this.readyState = STATE_COMPLETE;
+      for (final NetworkRequestListener listener : List.copyOf(this.listeners)) {
+        listener.readyStateChanged(new NetworkRequestEvent(this, STATE_COMPLETE));
+      }
+    }
+
+    void completeWithBytes(final byte[] bytes, final String contentType) {
+      this.status = 200;
+      this.responseBytes = bytes;
+      this.contentType = contentType;
+      this.imageResponse = new ImageResponse(ImageResponse.State.error, null);
       this.readyState = STATE_COMPLETE;
       for (final NetworkRequestListener listener : List.copyOf(this.listeners)) {
         listener.readyStateChanged(new NetworkRequestEvent(this, STATE_COMPLETE));
@@ -577,7 +593,7 @@ class InlineSvgLayoutTest {
 
     @Override
     public byte[] getResponseBytes() {
-      return new byte[0];
+      return this.responseBytes;
     }
 
     @Override
@@ -602,7 +618,7 @@ class InlineSvgLayoutTest {
 
     @Override
     public String getResponseHeader(final String headerName) {
-      return null;
+      return "Content-Type".equalsIgnoreCase(headerName) ? this.contentType : null;
     }
 
     @Override
@@ -936,5 +952,205 @@ class InlineSvgLayoutTest {
         mouseEvent(MouseEvent.MOUSE_CLICKED, cx, cy), cx, cy);
     assertEquals(1, rcontext.clickCount);
     assertEquals("https://example.invalid/legacy", rcontext.lastUrl.toExternalForm());
+  }
+
+  private static UserAgentContext svgBytesUac(final AtomicReference<ManualImageRequest> pendingReq) {
+    return new FakeUserAgentContext(false, true, false) {
+      @Override
+      public boolean isRequestPermitted(final Request request) {
+        return request.kind == RequestKind.Image;
+      }
+
+      @Override
+      public NetworkRequest createHttpRequest() {
+        final ManualImageRequest req = new ManualImageRequest();
+        pendingReq.set(req);
+        return req;
+      }
+    }.withInternalCSSEnabled(true);
+  }
+
+  @Test
+  @Timeout(5)
+  void imgElementRendersSvgViaRasterizerFallback() throws Exception {
+    final AtomicReference<ManualImageRequest> pendingReq = new AtomicReference<>();
+    final CountDownLatch requestCreated = new CountDownLatch(1);
+    final UserAgentContext uac = new FakeUserAgentContext(false, true, false) {
+      @Override
+      public boolean isRequestPermitted(final Request request) {
+        return request.kind == RequestKind.Image;
+      }
+
+      @Override
+      public NetworkRequest createHttpRequest() {
+        final ManualImageRequest req = new ManualImageRequest();
+        pendingReq.set(req);
+        requestCreated.countDown();
+        return req;
+      }
+    }.withInternalCSSEnabled(true);
+    final RecordingRendererContext rcontext = new RecordingRendererContext(uac);
+    final HTMLDocumentImpl doc = parseHtmlWithContexts("""
+        <html>
+          <head><style>body { margin: 0; } img { display: block; }</style></head>
+          <body><img id="i" src="https://example.invalid/icon.svg"></body>
+        </html>
+        """, uac, rcontext);
+
+    final StubRenderableContainer container = new StubRenderableContainer(100, 100);
+    final RBlock root = new RBlock(doc, 0, uac, rcontext, STUB_FRAME_CONTEXT, container);
+    root.layout(100, 100, false);
+    root.updateWidgetBounds(0, 0);
+
+    doc.finishModifications();
+    assertTrue(requestCreated.await(3, TimeUnit.SECONDS), "Timed out waiting for SVG <img> request");
+
+    final byte[] svgBytes = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+          <rect width="40" height="20" fill="#00ff00"/>
+        </svg>
+        """.getBytes(StandardCharsets.UTF_8);
+    assertNotNull(pendingReq.get());
+    pendingReq.get().completeWithBytes(svgBytes, "image/svg+xml");
+    SwingUtilities.invokeAndWait(() -> {
+    });
+
+    final RImgControl rimg = assertInstanceOf(RImgControl.class, ((HTMLElementImpl) doc.getElementById("i")).getUINode());
+    rimg.invalidateLayoutUpTree();
+    root.layout(100, 100, false);
+    root.updateWidgetBounds(0, 0);
+
+    assertEquals(HtmlValues.scaleToDevicePixels(40), rimg.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(20), rimg.getHeight());
+
+    final BufferedImage out = paintToImage(root, 60, 40);
+    assertEquals(Color.GREEN.getRGB(), out.getRGB(HtmlValues.scaleToDevicePixels(20), HtmlValues.scaleToDevicePixels(10)));
+  }
+
+  @Test
+  @Timeout(5)
+  void cssBackgroundImageRendersSvgViaRasterizerFallback() throws Exception {
+    final AtomicReference<ManualImageRequest> pendingReq = new AtomicReference<>();
+    final UserAgentContext uac = svgBytesUac(pendingReq);
+    final HTMLDocumentImpl doc = parseHtmlWithUac("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; }
+              #box { width: 40px; height: 40px; background-image: url("https://example.invalid/bg.svg"); }
+            </style>
+          </head>
+          <body><div id="box"></div></body>
+        </html>
+        """, uac);
+
+    final StubRenderableContainer container = new StubRenderableContainer(100, 100);
+    final RBlock root = new RBlock(doc, 0, uac, null, STUB_FRAME_CONTEXT, container);
+    root.layout(100, 100, false);
+    root.updateWidgetBounds(0, 0);
+
+    final byte[] svgBytes = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40">
+          <rect width="40" height="40" fill="#0000ff"/>
+        </svg>
+        """.getBytes(StandardCharsets.UTF_8);
+    assertNotNull(pendingReq.get());
+    pendingReq.get().completeWithBytes(svgBytes, "image/svg+xml");
+    SwingUtilities.invokeAndWait(() -> {
+    });
+
+    final BufferedImage out = paintToImage(root, 60, 60);
+    assertEquals(Color.BLUE.getRGB(), out.getRGB(HtmlValues.scaleToDevicePixels(20), HtmlValues.scaleToDevicePixels(20)));
+  }
+
+  @Test
+  @Timeout(5)
+  void svgImageElementRendersNestedSvgViaRasterizerFallback() throws Exception {
+    final AtomicReference<ManualImageRequest> pendingReq = new AtomicReference<>();
+    final UserAgentContext uac = svgBytesUac(pendingReq);
+    final HTMLDocumentImpl doc = parseHtmlWithUac("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="s" width="60" height="40" viewBox="0 0 60 40">
+              <image href="https://example.invalid/nested.svg" x="0" y="0" width="60" height="40"/>
+            </svg>
+          </body>
+        </html>
+        """, uac);
+
+    final StubRenderableContainer container = new StubRenderableContainer(100, 100);
+    final RBlock root = new RBlock(doc, 0, uac, null, STUB_FRAME_CONTEXT, container);
+    root.layout(100, 100, false);
+    root.updateWidgetBounds(0, 0);
+
+    final byte[] svgBytes = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="60" height="40">
+          <rect width="60" height="40" fill="#ff00ff"/>
+        </svg>
+        """.getBytes(StandardCharsets.UTF_8);
+    assertNotNull(pendingReq.get());
+    pendingReq.get().completeWithBytes(svgBytes, "image/svg+xml");
+    SwingUtilities.invokeAndWait(() -> {
+    });
+
+    final BufferedImage out = paintToImage(root, 80, 60);
+    assertEquals(Color.MAGENTA.getRGB(), out.getRGB(HtmlValues.scaleToDevicePixels(30), HtmlValues.scaleToDevicePixels(20)));
+  }
+
+  @Test
+  void standaloneSvgMimeTypeFillsViewportWithoutHtmlWrapper() throws Exception {
+    final UserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac);
+    final InputSourceImpl is = new InputSourceImpl(
+        new StringReader("""
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
+              <rect width="100" height="50" fill="#00ff00"/>
+            </svg>
+            """),
+        "https://example.invalid/graphic");
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.createDocument(is, "image/svg+xml");
+    doc.load();
+
+    final HTMLSvgElementImpl svgEl = assertInstanceOf(HTMLSvgElementImpl.class, doc.getDocumentElement());
+    assertNull(doc.getBody());
+
+    final RBlock root = layoutRoot(doc, 200, 100);
+    final RSvgControl rsvg = assertInstanceOf(RSvgControl.class, svgEl.getUINode());
+    assertEquals(0, rsvg.getX());
+    assertEquals(0, rsvg.getY());
+    assertEquals(200, rsvg.getWidth());
+    assertEquals(100, rsvg.getHeight());
+
+    final BufferedImage out = paintToImage(root, 200, 100);
+    assertEquals(Color.GREEN.getRGB(), out.getRGB(1, 1));
+    assertEquals(Color.GREEN.getRGB(), out.getRGB(100, 50));
+    assertEquals(Color.GREEN.getRGB(), out.getRGB(198, 98));
+  }
+
+  @Test
+  void standaloneSvgExtensionWithEmptyContentTypeUsesExplicitSize() throws Exception {
+    final UserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac);
+    final InputSourceImpl is = new InputSourceImpl(
+        new StringReader("""
+            <svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
+              <rect width="80" height="40" fill="#ff0000"/>
+            </svg>
+            """),
+        "file:///test/icon.svg");
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.createDocument(is, "");
+    doc.load();
+
+    final HTMLSvgElementImpl svgEl = assertInstanceOf(HTMLSvgElementImpl.class, doc.getDocumentElement());
+    assertNull(doc.getBody());
+
+    final RBlock root = layoutRoot(doc, 200, 100);
+    final RSvgControl rsvg = assertInstanceOf(RSvgControl.class, svgEl.getUINode());
+    assertEquals(HtmlValues.scaleToDevicePixels(80), rsvg.getWidth());
+    assertEquals(HtmlValues.scaleToDevicePixels(40), rsvg.getHeight());
+
+    final BufferedImage out = paintToImage(root, 200, 100);
+    assertEquals(Color.RED.getRGB(), out.getRGB(HtmlValues.scaleToDevicePixels(40), HtmlValues.scaleToDevicePixels(20)));
   }
 }

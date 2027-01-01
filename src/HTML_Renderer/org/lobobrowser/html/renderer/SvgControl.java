@@ -81,12 +81,18 @@ final class SvgControl extends BaseControl {
     final SvgSizing.IntrinsicMetrics measured = SvgRenderer.measure(this.controlElement, this.hostContext);
     this.metrics = measured;
     final double dpr = HtmlValues.getDevicePixelsPerCssPixel();
-    final double availWCss = (dpr > 0.0 && availWidth > 0) ? availWidth / dpr : 0.0;
-    final double availHCss = (dpr > 0.0 && availHeight > 0) ? availHeight / dpr : 0.0;
-    final SvgSizing.ResolvedSize resolved = SvgSizing.resolveBoxCssPx(measured, null, null, availWCss, availHCss);
+    final double safeDpr = dpr > 0.0 ? dpr : 1.0;
+    final double availWCss = availWidth > 0 ? availWidth / safeDpr : 0.0;
+    final double availHCss = availHeight > 0 ? availHeight / safeDpr : 0.0;
+    final boolean standaloneRoot = isStandaloneRoot();
+    final boolean fillAvailW = standaloneRoot && measured.widthAttr() == null && availWidth > 0;
+    final boolean fillAvailH = standaloneRoot && measured.heightAttr() == null && availHeight > 0;
+    final Double effCssW = fillAvailW ? availWCss : null;
+    final Double effCssH = fillAvailH ? availHCss : null;
+    final SvgSizing.ResolvedSize resolved = SvgSizing.resolveBoxCssPx(measured, effCssW, effCssH, availWCss, availHCss);
     this.preferredSize = new Dimension(
-        HtmlValues.scaleToDevicePixels(resolved.widthCssPx()),
-        HtmlValues.scaleToDevicePixels(resolved.heightCssPx()));
+        fillAvailW ? availWidth : HtmlValues.scaleToDevicePixels(resolved.widthCssPx()),
+        fillAvailH ? availHeight : HtmlValues.scaleToDevicePixels(resolved.heightCssPx()));
     preloadSvgImages(this.controlElement, 0);
   }
 
@@ -136,6 +142,10 @@ final class SvgControl extends BaseControl {
       this.metrics = current;
     }
     return current;
+  }
+
+  boolean isStandaloneRoot() {
+    return this.controlElement.getParentNode() instanceof Document;
   }
 
   int getLastAvailWidthDevicePx() {

@@ -65,23 +65,37 @@ final class RSvgControl extends RUIControl {
     final double dpr = HtmlValues.getDevicePixelsPerCssPixel();
     final double safeDpr = dpr > 0.0 ? dpr : 1.0;
 
-    final Double cssW = declaredWidth != -1 ? declaredWidth / safeDpr : null;
-    final Double cssH = declaredHeight != -1 ? declaredHeight / safeDpr : null;
     final int lastAvailW = svgWidget.getLastAvailWidthDevicePx();
     final int lastAvailH = svgWidget.getLastAvailHeightDevicePx();
     final double availWCss = lastAvailW > 0 ? lastAvailW / safeDpr : 0.0;
     final double availHCss = lastAvailH > 0 ? lastAvailH / safeDpr : 0.0;
 
-    final SvgSizing.ResolvedSize resolved = SvgSizing.resolveBoxCssPx(metrics, cssW, cssH, availWCss, availHCss);
-    final int rawW = declaredWidth != -1 ? declaredWidth : HtmlValues.scaleToDevicePixels(resolved.widthCssPx());
-    final int rawH = declaredHeight != -1 ? declaredHeight : HtmlValues.scaleToDevicePixels(resolved.heightCssPx());
+    final boolean standaloneRoot = svgWidget.isStandaloneRoot();
+    final boolean fillAvailW = standaloneRoot && declaredWidth == -1 && metrics.widthAttr() == null && lastAvailW > 0;
+    final boolean fillAvailH = standaloneRoot && declaredHeight == -1 && metrics.heightAttr() == null && lastAvailH > 0;
+
+    final Double effCssW = declaredWidth != -1
+        ? Double.valueOf(declaredWidth / safeDpr)
+        : (fillAvailW ? Double.valueOf(availWCss) : null);
+    final Double effCssH = declaredHeight != -1
+        ? Double.valueOf(declaredHeight / safeDpr)
+        : (fillAvailH ? Double.valueOf(availHCss) : null);
+
+    final SvgSizing.ResolvedSize resolved = SvgSizing.resolveBoxCssPx(metrics, effCssW, effCssH, availWCss, availHCss);
+    final int rawW = declaredWidth != -1 ? declaredWidth
+        : (fillAvailW ? lastAvailW : HtmlValues.scaleToDevicePixels(resolved.widthCssPx()));
+    final int rawH = declaredHeight != -1 ? declaredHeight
+        : (fillAvailH ? lastAvailH : HtmlValues.scaleToDevicePixels(resolved.heightCssPx()));
 
     final Double ratio = metrics.aspectRatio();
     final boolean hasRatio = ratio != null && ratio > 0.0 && Double.isFinite(ratio);
 
     final int contentW;
     final int contentH;
-    if (declaredWidth == -1 && declaredHeight == -1 && hasRatio && rawW > 0 && rawH > 0) {
+    if (fillAvailW || fillAvailH) {
+      contentW = clampContentDimension(rawW, minWidth, maxWidth);
+      contentH = clampContentDimension(rawH, minHeight, maxHeight);
+    } else if (declaredWidth == -1 && declaredHeight == -1 && hasRatio && rawW > 0 && rawH > 0) {
       final Dimension clamped = RImgControl.resolveIntrinsicAspectRatioSize(
           rawW, rawH, minWidth, maxWidth, minHeight, maxHeight);
       contentW = clamped.width;

@@ -3192,6 +3192,13 @@ public class RBlockViewport extends BaseRCollection {
     }
 
     @Override
+    protected int getDefaultMethod(final HTMLElementImpl markupElement) {
+      return (markupElement.getParentNode() instanceof org.w3c.dom.Document)
+          ? ADD_AS_BLOCK
+          : super.getDefaultMethod(markupElement);
+    }
+
+    @Override
     protected RElement createRenderable(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       return createWidgetRenderable(markupElement, bodyLayout.effectiveContainer(), bodyLayout.userAgentContext,
           bodyLayout.rendererContext, bodyLayout.frameContext);
@@ -3309,9 +3316,13 @@ public class RBlockViewport extends BaseRCollection {
       this.useAlignAttribute = usesAlignAttribute;
     }
 
+    protected int getDefaultMethod(final HTMLElementImpl markupElement) {
+      return this.method;
+    }
+
     public void layoutMarkup(final RBlockViewport bodyLayout, final HTMLElementImpl markupElement) {
       final JStyleProperties style = markupElement.getCurrentStyle();
-      int currMethod = this.method;
+      int currMethod = this.getDefaultMethod(markupElement);
       {
         final String display = style.getDisplay();
         if (display != null) {
