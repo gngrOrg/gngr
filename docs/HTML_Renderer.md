@@ -16,7 +16,7 @@ Prefix shorthand: o.l. = org.lobobrowser., o.l.h. = org.lobobrowser.html.. (org/
 | o.l.h.gui | 6 | Swing host components: HtmlPanel, HtmlBlockPanel, FrameSetPanel, DocumentNotification, selection events |
 | o.l.h.js | 18 | Browser JS runtime: Window (+ JSScheduler), Executor, EventTargetManager, Event, XMLHttpRequest, JSURL (URL), URLSearchParams, Location, History, Navigator, Screen, Storage, Rhino security controllers |
 | o.l.js | 11 | Generic Java↔Rhino reflection bridge: JavaScript, JavaObjectWrapper, JavaClassWrapper, JavaFunctionObject, JavaConstructorObject, ScriptableDelegate, @HideFromJS |
-| o.l.svg (+ .parse, .render) | 18 | Pure Java2D inline SVG engine (zero reverse dep on o.l.h.*): SvgHostContext, SvgSizing, SvgRenderer, value/geometry parsers (SvgDom, SvgNumberScanner, SvgLengthParser, SvgViewBox, SvgTransformParser, SvgPointsParser, SvgPathParser, SvgColorParser, SvgInlineStyleParser), SvgStyle, SvgShapeBuilder, SvgIdResolver, SvgGradientBuilder, SvgClipMask, SvgPainter |
+| o.l.svg (+ .parse, .render) | 20 | Pure Java2D inline SVG engine (zero reverse dep on o.l.h.*): SvgHostContext, SvgSizing, SvgRenderer, value/geometry parsers (SvgDom, SvgNumberScanner, SvgLengthParser, SvgViewBox, SvgTransformParser, SvgPointsParser, SvgPathParser, SvgColorParser, SvgInlineStyleParser), SvgStyle, SvgShapeBuilder, SvgIdResolver, SvgGradientBuilder, SvgClipMask, SvgTextLayout, SvgHitTester, SvgPainter |
 
 **External dependencies:**
 - Internal modules: o.l.ua.{UserAgentContext,NetworkRequest,ImageResponse}, o.l.util.*, o.l.main.DefferedLayoutSupport, o.l.request.DomainValidation, co.uproot.css.domimpl.{JStyleSheetWrapper,StyleSheetBridge}

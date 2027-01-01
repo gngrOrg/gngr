@@ -146,6 +146,10 @@ final class SvgControl extends BaseControl {
     return this.lastAvailHeightDevicePx;
   }
 
+  HtmlSvgHostContext getHostContext() {
+    return this.hostContext;
+  }
+
   @Override
   public boolean isReadyToPaint() {
     return this.pendingImageLoads.get() == 0;

@@ -167,7 +167,8 @@ public class CSSNorm
 
         // Adding some new html5 block elements
         "article, aside, footer, header, hgroup, main, nav, section {display:block}" +
-        "svg { overflow: hidden; }";
+        "svg { overflow: hidden; }" +
+        "svg a[href] { color: inherit; text-decoration: none; }";
   }
 
   /**

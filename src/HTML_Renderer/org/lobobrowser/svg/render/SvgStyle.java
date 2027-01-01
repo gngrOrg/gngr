@@ -60,6 +60,19 @@ public final class SvgStyle {
     IDEOGRAPHIC
   }
 
+  public enum PointerEvents {
+    NONE,
+    VISIBLE_PAINTED,
+    VISIBLE_FILL,
+    VISIBLE_STROKE,
+    VISIBLE,
+    PAINTED,
+    FILL,
+    STROKE,
+    ALL,
+    BOUNDING_BOX
+  }
+
   public static final int TEXT_DECORATION_NONE = 0;
   public static final int TEXT_DECORATION_UNDERLINE = 1;
   public static final int TEXT_DECORATION_OVERLINE = 2;
@@ -96,6 +109,7 @@ public final class SvgStyle {
   private final @Nullable String clipPathId;
   private final @Nullable String maskId;
   private final boolean maskTypeAlpha;
+  private final PointerEvents pointerEvents;
   private final boolean visible;
   private final boolean displayNone;
   private final double opacity;
@@ -126,6 +140,7 @@ public final class SvgStyle {
       final @Nullable String clipPathId,
       final @Nullable String maskId,
       final boolean maskTypeAlpha,
+      final PointerEvents pointerEvents,
       final boolean visible,
       final boolean displayNone,
       final double opacity) {
@@ -154,6 +169,7 @@ public final class SvgStyle {
     this.clipPathId = clipPathId;
     this.maskId = maskId;
     this.maskTypeAlpha = maskTypeAlpha;
+    this.pointerEvents = pointerEvents;
     this.visible = visible;
     this.displayNone = displayNone;
     this.opacity = opacity;
@@ -214,6 +230,7 @@ public final class SvgStyle {
         null,
         null,
         false,
+        PointerEvents.VISIBLE_PAINTED,
         true,
         false,
         1.0);
@@ -278,6 +295,7 @@ public final class SvgStyle {
     final @Nullable String newClipPathId = resolveRefId(element, inline, effectiveHost, "clip-path");
     final @Nullable String newMaskId = resolveRefId(element, inline, effectiveHost, "mask");
     final boolean newMaskTypeAlpha = resolveMaskTypeAlpha(element, inline, effectiveHost);
+    final PointerEvents newPointerEvents = resolvePointerEvents(element, inline, effectiveHost, this.pointerEvents);
 
     return new SvgStyle(
         newColor,
@@ -305,6 +323,7 @@ public final class SvgStyle {
         newClipPathId,
         newMaskId,
         newMaskTypeAlpha,
+        newPointerEvents,
         newVisible,
         newDisplayNone,
         newOpacity);
@@ -408,6 +427,10 @@ public final class SvgStyle {
 
   public boolean maskTypeAlpha() {
     return this.maskTypeAlpha;
+  }
+
+  public PointerEvents pointerEvents() {
+    return this.pointerEvents;
   }
 
   public boolean visible() {
@@ -698,6 +721,31 @@ public final class SvgStyle {
       final SvgHostContext host) {
     final String raw = getPropertyValue(element, inline, host, "mask-type");
     return raw != null && "alpha".equalsIgnoreCase(raw);
+  }
+
+  private static PointerEvents resolvePointerEvents(
+      final Element element,
+      final Map<String, String> inline,
+      final SvgHostContext host,
+      final PointerEvents inherited) {
+    final String raw = getPropertyValue(element, inline, host, "pointer-events");
+    if (raw == null) {
+      return inherited;
+    }
+    return switch (raw.toLowerCase(Locale.ROOT)) {
+      case "none" -> PointerEvents.NONE;
+      case "auto", "visiblepainted" -> PointerEvents.VISIBLE_PAINTED;
+      case "visiblefill" -> PointerEvents.VISIBLE_FILL;
+      case "visiblestroke" -> PointerEvents.VISIBLE_STROKE;
+      case "visible" -> PointerEvents.VISIBLE;
+      case "painted" -> PointerEvents.PAINTED;
+      case "fill" -> PointerEvents.FILL;
+      case "stroke" -> PointerEvents.STROKE;
+      case "all" -> PointerEvents.ALL;
+      case "bounding-box" -> PointerEvents.BOUNDING_BOX;
+      case "inherit" -> inherited;
+      default -> inherited;
+    };
   }
 
   private static double resolveNonNegativeLength(

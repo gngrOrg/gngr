@@ -60,7 +60,8 @@ public final class SvgCssCascade {
       "stop-color", "stop-opacity",
       "clip-path", "clip-rule",
       "mask", "mask-type",
-      "text-anchor", "dominant-baseline");
+      "text-anchor", "dominant-baseline",
+      "pointer-events");
 
   private record Candidate(
       boolean important,

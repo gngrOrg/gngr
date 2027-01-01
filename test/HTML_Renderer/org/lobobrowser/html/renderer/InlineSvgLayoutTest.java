@@ -27,11 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.io.StringReader;
 import java.net.URL;
@@ -42,11 +44,14 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import org.eclipse.jdt.annotation.NonNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.lobobrowser.html.AbstractHtmlRendererContext;
+import org.lobobrowser.html.HtmlRendererContext;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLSvgElementImpl;
@@ -62,6 +67,7 @@ import org.lobobrowser.ua.NetworkRequestEvent;
 import org.lobobrowser.ua.NetworkRequestListener;
 import org.lobobrowser.ua.UserAgentContext;
 import org.w3c.dom.Document;
+import org.w3c.dom.html.HTMLElement;
 
 class InlineSvgLayoutTest {
 
@@ -768,5 +774,167 @@ class InlineSvgLayoutTest {
     final int cx = HtmlValues.scaleToDevicePixels(30);
     final int cy = HtmlValues.scaleToDevicePixels(20);
     assertEquals(0, (out.getRGB(cx, cy) >>> 24) & 0xFF);
+  }
+
+  private static final class RecordingRendererContext extends AbstractHtmlRendererContext {
+    private final UserAgentContext uac;
+    URL lastUrl;
+    String lastTarget;
+    int clickCount;
+    Optional<Cursor> lastCursor = Optional.empty();
+
+    RecordingRendererContext(final UserAgentContext uac) {
+      this.uac = uac;
+    }
+
+    @Override
+    public UserAgentContext getUserAgentContext() {
+      return this.uac;
+    }
+
+    @Override
+    public void linkClicked(final HTMLElement linkNode, final @NonNull URL url, final String target) {
+      this.clickCount++;
+      this.lastUrl = url;
+      this.lastTarget = target;
+    }
+
+    @Override
+    public void setCursor(final Optional<Cursor> cursorOpt) {
+      this.lastCursor = cursorOpt == null ? Optional.empty() : cursorOpt;
+    }
+
+    @Override
+    public void setJobFinishedHandler(final Runnable handler) {
+    }
+
+    @Override
+    public void jobsFinished() {
+    }
+
+    @Override
+    public void navigate(final @NonNull URL url, final String target) {
+    }
+
+    @Override
+    public void submitForm(final String method, final @NonNull URL action, final String target,
+        final String enctype, final org.lobobrowser.html.FormInput[] formInputs) {
+    }
+
+    @Override
+    public boolean onMiddleClick(final HTMLElement element, final MouseEvent event) {
+      return true;
+    }
+  }
+
+  private static HTMLDocumentImpl parseHtmlWithContexts(
+      final String html,
+      final UserAgentContext uac,
+      final HtmlRendererContext rcontext) throws Exception {
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac, rcontext);
+    final InputSourceImpl source = new InputSourceImpl(new StringReader(html), "https://example.invalid/page.html");
+    final HTMLDocumentImpl doc = (HTMLDocumentImpl) builder.parse(source);
+    doc.primeNodeData();
+    return doc;
+  }
+
+  private static MouseEvent mouseEvent(final int id, final int x, final int y) {
+    return new MouseEvent(new JPanel(), id, System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1);
+  }
+
+  @Test
+  void clickingSvgAnchorNavigatesWhileEmptySpaceDoesNot() throws Exception {
+    final UserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final RecordingRendererContext rcontext = new RecordingRendererContext(uac);
+    final HTMLDocumentImpl doc = parseHtmlWithContexts("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="s" width="100" height="60" viewBox="0 0 100 60">
+              <a href="https://example.invalid/dest" target="_blank">
+                <rect x="10" y="10" width="30" height="30" fill="#ff0000"/>
+              </a>
+            </svg>
+          </body>
+        </html>
+        """, uac, rcontext);
+
+    final StubRenderableContainer container = new StubRenderableContainer(120, 80);
+    final RBlock root = new RBlock(doc, 0, uac, rcontext, STUB_FRAME_CONTEXT, container);
+    root.layout(120, 80, false);
+    root.updateWidgetBounds(0, 0);
+
+    final int missX = HtmlValues.scaleToDevicePixels(75);
+    final int missY = HtmlValues.scaleToDevicePixels(30);
+    final RenderableSpot missSpot = root.hitTest(missX, missY);
+    assertNotNull(missSpot);
+    HtmlController.getInstance().onMouseClick(missSpot.renderable.getModelNode(),
+        mouseEvent(MouseEvent.MOUSE_CLICKED, missX, missY), missX, missY);
+    assertEquals(0, rcontext.clickCount);
+
+    final int hitX = HtmlValues.scaleToDevicePixels(25);
+    final int hitY = HtmlValues.scaleToDevicePixels(25);
+    final RenderableSpot hitSpot = root.hitTest(hitX, hitY);
+    assertNotNull(hitSpot);
+    HtmlController.getInstance().onMouseClick(hitSpot.renderable.getModelNode(),
+        mouseEvent(MouseEvent.MOUSE_CLICKED, hitX, hitY), hitX, hitY);
+    assertEquals(1, rcontext.clickCount);
+    assertEquals("https://example.invalid/dest", rcontext.lastUrl.toExternalForm());
+    assertEquals("_blank", rcontext.lastTarget);
+  }
+
+  @Test
+  void legacyXlinkHrefNavigatesAndUpdatesHoverCursorAndHoverFill() throws Exception {
+    final UserAgentContext uac = new FakeUserAgentContext().withInternalCSSEnabled(true);
+    final RecordingRendererContext rcontext = new RecordingRendererContext(uac);
+    final HTMLDocumentImpl doc = parseHtmlWithContexts("""
+        <html>
+          <head>
+            <style>
+              body { margin: 0; color: #ff0000; }
+              a:hover rect { fill: #00ff00; }
+            </style>
+          </head>
+          <body>
+            <svg id="s" width="80" height="40" viewBox="0 0 80 40">
+              <a id="lnk" xlink:href="https://example.invalid/legacy">
+                <rect id="r" x="0" y="0" width="80" height="40" fill="currentColor"/>
+              </a>
+            </svg>
+          </body>
+        </html>
+        """, uac, rcontext);
+
+    final StubRenderableContainer container = new StubRenderableContainer(100, 60);
+    final RBlock root = new RBlock(doc, 0, uac, rcontext, STUB_FRAME_CONTEXT, container);
+    root.layout(100, 60, false);
+    root.updateWidgetBounds(0, 0);
+
+    final int cx = HtmlValues.scaleToDevicePixels(40);
+    final int cy = HtmlValues.scaleToDevicePixels(20);
+
+    // svg a[href] UA rule preserves inherited color (#ff0000) instead of HTML blue.
+    final BufferedImage before = paintToImage(root, 100, 60);
+    assertEquals(new Color(0xff, 0x00, 0x00, 0xff), new Color(before.getRGB(cx, cy), true));
+
+    final RenderableSpot hitSpot = root.hitTest(cx, cy);
+    assertNotNull(hitSpot);
+    final var hitNode = hitSpot.renderable.getModelNode();
+    HtmlController.getInstance().onMouseOver(hitSpot.renderable, hitNode,
+        mouseEvent(MouseEvent.MOUSE_MOVED, cx, cy), cx, cy, null);
+    assertTrue(rcontext.lastCursor.isPresent());
+    assertEquals(Cursor.HAND_CURSOR, rcontext.lastCursor.get().getType());
+
+    final BufferedImage hovered = paintToImage(root, 100, 60);
+    assertEquals(new Color(0x00, 0xff, 0x00, 0xff), new Color(hovered.getRGB(cx, cy), true));
+
+    HtmlController.getInstance().onMouseOut(hitNode,
+        mouseEvent(MouseEvent.MOUSE_MOVED, 0, 0), 0, 0, null);
+    assertTrue(rcontext.lastCursor.isEmpty());
+
+    HtmlController.getInstance().onMouseClick(hitNode,
+        mouseEvent(MouseEvent.MOUSE_CLICKED, cx, cy), cx, cy);
+    assertEquals(1, rcontext.clickCount);
+    assertEquals("https://example.invalid/legacy", rcontext.lastUrl.toExternalForm());
   }
 }

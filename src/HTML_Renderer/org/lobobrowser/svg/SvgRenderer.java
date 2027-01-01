@@ -20,6 +20,8 @@ package org.lobobrowser.svg;
 
 import java.awt.Graphics2D;
 
+import org.eclipse.jdt.annotation.Nullable;
+import org.lobobrowser.svg.render.SvgHitTester;
 import org.lobobrowser.svg.render.SvgPainter;
 import org.w3c.dom.Element;
 
@@ -61,5 +63,34 @@ public final class SvgRenderer {
       final double viewportWidthDevicePx,
       final double viewportHeightDevicePx) {
     SvgPainter.paintRoot(svgRoot, g, viewportWidthDevicePx, viewportHeightDevicePx, SvgHostContext.STANDALONE);
+  }
+
+  /**
+   * Returns the topmost hit element within {@code svgRoot} at the given
+   * device-pixel viewport coordinate, or {@code null} when nothing matches.
+   */
+  public static @Nullable Element hitTest(
+      final Element svgRoot,
+      final double viewportWidthDevicePx,
+      final double viewportHeightDevicePx,
+      final double pointXDevicePx,
+      final double pointYDevicePx,
+      final SvgHostContext host) {
+    return SvgHitTester.hitTestRoot(
+        svgRoot, viewportWidthDevicePx, viewportHeightDevicePx, pointXDevicePx, pointYDevicePx, host);
+  }
+
+  /**
+   * Hit-tests {@code svgRoot} using {@link SvgHostContext#STANDALONE}.
+   */
+  public static @Nullable Element hitTest(
+      final Element svgRoot,
+      final double viewportWidthDevicePx,
+      final double viewportHeightDevicePx,
+      final double pointXDevicePx,
+      final double pointYDevicePx) {
+    return SvgHitTester.hitTestRoot(
+        svgRoot, viewportWidthDevicePx, viewportHeightDevicePx, pointXDevicePx, pointYDevicePx,
+        SvgHostContext.STANDALONE);
   }
 }
