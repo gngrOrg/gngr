@@ -1,0 +1,45 @@
+name: Dist
+
+on:
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: read
+
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install --yes ant
+
+      - name: Build distribution JAR
+        id: dist
+        run: |
+          ant dist
+          tag="${GITHUB_REF_NAME//\//-}"
+          artifact_name="gngr-${tag}.jar"
+          mv dist/gngr.jar "dist/${artifact_name}"
+          echo "artifact-name=${artifact_name}" >> "$GITHUB_OUTPUT"
+          echo "artifact-path=dist/${artifact_name}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload distribution JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.dist.outputs.artifact-name }}
+          path: ${{ steps.dist.outputs.artifact-path }}
+          archive: false
+          if-no-files-found: error
