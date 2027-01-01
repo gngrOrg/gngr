@@ -19,6 +19,7 @@
 package org.lobobrowser.html.renderer;
 
 import java.awt.Color;
+import java.awt.Image;
 import java.util.Locale;
 import java.util.Set;
 
@@ -39,13 +40,25 @@ import org.w3c.dom.Element;
  */
 final class HtmlSvgHostContext implements SvgHostContext {
 
+  @FunctionalInterface
+  interface ImageResolver {
+    @Nullable
+    Image resolveImage(Element imageElement, String href);
+  }
+
   private static final Set<String> CSS_TEXT_PROPERTIES = Set.of(
       "font-family", "font-size", "font-weight", "font-style", "letter-spacing", "text-decoration");
 
   private final HTMLElementImpl svgRootElement;
+  private final @Nullable ImageResolver imageResolver;
 
   HtmlSvgHostContext(final HTMLElementImpl svgRootElement) {
+    this(svgRootElement, null);
+  }
+
+  HtmlSvgHostContext(final HTMLElementImpl svgRootElement, final @Nullable ImageResolver imageResolver) {
     this.svgRootElement = svgRootElement;
+    this.imageResolver = imageResolver;
   }
 
   @Override
@@ -197,5 +210,10 @@ final class HtmlSvgHostContext implements SvgHostContext {
       return (val == null || val.isBlank()) ? null : val;
     }
     return null;
+  }
+
+  @Override
+  public @Nullable Image resolveImage(final Element imageElement, final String href) {
+    return this.imageResolver == null ? null : this.imageResolver.resolveImage(imageElement, href);
   }
 }

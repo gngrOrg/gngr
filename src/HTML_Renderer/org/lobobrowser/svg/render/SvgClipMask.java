@@ -18,6 +18,7 @@
  */
 package org.lobobrowser.svg.render;
 
+import java.awt.Image;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Area;
@@ -210,6 +211,40 @@ final class SvgClipMask {
     }
     if ("text".equals(tag)) {
       return SvgTextLayout.computeBounds(element, style, host, vpW, vpH);
+    }
+    if ("image".equals(tag)) {
+      final double fontSize = style.fontSize();
+      final double rootFontSize = style.rootFontSize();
+      final double x = SvgLengthParser.parseAndResolve(
+          SvgDom.getAttribute(element, "x"), vpW, fontSize, rootFontSize, 0.0);
+      final double y = SvgLengthParser.parseAndResolve(
+          SvgDom.getAttribute(element, "y"), vpH, fontSize, rootFontSize, 0.0);
+      final String widthAttr = SvgDom.getNonBlankAttribute(element, "width");
+      final String heightAttr = SvgDom.getNonBlankAttribute(element, "height");
+      double w = widthAttr == null ? Double.NaN
+          : SvgLengthParser.parseAndResolve(widthAttr, vpW, fontSize, rootFontSize, Double.NaN);
+      double h = heightAttr == null ? Double.NaN
+          : SvgLengthParser.parseAndResolve(heightAttr, vpH, fontSize, rootFontSize, Double.NaN);
+      if ((widthAttr != null && (!Double.isFinite(w) || w <= 0.0))
+          || (heightAttr != null && (!Double.isFinite(h) || h <= 0.0))) {
+        return null;
+      }
+      if (widthAttr == null || heightAttr == null) {
+        final String href = SvgIdResolver.getHref(element);
+        final Image img = href == null ? null : host.resolveImage(element, href);
+        if (img == null) {
+          return null;
+        }
+        if (widthAttr == null) {
+          w = img.getWidth(null);
+        }
+        if (heightAttr == null) {
+          h = img.getHeight(null);
+        }
+      }
+      return (Double.isFinite(w) && Double.isFinite(h) && w > 0.0 && h > 0.0)
+          ? new Rectangle2D.Double(x, y, w, h)
+          : null;
     }
     if ("g".equals(tag) || "svg".equals(tag) || "a".equals(tag)) {
       Rectangle2D combined = null;

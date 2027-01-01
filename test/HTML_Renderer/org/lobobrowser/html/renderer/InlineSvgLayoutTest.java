@@ -19,6 +19,7 @@
 package org.lobobrowser.html.renderer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -33,11 +34,19 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.StringReader;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import javax.swing.SwingUtilities;
+
+import org.eclipse.jdt.annotation.NonNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.lobobrowser.html.domimpl.HTMLDocumentImpl;
 import org.lobobrowser.html.domimpl.HTMLElementImpl;
 import org.lobobrowser.html.domimpl.HTMLSvgElementImpl;
@@ -47,12 +56,19 @@ import org.lobobrowser.html.parser.DocumentBuilderImpl;
 import org.lobobrowser.html.parser.InputSourceImpl;
 import org.lobobrowser.html.style.HtmlValues;
 import org.lobobrowser.test.FakeUserAgentContext;
+import org.lobobrowser.ua.ImageResponse;
+import org.lobobrowser.ua.NetworkRequest;
+import org.lobobrowser.ua.NetworkRequestEvent;
+import org.lobobrowser.ua.NetworkRequestListener;
+import org.lobobrowser.ua.UserAgentContext;
+import org.w3c.dom.Document;
 
 class InlineSvgLayoutTest {
 
   private static final class StubRenderableContainer implements RenderableContainer {
     private final int width;
     private final int height;
+    private final AtomicInteger repaintCount = new AtomicInteger();
     private Collection<DelayedPair> delayedPairs;
 
     StubRenderableContainer(final int width, final int height) {
@@ -71,6 +87,7 @@ class InlineSvgLayoutTest {
 
     @Override
     public void repaint(final int x, final int y, final int width, final int height) {
+      this.repaintCount.incrementAndGet();
     }
 
     @Override
@@ -514,5 +531,242 @@ class InlineSvgLayoutTest {
     }
     assertTrue(greenPixels > 60, "expected CSS var(--txt-color) green text pixels, got " + greenPixels);
     assertTrue(leftGreen > 15 && rightGreen > 15, "text-anchor: middle should center text around midX");
+  }
+
+  private static final class ManualImageRequest implements NetworkRequest {
+    private final List<NetworkRequestListener> listeners = new ArrayList<>();
+    private volatile int readyState = STATE_UNINITIALIZED;
+    private volatile int status;
+    private volatile @NonNull ImageResponse imageResponse = new ImageResponse();
+    private volatile URL url;
+
+    void completeWith(final BufferedImage image) {
+      this.status = 200;
+      this.imageResponse = new ImageResponse(ImageResponse.State.loaded, image);
+      this.readyState = STATE_COMPLETE;
+      for (final NetworkRequestListener listener : List.copyOf(this.listeners)) {
+        listener.readyStateChanged(new NetworkRequestEvent(this, STATE_COMPLETE));
+      }
+    }
+
+    @Override
+    public int getReadyState() {
+      return this.readyState;
+    }
+
+    @Override
+    public String getResponseText() {
+      return "";
+    }
+
+    @Override
+    public Document getResponseXML() {
+      return null;
+    }
+
+    @Override
+    public @NonNull ImageResponse getResponseImage() {
+      return this.imageResponse;
+    }
+
+    @Override
+    public byte[] getResponseBytes() {
+      return new byte[0];
+    }
+
+    @Override
+    public int getStatus() {
+      return this.status;
+    }
+
+    @Override
+    public String getStatusText() {
+      return this.status == 200 ? "OK" : "";
+    }
+
+    @Override
+    public void abort() {
+      this.readyState = STATE_ABORTED;
+    }
+
+    @Override
+    public String getAllResponseHeaders(final List<String> excludedHeadersLowerCase) {
+      return "";
+    }
+
+    @Override
+    public String getResponseHeader(final String headerName) {
+      return null;
+    }
+
+    @Override
+    public void open(final String method, final String url) {
+      this.readyState = STATE_LOADING;
+    }
+
+    @Override
+    public void open(final String method, final @NonNull URL url) {
+      this.url = url;
+      this.readyState = STATE_LOADING;
+    }
+
+    @Override
+    public void open(final String method, final @NonNull URL url, final boolean asyncFlag) {
+      this.url = url;
+      this.readyState = STATE_LOADING;
+    }
+
+    @Override
+    public void open(final String method, final String url, final boolean asyncFlag, final String integrity) {
+      this.readyState = STATE_LOADING;
+    }
+
+    @Override
+    public void open(final String method, final @NonNull URL url, final boolean asyncFlag, final String userName) {
+      this.url = url;
+      this.readyState = STATE_LOADING;
+    }
+
+    @Override
+    public void open(final String method, final @NonNull URL url, final boolean asyncFlag, final String userName,
+        final String password, final String integrity) {
+      this.url = url;
+      this.readyState = STATE_LOADING;
+    }
+
+    @Override
+    public void send(final String content, final UserAgentContext.Request requestType) {
+      this.readyState = STATE_INTERACTIVE;
+    }
+
+    @Override
+    public void addNetworkRequestListener(final NetworkRequestListener listener) {
+      this.listeners.add(listener);
+    }
+
+    @Override
+    public Optional<URL> getURL() {
+      return Optional.ofNullable(this.url);
+    }
+
+    @Override
+    public boolean isAsnyc() {
+      return true;
+    }
+
+    @Override
+    public void addRequestedHeader(final String header, final String value) {
+    }
+  }
+
+  private static HTMLDocumentImpl parseHtmlWithUac(final String html, final UserAgentContext uac) throws Exception {
+    final DocumentBuilderImpl builder = new DocumentBuilderImpl(uac);
+    final InputSourceImpl source = new InputSourceImpl(new StringReader(html), "https://example.invalid/test.html");
+    return (HTMLDocumentImpl) builder.parse(source);
+  }
+
+  @Test
+  @Timeout(5)
+  void svgImageLoadsAsynchronouslyTracksReadinessAndRepaints() throws Exception {
+    final AtomicReference<ManualImageRequest> pendingReq = new AtomicReference<>();
+    final AtomicInteger permittedChecks = new AtomicInteger();
+    final UserAgentContext uac = new FakeUserAgentContext(false, true, false) {
+      @Override
+      public boolean isRequestPermitted(final Request request) {
+        if (request.kind == RequestKind.Image) {
+          permittedChecks.incrementAndGet();
+          return true;
+        }
+        return false;
+      }
+
+      @Override
+      public NetworkRequest createHttpRequest() {
+        final ManualImageRequest req = new ManualImageRequest();
+        pendingReq.set(req);
+        return req;
+      }
+    };
+
+    final HTMLDocumentImpl doc = parseHtmlWithUac("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="s" width="60" height="40" viewBox="0 0 60 40">
+              <image href="https://example.invalid/pic.png" x="0" y="0" width="60" height="40"/>
+            </svg>
+          </body>
+        </html>
+        """, uac);
+
+    final StubRenderableContainer container = new StubRenderableContainer(100, 100);
+    final RBlock root = new RBlock(doc, 0, uac, null, STUB_FRAME_CONTEXT, container);
+    root.layout(100, 100, false);
+    root.updateWidgetBounds(0, 0);
+
+    final RSvgControl rsvg = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("s")).getUINode());
+    assertNotNull(pendingReq.get(), "allowed SVG <image> should issue a NetworkRequest");
+    assertTrue(permittedChecks.get() >= 1, "isRequestPermitted must be checked for RequestKind.Image");
+    assertFalse(rsvg.isReadyToPaint(), "should not be ready while SVG <image> load is in-flight");
+
+    final BufferedImage green = new BufferedImage(10, 10, BufferedImage.TYPE_INT_ARGB);
+    final Graphics2D gg = green.createGraphics();
+    try {
+      gg.setColor(Color.GREEN);
+      gg.fillRect(0, 0, 10, 10);
+    } finally {
+      gg.dispose();
+    }
+
+    pendingReq.get().completeWith(green);
+    SwingUtilities.invokeAndWait(() -> {
+    });
+
+    assertTrue(rsvg.isReadyToPaint(), "should be ready after SVG <image> completes");
+    assertTrue(container.repaintCount.get() >= 1, "should trigger repaint after SVG <image> decodes");
+
+    final BufferedImage out = paintToImage(root, 80, 60);
+    final int cx = HtmlValues.scaleToDevicePixels(30);
+    final int cy = HtmlValues.scaleToDevicePixels(20);
+    assertEquals(Color.GREEN.getRGB(), out.getRGB(cx, cy));
+  }
+
+  @Test
+  @Timeout(5)
+  void svgImageDeniedByFirewallNeverIssuesRequestAndStaysReady() throws Exception {
+    final AtomicInteger requestCount = new AtomicInteger();
+    final UserAgentContext uac = new FakeUserAgentContext(false, true, false) {
+      @Override
+      public boolean isRequestPermitted(final Request request) {
+        return false;
+      }
+
+      @Override
+      public NetworkRequest createHttpRequest() {
+        requestCount.incrementAndGet();
+        throw new AssertionError("createHttpRequest must not be called when firewall denies request");
+      }
+    };
+
+    final HTMLDocumentImpl doc = parseHtmlWithUac("""
+        <html>
+          <head><style>body { margin: 0; }</style></head>
+          <body>
+            <svg id="s" width="60" height="40" viewBox="0 0 60 40">
+              <image href="https://example.invalid/blocked.png" x="0" y="0" width="60" height="40"/>
+            </svg>
+          </body>
+        </html>
+        """, uac);
+
+    final RBlock root = layoutRoot(doc, 100, 100);
+    final RSvgControl rsvg = assertInstanceOf(RSvgControl.class, ((HTMLElementImpl) doc.getElementById("s")).getUINode());
+    assertEquals(0, requestCount.get());
+    assertTrue(rsvg.isReadyToPaint());
+
+    final BufferedImage out = paintToImage(root, 80, 60);
+    final int cx = HtmlValues.scaleToDevicePixels(30);
+    final int cy = HtmlValues.scaleToDevicePixels(20);
+    assertEquals(0, (out.getRGB(cx, cy) >>> 24) & 0xFF);
   }
 }

@@ -19,6 +19,7 @@
 package org.lobobrowser.svg;
 
 import java.awt.Color;
+import java.awt.Image;
 
 import org.eclipse.jdt.annotation.Nullable;
 import org.w3c.dom.Element;
@@ -165,6 +166,15 @@ public interface SvgHostContext {
    * or {@code null} to use {@code "normal"}.
    */
   default @Nullable String getInheritedFontStyle(final Element svgRoot) {
+    return null;
+  }
+
+  /**
+   * Resolves a decoded raster {@link Image} for an SVG {@code <image>}
+   * element's {@code href} or {@code xlink:href}, or returns {@code null}
+   * when unavailable, disallowed, or still loading asynchronously.
+   */
+  default @Nullable Image resolveImage(final Element imageElement, final String href) {
     return null;
   }
 }

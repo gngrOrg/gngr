@@ -21,6 +21,7 @@ package org.lobobrowser.svg.render;
 import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Graphics2D;
+import java.awt.Image;
 import java.awt.Paint;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
@@ -201,10 +202,11 @@ public final class SvgPainter {
       case "svg" -> paintNestedSvg(element, g, parentStyle, frame, null, null, false);
       case "use" -> paintUse(element, g, parentStyle, frame);
       case "text" -> paintText(element, g, parentStyle, frame);
+      case "image" -> paintImage(element, g, parentStyle, frame);
       case "rect", "circle", "ellipse", "line", "polyline", "polygon", "path" ->
           paintShape(tag, element, g, parentStyle, frame);
       default -> {
-        // Unsupported elements are ignored in Slice 3A.
+        // Unsupported elements are ignored in Slice 3B.
       }
     }
   }
@@ -458,6 +460,82 @@ public final class SvgPainter {
               targetG.fill(bar);
             }
           }
+        }
+      });
+    } finally {
+      g2.dispose();
+    }
+  }
+
+  private static void paintImage(
+      final Element element,
+      final Graphics2D g,
+      final SvgStyle parentStyle,
+      final PaintFrame frame) {
+    final SvgStyle style = parentStyle.deriveFor(element, frame.host(), frame.vpUserW(), frame.vpUserH());
+    if (style.displayNone() || !style.visible() || style.opacity() <= 0.0) {
+      return;
+    }
+
+    final String href = SvgIdResolver.getHref(element);
+    if (href == null) {
+      return;
+    }
+
+    final double fontSize = style.fontSize();
+    final double rootFontSize = style.rootFontSize();
+    final String widthAttr = SvgDom.getNonBlankAttribute(element, "width");
+    final double parsedW = widthAttr == null ? Double.NaN
+        : SvgLengthParser.parseAndResolve(widthAttr, frame.vpUserW(), fontSize, rootFontSize, Double.NaN);
+    if (widthAttr != null && (!Double.isFinite(parsedW) || parsedW <= 0.0)) {
+      return;
+    }
+    final String heightAttr = SvgDom.getNonBlankAttribute(element, "height");
+    final double parsedH = heightAttr == null ? Double.NaN
+        : SvgLengthParser.parseAndResolve(heightAttr, frame.vpUserH(), fontSize, rootFontSize, Double.NaN);
+    if (heightAttr != null && (!Double.isFinite(parsedH) || parsedH <= 0.0)) {
+      return;
+    }
+
+    final Image img = frame.host().resolveImage(element, href);
+    if (img == null) {
+      return;
+    }
+    final int imgW = img.getWidth(null);
+    final int imgH = img.getHeight(null);
+    if (imgW <= 0 || imgH <= 0) {
+      return;
+    }
+
+    final double width = widthAttr != null ? parsedW : imgW;
+    final double height = heightAttr != null ? parsedH : imgH;
+    final double x = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(element, "x"), frame.vpUserW(), fontSize, rootFontSize, 0.0);
+    final double y = SvgLengthParser.parseAndResolve(
+        SvgDom.getAttribute(element, "y"), frame.vpUserH(), fontSize, rootFontSize, 0.0);
+
+    final Rectangle2D.Double box = new Rectangle2D.Double(x, y, width, height);
+    final PreserveAspectRatio par = SvgViewBox.parsePreserveAspectRatio(
+        SvgDom.getAttribute(element, "preserveAspectRatio"));
+    final AffineTransform fitTx = new SvgViewBox(0.0, 0.0, imgW, imgH).computeTransform(width, height, par);
+
+    final Graphics2D g2 = (Graphics2D) g.create();
+    try {
+      applyTransform(g2, element);
+      if (!applyClipPath(g2, element, box, style, frame)) {
+        return;
+      }
+      paintWithMaskOrOpacity(g2, element, box, style, frame, false, (targetG, targetFrame) -> {
+        final Graphics2D imgG = (Graphics2D) targetG.create();
+        try {
+          imgG.translate(x, y);
+          if (!SvgStyle.isOverflowVisible(element, targetFrame.host())) {
+            imgG.clip(new Rectangle2D.Double(0.0, 0.0, width, height));
+          }
+          imgG.transform(fitTx);
+          imgG.drawImage(img, 0, 0, null);
+        } finally {
+          imgG.dispose();
         }
       });
     } finally {
